@@ -1135,6 +1135,11 @@ function gasGrade(s) {
   return plan?.route?.hasEle ? gradeAvg(plan.route, s) : 0;
 }
 
+/** Från denna fart visas gasraden i l/100 km, under den i l/h. */
+const GAS_PER100_KMH = 10;
+/** l/100 km: gasradens fulla bredd. */
+const GAS_PER100_SCALE = 30;
+
 /** Bränsleflödet om bilen ger det (luftflöde räcker), annars pedalen. */
 function useFuel() { return obdActive() && obd.last?.fuelRate != null && !!drive.fuelModel; }
 function gasModel() { return useFuel() ? drive.fuelModel : drive.pedalModel; }
@@ -1156,17 +1161,25 @@ function renderGas() {
   const fuel = rec.unit === 'lh';
   const p = gasValue(rec, o) ?? 0;
   const ok = gasWithin(rec, p, o.released, o.cruise);
-  // Stapeln: pedal 0–100 % eller flöde 0–20 l/h
-  const pos = x => `${Math.max(0, Math.min(100, x / (rec.scale || 100) * 100)).toFixed(1)}%`;
+  // Flödet visas per sträcka (l/100 km) när bilen rullar, annars per timme.
+  // Rekommendationen räknas i l/h och delas med samma fart, så stapeln och
+  // bedömningen stämmer överens.
+  const kmh = drive.fuelNow?.kmh ?? o.kmh ?? 0;
+  const per100 = fuel && kmh >= GAS_PER100_KMH;
+  const conv = x => (per100 ? x / kmh * 100 : x);
+  const scale = per100 ? GAS_PER100_SCALE : (rec.scale || 100);
+  // Stapeln: pedal 0–100 %, flöde 0–30 l/100 km eller 0–20 l/h
+  const pos = x => `${Math.max(0, Math.min(100, conv(x) / scale * 100)).toFixed(1)}%`;
   $('d-gas').classList.toggle('ok', !!ok);
   $('d-gas').classList.toggle('cruise', !!o.cruise && !fuel);
   $('d-gascur').style.width = pos(p);
   $('d-gasrec').style.left = pos(rec.lo);
-  $('d-gasrec').style.width = pos(Math.max(0, rec.hi - rec.lo));
+  $('d-gasrec').style.width = `${Math.max(0, parseFloat(pos(rec.hi)) - parseFloat(pos(rec.lo))).toFixed(1)}%`;
   $('d-gasmark').style.left = pos(rec.mid);
   const n1 = x => x.toFixed(1).replace('.', ',');
+  const unit = per100 ? 'l/100 km' : 'l/h';
   $('d-gastext').textContent = fuel
-    ? `${n1(p)} l/h · rek. ${n1(rec.mid)}${o.cruise ? ' · farthållare' : ''}`
+    ? `${n1(Math.min(99, conv(p)))} ${unit} · rek. ${n1(Math.min(99, conv(rec.mid)))}${o.cruise ? ' · farthållare' : ''}`
     : o.cruise ? 'Farthållare' : `${Math.round(p)} % · rek. ${Math.round(rec.mid)} %`;
   $('d-gashint').textContent = gasHint(rec, p, o.released, o.cruise)
     + (rec.learned === false && rec.kind !== 'release' && !o.cruise ? ' (typvärde)' : '');

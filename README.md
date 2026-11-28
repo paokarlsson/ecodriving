@@ -115,8 +115,9 @@ Varje riktig körning sparar också all rådata i telefonens databas (IndexedDB,
 
 ## Rekommenderat gaspådrag (OBD)
 
-Med OBD-dosan visas en gasrad under ringen, både med och utan rutt: stapeln är bränsleflödet i l/h (0–20 l/h) eller, om bilen varken ger bränsleflöde eller luftflöde, gaspedalen i %. Den är grön inom rekommendationen, orange utanför; det gröna fältet och strecket är det rekommenderade, och en kort rad säger vad som gäller (`js/gasadvice.js`).
+Med OBD-dosan visas en gasrad under ringen, både med och utan rutt: stapeln är bränsleflödet i l/100 km (0–30 l/100 km; under 10 km/h i l/h, 0–20 l/h) eller, om bilen varken ger bränsleflöde eller luftflöde, gaspedalen i %. Den är grön inom rekommendationen, orange utanför; det gröna fältet och strecket är det rekommenderade, och en kort rad säger vad som gäller (`js/gasadvice.js`).
 
+- Rådet räknas i l/h (motorns effekt) och visas delat med farten, så stapeln och bedömningen stämmer överens; loggen har det i l/h (`gasUnit` `lh`).
 - **Bränsleflödet** mäter det som ska sparas och fungerar även med farthållaren: då bedöms farthållarens flöde mot rådet (*Håll 70: farthållaren drar mycket*), och bara släpp kräver att den slås av. Bränslemodellen (`FuelModel`) lär sig flödet som håller farten per 10 km/h på plan väg (bara där höjddatan säger under 2 % lutning, omräknat till plan väg), hur mycket extra flöde accelerationen kräver (l/h per m/s² · m/s, typvärde 0,5) och tomgången. Typvärdet innan dess: tomgång + 0,5 l/h + 0,5 · (rullmotstånd ur rullmodellen) · fart, ca 4 l/h vid 60 och 4,5 l/h vid 70 km/h. Den sparas efter varje körning (`store.fuelModel`).
 - **Backen** tas i första hand ur bilen själv: med gas ur flödet mot accelerationen, med släppt gas ur inbromsningen utöver rullmodellen, utjämnad över ca 6 s (`HillEstimate`). I l/h väger backen tungt (2 % i 70 km/h är ca 2 l/h) och höjddatan har fel på flera procent; i en verklig körning låg flödet inom rådet 47 % av tiden med backen ur bilen mot 34 % med höjddatan. Utan skattning används höjddatan.
 
