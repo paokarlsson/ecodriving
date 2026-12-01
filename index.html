@@ -38,7 +38,7 @@
 
   <!-- Koppla OpenRouteService -->
   <section class="screen" id="key" hidden>
-    <header class="bar"><button class="icon-btn back" data-back aria-label="Tillbaka">‹</button><h1>Koppla OpenRouteService</h1></header>
+    <header class="bar"><button class="icon-btn back" data-back aria-label="Tillbaka">‹</button><h1>API-nyckel</h1></header>
     <div class="content">
       <p>Rutt och höjddata kommer från OpenRouteService. Nyckeln är gratis, sparas bara i den här telefonen och skickas bara till <code>api.heigit.org</code>.</p>
       <ol class="steps">
@@ -54,59 +54,6 @@
     </div>
     <div class="actions">
       <button class="btn primary" id="key-save">Testa och spara</button>
-      <button class="btn ghost" id="key-skip">Hoppa över (demo fungerar ändå)</button>
-    </div>
-    <div class="content key-demo">
-      <h2 class="section-title">Demo</h2>
-      <button class="btn ghost" id="demo-btn">Testbana utan nyckel</button>
-    </div>
-  </section>
-
-  <!-- Behörigheter -->
-  <section class="screen" id="perms" hidden>
-    <header class="bar"><button class="icon-btn back" data-back aria-label="Tillbaka">‹</button><h1>Behörigheter</h1></header>
-    <div class="content">
-      <p>Appen behöver din position (GPS) och telefonens rörelsesensorer.</p>
-      <div class="perm-row">
-        <div><strong>Plats</strong><small>Position och fart</small></div>
-        <button class="btn small" id="perm-loc">Tillåt plats</button>
-      </div>
-      <div class="perm-row">
-        <div><strong>Rörelsesensorer</strong><small>Accelerometer, gyro och kompass</small></div>
-        <button class="btn small" id="perm-motion">Tillåt sensorer</button>
-      </div>
-      <p class="hint" id="perm-hint"></p>
-    </div>
-    <div class="actions">
-      <button class="btn primary" id="perms-next">Fortsätt</button>
-    </div>
-  </section>
-
-  <!-- Kalibrering -->
-  <section class="screen" id="calib" hidden>
-    <header class="bar"><button class="icon-btn back" data-back aria-label="Tillbaka">‹</button><h1>Kalibrering (rullprov)</h1></header>
-    <div class="content">
-      <div id="calib-intro">
-        <p>Ett rullprov lär appen hur långt just din bil rullar när du släpper gasen.</p>
-        <ol class="steps">
-          <li><em>Provet görs i växel (med motorbroms), samma sätt som du sedan kör.</em></li>
-          <li>Hitta en rak, plan väg utan trafik framför.</li>
-          <li>Kör upp i ca 80 km/h. Appen säger <strong>”släpp gasen”</strong> – rör inte gas eller broms förrän appen säger ”klart” vid ca 30 km/h.</li>
-          <li>Vänd och kör samma sträcka åt andra hållet. Medelvärdet tar ut vind och små lutningar.</li>
-        </ol>
-      </div>
-      <div id="calib-live" class="live" hidden>
-        <div class="run-label" id="calib-run">Prov 1 av 2</div>
-        <div class="big-speed"><span id="calib-speed">–</span><small>km/h</small></div>
-        <div class="calib-state" id="calib-state">Väntar på GPS…</div>
-      </div>
-      <div id="calib-result" hidden></div>
-    </div>
-    <div class="actions">
-      <button class="btn primary" id="calib-start">Starta prov 1</button>
-      <button class="btn" id="calib-save" hidden>Spara</button>
-      <button class="btn ghost" id="calib-cancel" hidden>Avbryt prov</button>
-      <button class="btn ghost" id="calib-later">Kalibrera senare</button>
     </div>
   </section>
 
@@ -119,7 +66,6 @@
       </button>
     </header>
     <div class="content">
-      <div id="home-calib" class="chip-row"></div>
       <form id="search-form" class="search" autocomplete="off">
         <input id="search-input" type="search" placeholder="Sök adress eller plats" enterkeyhint="search">
         <button class="btn primary small" type="submit">Sök</button>
@@ -133,8 +79,8 @@
         </div>
       </div>
       <div id="home-nokey" class="card" hidden>
-        <p>Rutter kräver en OpenRouteService-nyckel.</p>
-        <button class="btn small" id="home-addkey">Lägg till nyckel</button>
+        <p>Sökning efter mål kräver en API-nyckel från OpenRouteService. Lägg till den under Inställningar.</p>
+        <button class="btn small" id="home-addkey">Öppna Inställningar</button>
       </div>
       <ul id="search-results" class="list"></ul>
       <h2 class="section-title" id="fav-title" hidden>Favoriter</h2>
@@ -178,7 +124,6 @@
       <button class="obd-chip" id="d-obd" hidden aria-label="OBD-dosa">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-1.5 9a2 2 0 0 1-2 1.7h-7a2 2 0 0 1-2-1.7z"/><path d="M8 7V4M16 7V4"/></svg>OBD
       </button>
-      <button class="btn small" id="d-simspeed" hidden aria-label="Simuleringens fart">4×</button>
       <button class="icon-btn" id="d-sound" aria-label="Ljud av/på">🔊</button>
     </div>
     <!-- Nedräkningen är ringen; g-plattan ligger som en skiva inuti.
@@ -230,7 +175,7 @@
     <canvas id="d-map" class="map drive-map" aria-hidden="true"></canvas>
     <canvas id="d-graph" class="map drive-map" role="img" aria-label="Fartkurva: beräknad rullning mot målet och din fart. Tryck för karta." hidden></canvas>
     <div class="actions drive-actions">
-      <button class="btn ghost" id="d-stop" aria-label="Avsluta körning" title="Avsluta körning">✕</button>
+      <button class="btn ghost" id="d-stop" aria-label="Avsluta körning (håll in)" title="Håll in för att avsluta">✕</button>
     </div>
   </section>
 
@@ -239,20 +184,9 @@
     <header class="bar"><h1 id="sum-title">Framme</h1></header>
     <div class="content">
       <div class="stats" id="sum-stats"></div>
-      <div id="sum-obd" hidden>
-        <h2 class="section-title">Gasen vid varje signal</h2>
-        <div class="card">
-          <div class="react-bars" id="sum-react" role="img"></div>
-          <div class="react-legend"><span><i class="ok"></i>inom 2 s</span><span><i class="late"></i>sent eller inte släppt</span></div>
-        </div>
-      </div>
-      <h2 class="section-title" id="sum-curves-title" hidden>Kurvor på resan</h2>
-      <ul class="list curves" id="sum-curves"></ul>
-      <p class="hint">”Följd” betyder att farten började sjunka inom reaktionsmarginalen plus några sekunder efter signalen (mätt med GPS-farten).</p>
     </div>
     <div class="actions">
       <button class="btn primary" id="sum-done">Klar</button>
-      <button class="btn ghost" id="sum-copy">Kopiera logg</button>
     </div>
   </section>
 
@@ -317,16 +251,11 @@
         <small class="hint" id="obd-hint">Fungerar i Chrome på Android. Dosan ska inte parkopplas i telefonens Bluetooth-inställningar.</small>
       </div>
 
-      <h2 class="section-title">Kalibrering</h2>
+      <h2 class="section-title">Bilens rullning</h2>
       <div class="card">
-        <p id="set-calib-show">Inte kalibrerad</p>
-        <p id="set-coast-show" class="hint"></p>
-        <label class="field check">
-          <input type="checkbox" id="set-coast"> <span>Förfina av rullningar under körning</span>
-        </label>
-        <small class="hint">Varje gång du rullar med släppt gas mäter appen hur bilen saktar in och väger ihop det med rullprovet. Rullningar med broms, gas eller friläge sorteras bort.</small>
+        <p id="set-coast-show"></p>
+        <small class="hint">Appen lär sig hur din bil rullar varje gång du släpper gasen vid en signal. Rullningar med broms, gas eller friläge sorteras bort. Från början används typvärden.</small>
         <div class="row" style="margin-top:10px">
-          <button class="btn small" id="set-calib-redo">Gör om rullprovet</button>
           <button class="btn small ghost danger" id="set-coast-reset">Glöm inlärda rullningar</button>
         </div>
       </div>
@@ -353,13 +282,16 @@
           <span>Målfart rondell <output id="set-rb-out"></output></span>
           <input type="range" id="set-rb" min="15" max="40" step="5">
         </label>
+        <label class="field check">
+          <input type="checkbox" id="set-expert"> <span>Visa mätdata under körning (g-kraft och fartkurva)</span>
+        </label>
         <button class="btn small ghost" id="set-test-sound">Testa ljud</button>
       </div>
 
       <h2 class="section-title">Data</h2>
       <div class="card">
-        <p>Varje körning och rullprov sparas som JSON i telefonen (de 10 senaste).</p>
-        <button class="btn small" id="set-logs">Visa körloggar</button>
+        <p>Varje körning sparas i telefonen (de 10 senaste) och kan exporteras som JSON.</p>
+        <button class="btn small" id="set-logs">Exportera data</button>
       </div>
 
       <h2 class="section-title">Övrigt</h2>
@@ -371,9 +303,9 @@
     </div>
   </section>
 
-  <!-- Körloggar -->
+  <!-- Exportera data (körloggar) -->
   <section class="screen" id="logs" hidden>
-    <header class="bar"><button class="icon-btn back" data-back aria-label="Tillbaka">‹</button><h1>Körloggar</h1></header>
+    <header class="bar"><button class="icon-btn back" data-back aria-label="Tillbaka">‹</button><h1>Exportera data</h1></header>
     <div class="content">
       <p class="hint">”Kopiera för analys” ger en kompakt JSON (en mätpunkt var 5:e sekund, alla händelser) som går att klistra in i en chatt. ”Spara fil” ger alla mätpunkter.</p>
       <ul class="list logs" id="logs-list"></ul>
