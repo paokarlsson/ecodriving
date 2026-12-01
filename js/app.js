@@ -5,7 +5,7 @@ import { getRoute, geocode, testKey, elevations, ApiError } from './api.js';
 import { buildRoute, headingAt, xyAt, curveTargets, gradeAt, gradeAvg, elevationAt, matchToRoute, latLonAt } from './route.js';
 import { fetchOsmAlongRoute, fetchOsmNetwork, cellsAround, assignLimits, buildTargets, countKinds, kindLabel } from './osm.js';
 import { buildNetwork, buildHorizon, HORIZON } from './horizon.js';
-import { PedalModel, FuelModel, HillEstimate, recommendGas, gasWithin, gasHint } from './gasadvice.js';
+import { PedalModel, FuelModel, HillEstimate, recommendGas, gasWithin } from './gasadvice.js';
 import { CoastSaving } from './fuelsave.js';
 import { ElevationFuser, ElevationMap, ELEV, thinProfile, compareProfile } from './elevation.js';
 import { DEFAULT_MODEL, decel } from './physics.js';
@@ -899,7 +899,6 @@ function renderGas() {
   const rec = drive.gasRec;
   const show = on && rec && rec.kind !== 'none';
   $('d-gas').hidden = !show;
-  $('d-gashint').hidden = !show;
   if (!show) return;
   const o = obd.last;
   const fuel = rec.unit === 'lh';
@@ -922,11 +921,10 @@ function renderGas() {
   $('d-gasmark').style.left = pos(rec.mid);
   const n1 = x => x.toFixed(1).replace('.', ',');
   const unit = per100 ? 'l/100 km' : 'l/h';
+  $('d-gaslbl').textContent = fuel ? 'Bränsle' : 'Gas';
   $('d-gastext').textContent = fuel
     ? `${n1(Math.min(99, conv(p)))} ${unit} · rek. ${n1(Math.min(99, conv(rec.mid)))}${o.cruise ? ' · farthållare' : ''}`
     : o.cruise ? 'Farthållare' : `${Math.round(p)} % · rek. ${Math.round(rec.mid)} %`;
-  $('d-gashint').textContent = gasHint(rec, p, o.released, o.cruise)
-    + (rec.learned === false && rec.kind !== 'release' && !o.cruise ? ' (typvärde)' : '');
 }
 
 /**
@@ -1179,33 +1177,6 @@ function renderGMeter() {
   while (trail.length > GPAD.trail) trail.shift();
   $('d-gtrail').innerHTML = trail.slice(0, -1).map(([px, py], i, a) =>
     `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${(2 + i * 0.25).toFixed(2)}" fill="#fff" opacity="${((i + 1) / (a.length + 1) * 0.55).toFixed(2)}"/>`).join('');
-
-  const total = Math.hypot(lat, lon);
-  const score = total / planned;
-  const big = $('d-gnow');
-  big.textContent = fmtG(total);
-  big.className = 'gm-big ' + (score <= 1 ? 'green' : score <= 1.5 ? 'yellow' : 'red');
-
-  const chip = $('d-gchip');
-  const [cls, label] = !moving ? ['', 'Står still']
-    : !c.lonSrc ? ['', 'Väntar på GPS']
-    : lonState(lon, coastG ?? 0, planned);
-  chip.className = 'gm-chip ' + cls;
-  chip.textContent = label;
-
-  $('d-glat').textContent = fmtG(Math.abs(lat));
-  $('d-glon').textContent = c.lonSrc ? fmtSignedG(lon) : '–';
-  $('d-gplan').textContent = inCurve ? `planerat ${fmtG(planned)}` : `komfort ${fmtG(planned)}`;
-}
-
-/** Gas, rullning eller broms ur längskraften (g) och rullningens inbromsning (g, negativ). */
-function lonState(lon, coastG, planned) {
-  if (lon > planned * 1.5) return ['red', 'Hård gas'];
-  if (lon > planned) return ['yellow', 'Rask gas'];
-  if (lon > Math.max(GPAD.gMin, coastG + GPAD.coastBand)) return ['green', 'Gasar'];
-  if (lon > coastG - GPAD.coastBand) return ['blue', 'Rullar'];
-  if (lon > -planned) return ['yellow', 'Bromsar'];
-  return ['red', 'Hård broms'];
 }
 
 const smoothstep = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
@@ -1249,8 +1220,6 @@ function drawGField(coastN) {
   ctx.putImageData(img, 0, 0);
 }
 
-const fmtG = g => `${g.toFixed(2).replace('.', ',')} g`;
-const fmtSignedG = g => `${g < -0.005 ? '−' : g > 0.005 ? '+' : ''}${Math.abs(g).toFixed(2).replace('.', ',')} g`;
 
 function trackCurves(view, obs) {
   if (!drive.tracker || view.mode === 'paused') return;
@@ -1605,7 +1574,9 @@ function speedGraphData(view) {
   } else if (!gr.release || gr.release.id !== id || gr.release.s == null) {
     gr.release = { id, s };
   }
-  return { s, v, hist: drive.speedHist || [], target, profile: gr.profile, releaseS: gr.release.s, adjusted: !!drive.liveAdj };
+  const li = Math.min(plan.route.n - 1, Math.max(0, Math.round(s / plan.route.step)));
+  const limit = plan.limits?.[li] != null ? plan.limits[li] / 3.6 : null;
+  return { s, v, hist: drive.speedHist || [], target, profile: gr.profile, releaseS: gr.release.s, limit, adjusted: !!drive.liveAdj };
 }
 
 /** Ett tryck växlar mellan fartkurva och karta; valet sparas. */
@@ -1969,14 +1940,6 @@ function fuelNow(prev, s, dt) {
   return { lh, kmh, l100: kmh >= 10 ? lh / kmh * 100 : null, cut: !!s.fuelCut };
 }
 
-function fuelNowText(f) {
-  if (!f) return '';
-  const n1 = x => x.toFixed(1).replace('.', ',');
-  if (f.cut && f.lh < 0.05) return '<b>0</b> l/100 km';
-  if (f.l100 != null) return `<b>${n1(Math.min(99, f.l100))}</b> l/100 km`;
-  return `<b>${n1(f.lh)}</b> l/h`;
-}
-
 function onObdSample(s) {
   obd.last = s;
   if (!$('settings').hidden) renderObdLive();
@@ -2070,7 +2033,7 @@ $('d-obd').addEventListener('click', () => {
   else pickAndConnectObd();
 });
 
-/** Pedalbågen, brickan och raden med varvtal i körvyn. */
+/** Pedalbågen, brickan och gasraden i körvyn. */
 function renderObdDrive() {
   if (!drive.engine) return;
   const on = obdActive();
@@ -2078,22 +2041,9 @@ function renderObdDrive() {
   $('d-ringwrap').classList.toggle('obd', on);
   const arc = $('d-pedalarc');
   arc.toggleAttribute('hidden', !on);
-  $('d-ebrake').hidden = !on || !(s.fuelCut ?? engineBraking(s));
-  $('d-ebrake').textContent = s?.fuelCut ? 'Bränsle av' : 'Motorbroms';
-  $('d-obdline').hidden = !on;
   if (on) {
     arc.classList.toggle('released', !!s.released);
-    const p = s.pedal ?? 0;
-    $('d-pedalfg').setAttribute('stroke-dasharray', `${p.toFixed(1)} 100`);
-    const parts = [];
-    if (s.rpm != null) parts.push(`<b>${Math.round(s.rpm).toLocaleString('sv-SE')}</b> rpm`);
-    if (s.cruise) parts.push('<b>farthållare</b>');
-    else if (s.pedal != null) parts.push(`gas <b>${Math.round(s.pedal)} %</b>`);
-    const fc = fuelNowText(drive.fuelNow);
-    if (fc) parts.push(fc);
-    if (s.load != null) parts.push(`last <b>${Math.round(s.load)} %</b>`);
-    if (s.coolant != null) parts.push(`<b>${Math.round(s.coolant)} °C</b>`);
-    $('d-obdline').innerHTML = parts.join(' · ');
+    $('d-pedalfg').setAttribute('stroke-dasharray', `${(s.pedal ?? 0).toFixed(1)} 100`);
   }
   renderGas();
   const b = drive.badge;

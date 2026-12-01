@@ -85,14 +85,16 @@ export function drawSpeedGraph(canvas, d) {
   const { s, v, hist, target, profile, releaseS } = d;
   const x0 = Math.min(s - GRAPH.behind, target.s + GRAPH.after - 300);
   const x1 = target.s + GRAPH.after;
-  // Fartskala: 0 till närmaste 25-tal över det högsta som syns
-  let top = Math.max(v, target.v, ...hist.map(p => p[1]));
-  for (const [ps, pv] of profile) if (ps >= x0) top = Math.max(top, Math.min(pv, v * 1.25 + 3));
+  // Fartskala: 0 till närmaste 25-tal över gränsen (eller bilens fart, om den
+  // är högre), så att skalan ligger still. Rullkurvan räknas inte: den del som
+  // ligger över skalan går ut ur bilden i stället för att klippas till ett tak.
+  const top = Math.max(v, target.v, d.limit ?? 0, ...hist.filter(([m]) => m >= x0).map(p => p[1]));
   const yMaxK = Math.max(50, Math.ceil((top * 3.6 + 5) / 25) * 25);
 
   const L = 30, R = 10, T = 10, B = 20;
   const X = m => L + (m - x0) / (x1 - x0) * (w - L - R);
-  const Y = ms => T + (1 - Math.min(yMaxK, Math.max(0, ms * 3.6)) / yMaxK) * (h - T - B);
+  const Yfree = ms => T + (1 - Math.max(0, ms * 3.6) / yMaxK) * (h - T - B);
+  const Y = ms => Yfree(Math.min(yMaxK / 3.6, ms));
 
   g.font = font;
   g.textBaseline = 'middle';
@@ -147,13 +149,13 @@ export function drawSpeedGraph(canvas, d) {
 
   // Rullkurvan
   g.save();
-  g.beginPath(); g.rect(L, 0, w - L - R, h); g.clip();
+  g.beginPath(); g.rect(L, T, w - L - R, h - T); g.clip();
   g.strokeStyle = blue; g.lineWidth = 2.5; g.lineJoin = 'round';
   g.beginPath();
   let started = false;
   for (const [m, pv] of profile) {
     if (m < x0 - GRAPH.step) continue;
-    if (!started) { g.moveTo(X(m), Y(pv)); started = true; } else g.lineTo(X(m), Y(pv));
+    if (!started) { g.moveTo(X(m), Yfree(pv)); started = true; } else g.lineTo(X(m), Yfree(pv));
   }
   g.stroke();
 
