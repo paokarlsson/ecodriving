@@ -587,7 +587,8 @@ export class ObdLink {
     if (!this.wanted) { this.setState('off'); return; }
     this.setState('lost');
     clearTimeout(this.retryTimer);
-    const wait = Math.min(30000, 3000 * 2 ** this.retry++);
+    // Dosan får ofta ström först när tändningen slås på: försök tätt (2, 4, 8, sedan var 10:e s)
+    const wait = Math.min(10000, 2000 * 2 ** this.retry++);
     this.retryTimer = setTimeout(() => { if (this.wanted) this.open().catch(() => {}); }, wait);
   }
 

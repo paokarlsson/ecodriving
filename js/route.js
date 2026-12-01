@@ -172,8 +172,19 @@ export const GEOM_TOLERANCE = 5;
  * verkliga radie, och ett hörn på 90° i en korsning kan bara rymma en båge
  * på ca 12 m. Punkter närmare än 5 m slås ihop så att små skakningar i
  * linjen inte blir skarpa kurvor.
+ *
+ * Täta hörn kan ändå ge för skarpa kurvor: en liten sidoförskjutning (t.ex.
+ * där vägen passerar en korsning) blir två hörn åt var sitt håll med korta
+ * sträckor, och då en radie på 5–10 m fast vägen nästan är rak. Därför får
+ * varje sampel också radien för cirkeln genom linjen WINDOW meter före och
+ * efter, och den större av de två gäller. Över 20 m syns sidoförskjutningar
+ * knappt, medan en riktig sväng i en korsning (90°) fortfarande blir ca 14 m.
+ * Jämfört med uppmätta kurvor (gyro, körloggar 2026-11-28 – 2026-12-01) var
+ * radien från hörnen bara ca 40 % av den körda, med cirkeln ca 80 %.
  */
-export function curveRadii(route, { tol = GEOM_TOLERANCE, minSeg = 5 } = {}) {
+export const CURVE_WINDOW = 20;
+
+export function curveRadii(route, { tol = GEOM_TOLERANCE, minSeg = 5, window = CURVE_WINDOW } = {}) {
   const P = route.pts;
   const V = [P[0]];
   for (let k = 1; k < P.length; k++) {
@@ -198,7 +209,20 @@ export function curveRadii(route, { tol = GEOM_TOLERANCE, minSeg = 5 } = {}) {
     const i1 = Math.min(route.n - 1, Math.ceil((b.s + reach) / route.step));
     for (let i = i0; i <= i1; i++) if (r < R[i]) R[i] = r;
   }
+  const k = Math.max(1, Math.round(window / route.step));
+  for (let i = k; i < route.n - k; i++) {
+    if (!Number.isFinite(R[i])) continue;
+    const r3 = circumradius(route.X[i - k], route.Y[i - k], route.X[i], route.Y[i], route.X[i + k], route.Y[i + k]);
+    if (r3 > R[i]) R[i] = r3;
+  }
   return R;
+}
+
+/** Radien för cirkeln genom tre punkter (Infinity om de ligger på en linje). */
+function circumradius(ax, ay, bx, by, cx, cy) {
+  const cross = Math.abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax));
+  if (cross < 1e-9) return Infinity;
+  return Math.hypot(bx - cx, by - cy) * Math.hypot(ax - cx, ay - cy) * Math.hypot(ax - bx, ay - by) / (2 * cross);
 }
 
 /** Rekommenderad kurvfart (m/s) vid varje sampel. */

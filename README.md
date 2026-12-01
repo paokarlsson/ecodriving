@@ -38,7 +38,7 @@ Webbapp som säger till när du ska släppa gasen, så att bilen rullar ner till
 
 ## Kurvor
 
-- **Kurvradien** räknas hörn för hörn i ruttens linje: varje hörn får den största båge som ryms i linjens geometri (avviker högst 5 m från hörnet och får plats på halva sträckorna till grannhörnen). Glest ritade hörn blir då mjuka kurvor som på den verkliga vägen, tätt ritade kurvor får sin riktiga radie och tvära korsningar förblir skarpa. Kurvor med mindre än 150 m emellan slås ihop.
+- **Kurvradien** räknas hörn för hörn i ruttens linje: varje hörn får den största båge som ryms i linjens geometri (avviker högst 5 m från hörnet och får plats på halva sträckorna till grannhörnen). Glest ritade hörn blir då mjuka kurvor som på den verkliga vägen, tätt ritade kurvor får sin riktiga radie och tvära korsningar förblir skarpa. Varje punkt får också radien för cirkeln genom linjen 20 m före och efter, och den större gäller: en liten sidoförskjutning i en nästan rak väg (täta hörn åt var sitt håll) blir då ingen skarp kurva, medan en sväng på 90° i en korsning får ca 14 m. Mot uppmätta kurvor i körloggarna var radien förut ca 40 % av den körda, nu ca 80 %. Kurvor med mindre än 150 m emellan slås ihop.
 - **Rekommenderad kurvfart** räknas ur kurvradien och vald sidokraft (standard 0,25 g; 1 g = 9,81 m/s²). Över 50 km/h sänks sidokraften gradvis till 65 % vid 110 km/h.
 
 ## Uppmätt kurvkraft (gyro)
@@ -62,6 +62,8 @@ Rena rullningar (minst 5 s och 4 km/h, 30–110 km/h, god GPS) vägs ihop med ty
 - Bilen räknas som utanför rutten när den i 4 s har varit längre bort än 15 m + 2 × GPS-noggrannheten (25–40 m), så att en parallell väg syns vid god GPS. Över ca 30 km/h och med god GPS räknas det också som avvikelse när GPS-kursen skiljer sig mer än 60° från ruttens riktning, t.ex. i en avfart.
 - Den nya rutten börjar i färdriktningen (GPS-kursen, eller riktningen från en position minst 20 m bakåt), så att den inte vänder bilen. Hittar tjänsten ingen sådan rutt görs ett försök utan riktning.
 - Misslyckas omberäkningen (t.ex. utan täckning) försöker appen igen så länge bilen är utanför rutten, efter 5, 10, 20, 40 och sedan var 60:e sekund. Felet visas bara första gången.
+- Står bilen still (under ca 7 km/h) utanför rutten räknas ingen ny rutt förrän den rör sig igen; förut räknades den om var femte sekund när man parkerat en bit från målet.
+- Inom 150 m från målet räknas en avvikelse från rutten som framme (sista biten är ofta en infart eller parkering som rutten inte följer).
 
 ## OBD-dosa (frivillig)
 
@@ -75,7 +77,7 @@ En ELM327-kompatibel dosa med Bluetooth 4.0/BLE (t.ex. Vgate iCar Pro BLE) kan a
 - **I körvyn** visas pedalen som en båge i ringen (grön när gasen är släppt). När gasen släpps efter en signal visas *Gas släppt efter 0,6 s*. Med pedalen avgör den, inte GPS-farten, om signalen följdes, och en rullning avbryts när gasen trycks ned igen.
 - **Rullmodellen:** rullningar där pedalen visar att gasen var helt släppt hela tiden räknas även om de inte började vid en släpp-signal, och gas under rullningen avbryter mätningen.
 - **Loggen** (`stats.obd`) har reaktionstid (median), bränsle (bränsleflöde `5E`, annars beräknat ur luftflödet `10` för bensin), sträcka med motorbroms eller avstängt bränsle och tiden till släppt gas per signal. Sammanfattningen visar sparat bränsle.
-- Tappas anslutningen fortsätter appen med GPS och ansluter igen av sig själv (efter 3, 6, 12 … högst 30 s). Med *Anslut automatiskt när körningen startar* ansluter appen till den sparade dosan vid Starta om webbläsaren minns den (`getDevices`); annars ansluter man med OBD-knappen i körvyn.
+- Tappas anslutningen fortsätter appen med GPS och ansluter igen av sig själv (efter 2, 4, 8 och sedan var 10:e s; dosan får ofta ström först när tändningen slås på). Med *Anslut automatiskt när körningen startar* ansluter appen till den sparade dosan vid Starta om webbläsaren minns den (`getDevices`); annars ansluter man med OBD-knappen i körvyn.
 - Körloggen får fälten `pedal`, `rpm`, `obdKmh`, `pedalRaw`, `gas`, `fuelLh`, `maf` och `fuelCut`, händelserna `obd` (ansluten/tappad) och `follow` med `byPedal`, och sammanfattningen `obd`. Rådatan får tabellen `obd` (`t, kmh, rpm, pedal, pedalRaw, maf, fuelLh, fuelCut, released, fuelLhCar, cruise`) med varje värde från dosan (ca 4 per sekund), och `obdx` (`t, pid, value, A, B, C, D`) med varje övrigt värde: avkodat och svarets databytes.
 
 ## Körlogg (JSON)
@@ -118,7 +120,7 @@ Varje riktig körning sparar också all rådata i telefonens databas (IndexedDB,
 
 ## Rekommenderat gaspådrag (OBD)
 
-Med OBD-dosan visas en rad under ringen, både med och utan rutt, märkt *Bränsle* eller *Gas*: stapeln är bränsleflödet i l/100 km (0–30 l/100 km; under 10 km/h i l/h, 0–20 l/h) eller, om bilen varken ger bränsleflöde eller luftflöde, gaspedalen i %. Den är grön inom rekommendationen, orange utanför; det gröna fältet och strecket är det rekommenderade, och bredvid står värdet och rekommendationen (`js/gasadvice.js`).
+Med OBD-dosan visas en rad under ringen, både med och utan rutt, märkt *Bränsle* eller *Gas*: stapeln är bränsleflödet i l/100 km (0–30 l/100 km; under 10 km/h i l/h, 0–20 l/h) eller, om bilen varken ger bränsleflöde eller luftflöde, gaspedalen i %. Den är grön inom rekommendationen, orange utanför; det gröna fältet och strecket är det rekommenderade, och bredvid står värdet och rekommendationen (`js/gasadvice.js`). Under målfarten ges råd om att accelerera bara när bilen redan ökar farten (enligt dosan); kör man jämnt under gränsen gäller rådet att hålla den farten. Bandet för att hålla farten är ±20 % (minst ±1 l/h), eftersom flödet från dosan varierar så mycket i jämn fart.
 
 - Rådet räknas i l/h (motorns effekt) och visas delat med farten, så stapeln och bedömningen stämmer överens; loggen har det i l/h (`gasUnit` `lh`).
 - **Bränsleflödet** mäter det som ska sparas och fungerar även med farthållaren: då bedöms farthållarens flöde mot rådet (*Håll 70: farthållaren drar mycket*), och bara släpp kräver att den slås av. Bränslemodellen (`FuelModel`) lär sig flödet som håller farten per 10 km/h på plan väg (bara där höjddatan säger under 2 % lutning, omräknat till plan väg), hur mycket extra flöde accelerationen kräver (l/h per m/s² · m/s, typvärde 0,5) och tomgången. Typvärdet innan dess: tomgång + 0,5 l/h + 0,5 · (rullmotstånd ur rullmodellen) · fart, ca 4 l/h vid 60 och 4,5 l/h vid 70 km/h. Den sparas efter varje körning (`store.fuelModel`).

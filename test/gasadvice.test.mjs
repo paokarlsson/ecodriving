@@ -126,3 +126,23 @@ test('backen ur OBD: flöde med gas och inbromsning vid rullning', () => {
   h.reset();
   assert.equal(h.grade(), null);
 });
+
+test('jämn fart under gränsen ger håll, inte accelerera', () => {
+  const m = new FuelModel();
+  // 35 km/h på en 60-väg i jämn fart (kö, tätort): håll farten
+  const steady = recommendGas(m, { kmh: 35, mode: 'free', limitKmh: 60, accel: 0.02 });
+  assert.equal(steady.kind, 'hold');
+  assert.equal(steady.goal, null);
+  // Samma läge när bilen ökar farten: lugn acceleration mot gränsen
+  const going = recommendGas(m, { kmh: 35, mode: 'free', limitKmh: 60, accel: 0.6 });
+  assert.equal(going.kind, 'accel');
+  assert.equal(going.goal, 60);
+  // Okänd acceleration (utan dosa): som förut
+  assert.equal(recommendGas(m, { kmh: 35, mode: 'free', limitKmh: 60 }).kind, 'accel');
+});
+
+test('bandet för att hålla farten rymmer flödets brus från dosan', () => {
+  const m = new FuelModel();
+  const hold = recommendGas(m, { kmh: 50, mode: 'free', limitKmh: 50 });
+  assert.ok(hold.hi - hold.mid >= 1 - 1e-9, `±${hold.hi - hold.mid}`);
+});

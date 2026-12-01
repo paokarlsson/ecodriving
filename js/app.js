@@ -868,6 +868,7 @@ function updateGasRec(view) {
     kmh: (view.v || 0) * 3.6, mode: view.mode, distToRelease: view.distToRelease ?? null,
     limitKmh: plan.limits[i] ?? null, curveKmh: cur ? cur.v * 3.6 : null,
     grade: gasGrade(s),
+    accel: obdActive() ? drive.obdAccel ?? null : null,
   });
   renderGas();
 }
@@ -945,6 +946,7 @@ function gasObd(s) {
     const dt = old ? s.t - old.t : 0;
     if (dt >= 2.5 && dt <= 4.5) {
       const a = (s.kmh - old.kmh) / 3.6 / dt;
+      drive.obdAccel = a;
       const kmh = (s.kmh + old.kmh) / 2;
       const grade = plan?.route?.hasEle ? gradeAvg(plan.route, drive.engine.s || 0) : 0;
       if (!s.released) drive.pedalModel.learn(kmh, a, s.pedal, grade);
@@ -960,7 +962,7 @@ function gasObd(s) {
         drive.hill.add(hill);
       } else drive.hill.reset();
       drive.elevGrade = kmh >= 25 && hill != null ? hill / 9.81 : null;
-    } else drive.elevGrade = null;
+    } else { drive.elevGrade = null; drive.obdAccel = null; }
     elevStep(s);
     if (s.kmh === 0 && s.pedalReleased !== false && !s.fuelCut && drive.fuelNow?.lh != null) drive.fuelModel.learnIdle(drive.fuelNow.lh);
   }
@@ -1412,8 +1414,24 @@ function rerouteWait(tries) {
   return tries === 0 ? 0 : Math.min(60000, 5000 * 2 ** (tries - 1));
 }
 
+/** Under denna fart (m/s) räknas ingen ny rutt: bilen står parkerad eller i kö. */
+const REROUTE_MIN_V = 2;
+/** Så nära målet (m) räknas avvikelse från rutten som framme. */
+const ARRIVE_NEAR_M = 150;
+
 async function reroute(obs) {
   if (plan.free || !store.key || drive.rerouting) return;
+  // Nära målet: framme, även om sista biten inte följer rutten (parkering, infart)
+  if (plan.dest && haversine(obs.lat, obs.lon, plan.dest.lat, plan.dest.lon) < ARRIVE_NEAR_M) {
+    const stats = { ...drive.engine.stats, endT: obs.t };
+    drive.engine.arrived = true;
+    handleDriveEvent({ type: 'arrived', stats }, obs);
+    return;
+  }
+  // Stillastående utanför rutten (t.ex. parkerad en bit från en ort som mål):
+  // ingen ny rutt förrän bilen rör sig, annars räknas den om var femte sekund.
+  const v = obs.speed ?? drive.engine?.v ?? 0;
+  if (v < REROUTE_MIN_V) return;
   if (Date.now() - drive.lastReroute < rerouteWait(drive.rerouteTries)) return;
   drive.rerouting = true;
   drive.lastReroute = Date.now();
@@ -1894,7 +1912,7 @@ $('set-reset').addEventListener('click', () => {
 });
 
 // ---------- OBD-dosa ----------
-const obd = { last: null, step: null, lostToast: false };
+const obd = { last: null, step: null, lostToast: false, state: 'off' };
 const obdLink = new ObdLink({ onState: onObdState, onSample: onObdSample, onStep: step => { obd.step = step; renderObdCard(); } });
 
 /** Ger dosan färska värden just nu? */
@@ -1911,6 +1929,7 @@ function resetDriveObd() {
   drive.fuelL = 0; drive.fuelKnown = false; drive.fuelNow = null;
   drive.ebrakeM = 0; drive.fuelCutKnown = false;
   drive.obdPrevT = null;
+  drive.obdAccel = null;
   drive.obsWall = null;
   obd.lostToast = false;
 }
@@ -1979,10 +1998,13 @@ function onObdSample(s) {
 function onObdState(state, link) {
   renderObdChip();
   renderObdCard();
+  const prev = obd.state;
+  obd.state = state;
   if (!drive.engine) return;
   const t = Date.now() / 1000;
   if (state === 'lost') {
-    drive.log?.event(t, 'obd', { state, error: link.error });
+    // Varje nytt försök går via 'lost' igen; loggas bara när anslutningen tappas
+    if (prev !== 'lost') drive.log?.event(t, 'obd', { state, error: link.error });
     if (!obd.lostToast) toast('OBD-dosan tappade anslutningen. Fortsätter med GPS.', true);
     obd.lostToast = true;
   } else if (state === 'connected') {

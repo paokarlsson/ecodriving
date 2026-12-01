@@ -1,6 +1,6 @@
 // Service worker: appens egna filer cachas så att den startar utan täckning.
 // API-anrop (rutt, höjd, Overpass) går alltid direkt mot nätet.
-const VERSION = 'bromsfri-v45';
+const VERSION = 'bromsfri-v46';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',

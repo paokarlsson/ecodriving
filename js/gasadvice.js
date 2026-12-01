@@ -8,7 +8,8 @@ export const GAS = {
   ecoAccel: 0.9,      // m/s²: lugn acceleration (ca 0,1 g)
   holdBand: 3,        // ± % runt pedalen som håller farten
   accelBand: 5,       // ± % runt pedalen för lugn acceleration
-  accelBelow: 6,      // km/h under målfarten: accelerera
+  accelBelow: 6,      // km/h under målfarten: accelerera …
+  accelStart: 0.25,   // m/s²: … men bara om bilen redan ökar farten; annars hålls farten föraren valt
   overBy: 3,          // km/h över målfarten: släpp
   releaseSoon: 150,   // m kvar till släpp-signal då gasen inte ska tryckas på mer
   minKmh: 8,          // under detta ges ingen rekommendation (start, kö)
@@ -104,7 +105,9 @@ export const FUEL = {
   q: 0.5,          // l/h per (m/s² · m/s), typvärde (bensin, ca 1 500 kg; körlogg 2026-11-28)
   idle: 1.1,       // l/h tomgång, typvärde
   overIdle: 0.5,   // l/h utöver tomgången när bilen rullar med gas (högre varv)
-  holdRel: 0.12, holdMin: 0.5,   // ± runt flödet som håller farten (andel, minst l/h)
+  // ± runt flödet som håller farten (andel, minst l/h). Flödet från dosan varierar ca ±1 l/h
+  // i jämn fart (körloggar 2026-11-28 – 2026-12-01); med ±0,5 l/h låg jämn körning inom bara hälften av tiden.
+  holdRel: 0.2, holdMin: 1,
   accelRel: 0.15, accelMin: 1,   // ± för lugn acceleration
   scale: 20,       // l/h: gasradens fulla bredd
   maxGrade: 0.02,  // brantare än så (enligt höjddatan) lärs inte flödet för farten
@@ -217,10 +220,13 @@ const fmtKmh = k => `${Math.round(k)}`;
 /**
  * Rekommendation för läget. model = PedalModel (pedal i %) eller FuelModel
  * (bränsleflöde i l/h). in = {kmh, mode, distToRelease (m), limitKmh,
- * curveKmh (rekommenderad kurvfart om bilen är i eller nära en kurva), grade}.
+ * curveKmh (rekommenderad kurvfart om bilen är i eller nära en kurva), grade,
+ * accel (bilens acceleration m/s², null om okänd)}. Under målfarten ges
+ * accelerationsråd bara när bilen redan ökar farten; kör föraren jämnt under
+ * gränsen (kö, tätort, halka) gäller rådet att hålla den farten.
  * Ger {kind: 'release' | 'hold' | 'accel' | 'none', lo, hi, mid, goal, learned, unit, scale}.
  */
-export function recommendGas(model, { kmh, mode, distToRelease = null, limitKmh = null, curveKmh = null, grade = 0 }) {
+export function recommendGas(model, { kmh, mode, distToRelease = null, limitKmh = null, curveKmh = null, grade = 0, accel = null }) {
   if (kmh == null || kmh < GAS.minKmh) return { kind: 'none' };
   const unit = model.unit, scale = model.scale;
   const rel = extra => ({ kind: 'release', lo: 0, hi: 0, mid: 0, unit, scale, ...extra });
@@ -238,13 +244,16 @@ export function recommendGas(model, { kmh, mode, distToRelease = null, limitKmh 
     return { kind, lo: lim(mid - b), hi: lim(mid + b), mid, goal, learned, unit, scale };
   };
   const hill = G * (grade || 0);
-  if (goal != null && kmh < goal - GAS.accelBelow) {
+  if (goal != null && kmh < goal - GAS.accelBelow && (accel == null || accel >= GAS.accelStart)) {
     const c = model.level(kmh);
     return out('accel', lim(c.x + model.extra(kmh, GAS.ecoAccel + hill)), c.learned);
   }
   const k = goal != null ? Math.min(kmh, goal) : kmh;
   const c = model.level(k);
-  return out('hold', lim(c.x + model.extra(k, hill)), c.learned);
+  const r = out('hold', lim(c.x + model.extra(k, hill)), c.learned);
+  // Jämn fart klart under målet: håll den, utan att visa målet som fart att hålla
+  if (goal != null && kmh < goal - GAS.accelBelow) r.goal = null;
+  return r;
 }
 
 /**
