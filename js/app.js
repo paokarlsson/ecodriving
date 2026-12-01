@@ -9,10 +9,9 @@ import { PedalModel, FuelModel, HillEstimate, recommendGas, gasWithin, gasHint }
 import { CoastSaving } from './fuelsave.js';
 import { ElevationFuser, ElevationMap, ELEV, thinProfile, compareProfile } from './elevation.js';
 import { DEFAULT_MODEL, decel } from './physics.js';
-import { CoastRecorder, analyzeRun, combineRuns, describeModel, CALIB } from './calibration.js';
+import { describeModel } from './calibration.js';
 import { DriveEngine, releaseMessage, travelHeading } from './drive.js';
-import { demoData } from './demo.js';
-import { LateralMeter, CurveTracker, isStraightAt, routeYaw, curveRadiusText } from './lateral.js';
+import { LateralMeter, CurveTracker, isStraightAt } from './lateral.js';
 import { DriveLog, makeLogStore } from './logbook.js';
 import { RawRecorder, readRaw, deleteRaw, persistStorage } from './rawstore.js';
 import { CoastLearner, CoastStats, acceptSegment } from './coastlearn.js';
@@ -25,12 +24,11 @@ const safeStorage = {
   removeItem: k => { try { localStorage.removeItem(k); } catch { /* blockerad */ } },
 };
 const logStore = makeLogStore(safeStorage, { onRemove: id => deleteRaw(id) });
-import { SimCar } from './sim.js';
 import { drawOverview, drawDrive, KIND_COLOR } from './mapview.js';
 import { GRAPH, coastProfile, releaseOnProfile, drawSpeedGraph } from './speedgraph.js';
 import { unlockAudio, sounds, speak } from './audio.js';
 import {
-  isIOS, needsMotionPermission, requestMotionPermission, requestLocationOnce, startPosition, locationGranted,
+  isIOS, needsMotionPermission, requestMotionPermission, startPosition, locationGranted,
   watchGps, watchMotion, watchCompass, keepAwake,
 } from './sensors.js';
 
@@ -63,7 +61,6 @@ function show(id, { replace = false } = {}) {
 function back() {
   if (stack.length > 1) {
     const leaving = stack.pop();
-    if (leaving === 'calib') stopCalibration();
     const id = stack[stack.length - 1];
     if (id === 'home') setTripStage(null);
     document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== id; });
@@ -83,25 +80,16 @@ function toast(msg, isErr = false, ms = 4000) {
   toastTimer = setTimeout(() => { t.hidden = true; }, ms);
 }
 
-function nextOnboardingStep(from) {
-  if (!onboarding) { back(); return; }
-  const order = ['welcome', 'key', 'perms', 'calib', 'home'];
-  const i = order.indexOf(from);
-  let next = order[i + 1] || 'home';
-  // Nyckeln kom redan med länken: hoppa över nyckelsteget
-  if (next === 'key' && store.key) next = 'perms';
-  if (next === 'home') {
-    onboarding = false;
-    store.onboarded = true;
-    stack.length = 0;
-  }
-  show(next);
+/** Efter säkerhetstexten vid första start: direkt till Hem. */
+function finishOnboarding() {
+  onboarding = false;
+  store.onboarded = true;
+  stack.length = 0;
+  show('home');
 }
 
 const screens = {
   key: enterKey,
-  perms: enterPerms,
-  calib: enterCalib,
   home: enterHome,
   settings: enterSettings,
 };
@@ -110,14 +98,13 @@ const screens = {
 $('welcome-ok').addEventListener('click', () => {
   store.safetyAck = true;
   unlockAudio();
-  if (onboarding) nextOnboardingStep('welcome'); else back();
+  if (onboarding) finishOnboarding(); else back();
 });
 
 // ---------- API-nyckel ----------
 function enterKey() {
   $('key-input').value = store.key || '';
   $('key-status').hidden = true;
-  $('key-skip').hidden = !onboarding;
 }
 function keyStatus(cls, html) {
   const s = $('key-status');
@@ -133,235 +120,22 @@ $('key-save').addEventListener('click', async () => {
   try {
     await testKey(k);
     store.key = k;
-    store.keySkipped = false;
     keyStatus('ok', '✓ Nyckeln fungerar och är sparad.');
-    setTimeout(() => nextOnboardingStep('key'), 700);
+    setTimeout(() => { if (!$('key').hidden) back(); }, 700);
   } catch (e) {
     keyStatus('err', '✕ ' + esc(e.message || 'Något gick fel'));
   } finally {
     $('key-save').disabled = false;
   }
 });
-$('key-skip').addEventListener('click', () => {
-  store.keySkipped = true;
-  nextOnboardingStep('key');
-});
-
-// ---------- Behörigheter ----------
-function enterPerms() {
-  $('perm-motion').closest('.perm-row').hidden = false;
-  $('perm-hint').textContent = isIOS
-    ? 'På iPhone måste sensorerna tillåtas med knappen ovan.'
-    : 'På Android tillåts rörelsesensorer som standard (Webbplatsinställningar → Rörelsesensorer).';
-  if (!needsMotionPermission()) markGranted($('perm-motion'), 'Tillåtet');
-}
-function markGranted(btn, text = 'Tillåtet ✓') {
-  btn.textContent = text;
-  btn.classList.add('granted');
-}
-$('perm-loc').addEventListener('click', async () => {
-  try {
-    await requestLocationOnce();
-    markGranted($('perm-loc'));
-  } catch (e) {
-    toast(e.message + '. Tillåt plats i webbläsarens inställningar.', true);
-  }
-});
-$('perm-motion').addEventListener('click', async () => {
-  const r = await requestMotionPermission();
-  if (r.motion === 'granted') markGranted($('perm-motion'));
-  else toast('Sensorerna nekades. Kalibreringen blir mindre säker, men fungerar med GPS.', true);
-});
-$('perms-next').addEventListener('click', () => nextOnboardingStep('perms'));
-
-// ---------- Kalibrering ----------
-const calib = { runs: [], rec: null, stops: [], result: null, lastObs: null };
-
-function enterCalib() {
-  if (calib.rec && calib.rec.state === 'recording') return;
-  calib.runs = [];
-  calib.result = null;
-  renderCalibIdle();
-}
-
-function renderCalibIdle() {
-  const n = calib.runs.length + 1;
-  $('calib-intro').hidden = calib.runs.length > 0;
-  $('calib-live').hidden = true;
-  $('calib-start').hidden = false;
-  $('calib-start').textContent = `Starta prov ${n}`;
-  $('calib-cancel').hidden = true;
-  $('calib-later').hidden = false;
-  $('calib-later').textContent = onboarding ? 'Kalibrera senare' : 'Tillbaka';
-  if (!calib.runs.length) { $('calib-result').hidden = true; $('calib-save').hidden = true; }
-}
-
-function stopCalibration() {
-  calib.stops.forEach(f => f());
-  calib.stops = [];
-  if (calib.rec && calib.rec.state !== 'done' && calib.rec.state !== 'failed') calib.rec.state = 'failed';
-}
-
-function calibState(text, cls = '') {
-  const el = $('calib-state');
-  el.textContent = text;
-  el.className = 'calib-state ' + cls;
-}
-
-$('calib-start').addEventListener('click', async () => {
-  unlockAudio();
-  if (needsMotionPermission()) await requestMotionPermission();
-  const n = calib.runs.length + 1;
-  $('calib-intro').hidden = true;
-  $('calib-result').hidden = true;
-  $('calib-save').hidden = true;
-  $('calib-live').hidden = false;
-  $('calib-run').textContent = `Prov ${n} av 2`;
-  $('calib-speed').textContent = '–';
-  $('calib-start').hidden = true;
-  $('calib-later').hidden = true;
-  $('calib-cancel').hidden = false;
-  calibState('Väntar på GPS…');
-
-  const rec = new CoastRecorder(ev => onCalibEvent(rec, ev));
-  calib.rec = rec;
-  calib.log = new DriveLog({ kind: 'calibration', run: n, settings: { ...store.settings } });
-  calib.stops.push(keepAwake());
-  calib.stops.push(watchGps(obs => {
-    calib.lastObs = obs;
-    if (obs.speed != null) $('calib-speed').textContent = kmh(obs.speed);
-    rec.addGps({ t: obs.t, v: obs.speed, lat: obs.lat, lon: obs.lon, alt: obs.alt, accuracy: obs.accuracy });
-    calib.log?.sample(obs.t, { lat: obs.lat, lon: obs.lon, kmh: obs.speed != null ? obs.speed * 3.6 : null, acc: obs.accuracy, mode: rec.state, alt: obs.alt });
-    if (rec.state === 'waiting') {
-      if (obs.accuracy > 20) calibState('Svag GPS-signal – vänta…', 'bad');
-      else if (obs.speed == null) calibState('GPS ger ingen fart ännu – kör iväg.');
-      else if (obs.speed < CALIB.armSpeed) calibState('Kör upp i ca 80 km/h på rak, plan väg.');
-      else calibState('Håll farten… provet startar strax.');
-    } else if (rec.state === 'recording') {
-      calibState('Rulla – rör inte gas eller broms.', 'cue');
-    }
-  }, err => calibState(err.message, 'bad')));
-  calib.stops.push(watchMotion(m => { if (m.ax != null) rec.addMotion(m); }));
-});
-
-function calibLogEvent(type, data = {}) {
-  if (!calib.log) return;
-  calib.log.event(calib.lastObs?.t ?? Date.now() / 1000, type, data);
-}
-
-function saveCalibLog(result = {}) {
-  if (!calib.log) return;
-  calib.log.finish(result);
-  logStore.save(calib.log);
-}
-
-async function onCalibEvent(rec, ev) {
-  calibLogEvent(ev.type, ev.reason ? { reason: ev.reason } : {});
-  if (ev.type === 'cue') {
-    sounds.release();
-    speak('Släpp gasen');
-    calibState('Släpp gasen!', 'cue');
-    return;
-  }
-  stopCalibration();
-  $('calib-cancel').hidden = true;
-  if (ev.type === 'failed') {
-    sounds.warn();
-    speak('Provet underkänt');
-    showCalibResult(`<p class="result-line">Provet underkändes</p><p>${esc(ev.reason)}</p>`);
-    saveCalibLog({ ok: false, reason: ev.reason });
-    renderCalibIdle();
-    $('calib-start').textContent = `Gör om prov ${calib.runs.length + 1}`;
-    return;
-  }
-  // done
-  sounds.done();
-  speak('Klart');
-  calibState('Klart! Räknar…');
-  const gps = rec.result().gps;
-  let elev = null;
-  try { elev = await elevations(gps.map(p => [p.lat, p.lon])); } catch { elev = null; }
-  const res = analyzeRun(gps, elev);
-  const combinedNow = res.ok ? combineRuns([...calib.runs, res]) : null;
-  saveCalibLog({
-    ok: res.ok, reason: res.reason ?? null, gradePct: res.grade != null ? res.grade * 100 : null,
-    distanceM: res.distance ?? null, points: res.points?.length ?? 0, elevationSource: elev ? 'open-meteo' : 'gps',
-    A: combinedNow?.ok ? combinedNow.A : null, C: combinedNow?.ok ? combinedNow.C : null, r2: combinedNow?.ok ? combinedNow.r2 : null,
-    runsCombined: combinedNow?.ok ? combinedNow.runs : null,
-  });
-  if (!res.ok) {
-    showCalibResult(`<p class="result-line">Provet underkändes</p><p>${esc(res.reason)}</p>`);
-    renderCalibIdle();
-    $('calib-start').textContent = `Gör om prov ${calib.runs.length + 1}`;
-    return;
-  }
-  calib.runs.push(res);
-  const combined = combineRuns(calib.runs);
-  calib.result = combined.ok ? combined : null;
-  $('calib-live').hidden = true;
-  if (calib.runs.length === 1) {
-    showCalibResult(
-      `<p class="result-line">Prov 1 godkänt ✓</p>` +
-      (combined.ok ? `<p>${esc(describeModel(combined))} (preliminärt).</p>` : '') +
-      `<p><strong>Vänd och kör samma sträcka åt andra hållet.</strong></p>`);
-    renderCalibIdle();
-    $('calib-save').hidden = !combined.ok;
-    $('calib-save').textContent = 'Spara med bara ett prov';
-  } else if (combined.ok) {
-    showCalibResult(
-      `<p class="result-line">${esc(describeModel(combined))}</p>` +
-      `<p class="hint">A = ${combined.A.toFixed(3)} m/s², C = ${combined.C.toFixed(5)} 1/m, R² = ${combined.r2.toFixed(2)}, ${combined.runs} prov.</p>` +
-      combined.warnings.map(w => `<p class="hint">⚠ ${esc(w)}</p>`).join('') +
-      `<p>Verkar det rimligt för din bil? Spara, eller gör om provet.</p>`);
-    $('calib-start').hidden = false;
-    $('calib-start').textContent = 'Börja om';
-    calib.runs = [];
-    calib.pendingSave = combined;
-    $('calib-save').hidden = false;
-    $('calib-save').textContent = 'Spara';
-    $('calib-later').hidden = false;
-  } else {
-    showCalibResult(`<p class="result-line">Kunde inte räkna fram bilens värden</p><p>${esc(combined.reason)}</p>`);
-    calib.runs = [];
-    renderCalibIdle();
-  }
-}
-
-function showCalibResult(html) {
-  const r = $('calib-result');
-  r.innerHTML = `<div class="card">${html}</div>`;
-  r.hidden = false;
-}
-
-$('calib-save').addEventListener('click', () => {
-  const c = calib.pendingSave || calib.result;
-  if (!c) return;
-  const saved = { A: c.A, C: c.C, r2: c.r2, runs: c.runs, date: new Date().toISOString() };
-  store.calibration = saved;
-  calib.pendingSave = null;
-  calib.runs = [];
-  toast('Kalibreringen är sparad i telefonen.');
-  nextOnboardingStep('calib');
-});
-$('calib-cancel').addEventListener('click', () => {
-  stopCalibration();
-  calib.rec = null;
-  renderCalibIdle();
-});
-$('calib-later').addEventListener('click', () => {
-  stopCalibration();
-  nextOnboardingStep('calib');
-});
-
 // ---------- Hem ----------
-/** Modell från rullprovet (eller typvärden). */
+/** Typvärden, eller ett sparat rullprov från en äldre version av appen. */
 function baseModel() { return store.calibration || DEFAULT_MODEL; }
 const coastKey = () => 'car';
 function coastStats() { return new CoastStats((store.coastLearn || {})[coastKey()] || {}); }
 /** Modellen som används: rullprovet förfinat av inlärda rullningar. */
 function model() {
   const base = baseModel();
-  if (!store.settings.learnCoast) return base;
   const fit = coastStats().fit(base);
   return fit ? { ...base, A: fit.A, C: fit.C, coastSegments: fit.segments } : base;
 }
@@ -422,20 +196,21 @@ $('set-install-btn').addEventListener('click', doInstall);
 $('install-later').addEventListener('click', () => { store.installDismissed = Date.now(); renderInstall(); });
 
 function enterHome() {
-  const c = store.calibration;
-  $('home-calib').innerHTML =
-    (c
-      ? `<button class="chip ok" id="chip-calib">✓ Kalibrerad · ${esc(describeModel(model()))}</button>`
-      : `<button class="chip todo" id="chip-calib">Inte kalibrerad – gör ett rullprov</button>`);
-  $('chip-calib').addEventListener('click', () => show('calib'));
   if (store.key) locationGranted().then(ok => { if (ok) startPosition().catch(() => {}); });
-  $('home-nokey').hidden = !!store.key;
-  $('search-form').hidden = !store.key;
+  $('home-nokey').hidden = true;
   renderFavorites();
   renderInstall();
 }
 
-$('home-addkey').addEventListener('click', () => show('key'));
+$('home-addkey').addEventListener('click', () => show('settings'));
+
+/** Sökning kräver nyckel: visa hänvisningen till Inställningar i stället. */
+function needKey() {
+  if (store.key) return false;
+  $('search-results').innerHTML = '';
+  $('home-nokey').hidden = false;
+  return true;
+}
 $('open-settings').addEventListener('click', () => show('settings'));
 
 let lastFocus = null;
@@ -490,7 +265,7 @@ $('search-form').addEventListener('submit', e => {
   e.preventDefault();
   clearTimeout(searchTimer);
   const q = $('search-input').value.trim();
-  if (q) runSearch(q, false);
+  if (q && !needKey()) runSearch(q, false);
 });
 
 $('search-input').addEventListener('input', () => {
@@ -501,6 +276,7 @@ $('search-input').addEventListener('input', () => {
     if (!q) $('search-results').innerHTML = '';
     return;
   }
+  if (needKey()) return;
   searchTimer = setTimeout(() => runSearch(q, true), 350);
 });
 
@@ -523,7 +299,7 @@ function renderFavorites() {
 }
 
 // ---------- Rutt ----------
-let plan = null; // {dest, route, targets, limits, duration, demo, warnings}
+let plan = null; // {dest, route, targets, limits, duration, warnings}
 
 /**
  * Bygger rutt och fartmål. Utan färdiga element hämtas vägdata längs rutten.
@@ -603,7 +379,7 @@ function onBackgroundProgress(route, n, total) {
 function renderBackgroundStatus() {
   const el = $('ov-bg');
   if (!el) return;
-  const on = !!(plan && plan.partial && !plan.demo);
+  const on = !!(plan && plan.partial);
   el.hidden = !on;
   if (on) {
     const p = bgProgress && bgProgress.total ? ` ${bgProgress.n}/${bgProgress.total}` : '';
@@ -631,9 +407,9 @@ function applyFullPlan(route, p) {
 // ---------- Resmål som överlever omladdning ----------
 const TRIP_MAX_AGE = 12 * 3600 * 1000;
 
-function rememberTrip(dest, demo = false) {
-  store.lastTrip = { dest: dest ? { name: dest.name, lat: dest.lat, lon: dest.lon } : null, demo, stage: 'overview', at: Date.now() };
-  if (dest && !demo) {
+function rememberTrip(dest) {
+  store.lastTrip = { dest: dest ? { name: dest.name, lat: dest.lat, lon: dest.lon } : null, stage: 'overview', at: Date.now() };
+  if (dest) {
     store.recents = [{ name: dest.name, lat: dest.lat, lon: dest.lon }, ...store.recents.filter(r => r.name !== dest.name)];
   }
 }
@@ -674,7 +450,7 @@ async function planRoute(dest) {
     const r = await getRoute(store.key, here, dest);
     bgProgress = null;
     const p = await prepare(r.coords, null, step, full => applyFullPlan(full.route, full));
-    plan = { dest, ...p, duration: r.duration, demo: false,
+    plan = { dest, ...p, duration: r.duration,
       apiRoute: { from: { lat: here.lat, lon: here.lon }, to: { lat: dest.lat, lon: dest.lon }, distance: r.distance, duration: r.duration, coords: r.coords } };
     renderOverview();
   } catch (e) {
@@ -684,16 +460,6 @@ async function planRoute(dest) {
   }
 }
 
-async function planDemo() {
-  const d = demoData();
-  rememberTrip(null, true);
-  show('overview');
-  const p = await prepare(d.coords, d.elements);
-  plan = { dest: { name: d.name }, ...p, duration: null, demo: true };
-  renderOverview();
-}
-$('demo-btn').addEventListener('click', planDemo);
-
 function renderOverview() {
   const { route, targets, dest, duration, warnings } = plan;
   $('ov-title').textContent = dest.name;
@@ -702,18 +468,16 @@ function renderOverview() {
     `<span><b>${fmtDist(route.length)}</b></span>` +
     (duration ? `<span><b>${Math.round(duration / 60)}</b> min</span>` : '') +
     `<span><b>${n}</b> fartmål</span>` +
-    (plan.coverage != null && !plan.demo && !plan.partial ? `<span><b>${Math.round(plan.coverage * 100)}</b> % med gräns</span>` : '');
+    (plan.coverage != null && !plan.partial ? `<span><b>${Math.round(plan.coverage * 100)}</b> % med gräns</span>` : '');
   const c = countKinds(targets);
   const order = ['traffic_signals', 'roundabout', 'curve', 'limit', 'give_way', 'stop'];
   $('ov-counts').innerHTML = order.filter(k => c[k]).map(k =>
     `<li><i style="background:${KIND_COLOR[k]}"></i>${c[k]} ${esc(c[k] > 1 ? PLURAL[k] : kindLabel(k))}${esc(legendExtra(k))}</li>`).join('');
   const w = [...(warnings || [])];
-  if (!store.calibration) w.push('Bilen är inte kalibrerad – typvärden används. Gör ett rullprov för bättre precision.');
-  if (plan.demo) w.push('Demoläge: bilen simuleras i fyrdubbel fart. Ingen GPS används.');
   $('ov-warn').innerHTML = w.map(esc).join('<br>');
   $('ov-warn').hidden = !w.length;
   $('ov-start').disabled = false;
-  $('ov-fav').hidden = plan.demo || store.favorites.some(f => f.name === dest.name);
+  $('ov-fav').hidden = store.favorites.some(f => f.name === dest.name);
   renderBackgroundStatus();
   requestAnimationFrame(() => drawOverview($('ov-map'), route, targets, plan.curves));
 }
@@ -735,7 +499,7 @@ const PLURAL = {
 
 
 $('ov-fav').addEventListener('click', () => {
-  if (!plan || plan.demo) return;
+  if (!plan) return;
   const f = store.favorites;
   f.push({ name: plan.dest.name, lat: plan.dest.lat, lon: plan.dest.lon });
   store.favorites = f;
@@ -745,7 +509,7 @@ $('ov-fav').addEventListener('click', () => {
 
 // ---------- Körning ----------
 const drive = {
-  engine: null, stops: [], muted: false, compass: null, sim: null, simTimer: null,
+  engine: null, stops: [], muted: false, compass: null,
   rerouting: false, lastReroute: 0, rerouteTries: 0, trail: [], coastStart: null, flashUntil: 0, lastObs: null,
 };
 
@@ -757,6 +521,8 @@ function startDrive() {
   unlockAudio();
   if (needsMotionPermission()) requestMotionPermission();
   const s = store.settings;
+  drive.expert = !!s.expertDrive;
+  $('drive').classList.toggle('expert', drive.expert);
   drive.baseModel = model();
   drive.liveAdj = null;
   drive.engine = new DriveEngine(plan.route, plan.targets, drive.baseModel, { marginS: s.marginS, endless: !!plan.free });
@@ -778,8 +544,8 @@ function startDrive() {
   drive.meter = new LateralMeter();
   // Telefonen sitter oftast likadant: börja med förra körningens inlärda axel
   const ga = store.gyroAxis;
-  if (ga && ga.method === 'interval' && Array.isArray(ga.axis) && !plan.demo) { drive.meter.axis = ga.axis; drive.meter.axisR2 = ga.r2; }
-  if (!plan.demo) useAccAxis(drive.meter);
+  if (ga && ga.method === 'interval' && Array.isArray(ga.axis)) { drive.meter.axis = ga.axis; drive.meter.axisR2 = ga.r2; }
+  useAccAxis(drive.meter);
   drive.gtrail = [];
   drive.gfieldKey = null;
   drive.tracker = new CurveTracker(plan.route, plan.curves, planSettings().aLat);
@@ -794,42 +560,21 @@ function startDrive() {
   drive.log = new DriveLog({
     kind: plan.free ? 'free' : 'drive',
     dest: plan.dest ? { name: plan.dest.name, lat: plan.dest.lat, lon: plan.dest.lon } : null,
-    demo: !!plan.demo,
     settings: { ...store.settings },
     model: { ...model(), source: modelSource() },
     route: routeMeta(plan),
   });
   drive.logSavedAt = Date.now();
-  drive.raw = plan.demo ? null : new RawRecorder(drive.log.id);
+  drive.raw = new RawRecorder(drive.log.id);
   if (drive.raw) { persistStorage(); recordApi(); }
   show('drive');
   renderDrive(drive.engine.view('free', { next: plan.targets[0], distToNext: plan.targets[0]?.s }));
   drive.stops.push(keepAwake());
-  $('d-simspeed').hidden = !plan.demo;
   renderObdChip();
-  if (!plan.demo) autoConnectObd();
-  if (plan.demo) {
-    drive.meter.defaultSign = 1; // simulerat gyro har redan höger positiv
-    drive.sim = new SimCar(plan.route, plan.limits, model());
-    const tick = () => {
-      if (!drive.sim) return;
-      const obs = drive.sim.step(1, plan.targets);
-      // Simulerat gyro: bilens vridhastighet ur ruttens form
-      drive.meter.setSpeed(obs.speed);
-      drive.meter.addYaw(obs.t, routeYaw(plan.route, drive.sim.s, obs.speed, 10), 1);
-      sampleCurve(obs.t);
-      onDriveObs(obs);
-    };
-    drive.simSpeed = drive.simSpeed || 4;
-    $('d-simspeed').textContent = `${drive.simSpeed}×`;
-    drive.simTimer = setInterval(tick, 1000 / drive.simSpeed);
-    drive.simTick = tick;
-    drive.stops.push(() => clearInterval(drive.simTimer));
-  } else {
-    drive.stops.push(watchGps(onDriveObs, e => toast(e.message, true)));
-    drive.stops.push(watchCompass(h => { drive.compass = h; drive.raw?.addCompass(Date.now() / 1000, h); }));
-    drive.stops.push(watchMotion(onDriveMotion));
-  }
+  autoConnectObd();
+  drive.stops.push(watchGps(onDriveObs, e => toast(e.message, true)));
+  drive.stops.push(watchCompass(h => { drive.compass = h; drive.raw?.addCompass(Date.now() / 1000, h); }));
+  drive.stops.push(watchMotion(onDriveMotion));
   if (store.settings.voice && !drive.muted) speak(`Kör försiktigt. Bromsen används alltid vid behov.`);
 }
 
@@ -848,7 +593,7 @@ function routeMeta(p) {
 
 function modelSource() {
   const base = store.calibration ? 'rullprov' : 'typvärden';
-  const n = store.settings.learnCoast ? coastStats().segments : 0;
+  const n = coastStats().segments;
   return n ? `${base} + ${n} rullningar` : base;
 }
 
@@ -862,10 +607,10 @@ function saveDriveLog(stats = null) {
   if (stats) finishSaving('slut', drive.lastObs?.t ?? Date.now() / 1000);
   const elevation = stats ? finishElevation(drive.lastObs?.t ?? Date.now() / 1000) : null;
   const m = drive.meter;
-  if (stats && m?.axis && !plan?.demo) store.gyroAxis = { axis: m.axis, r2: m.axisR2, method: 'interval', date: new Date().toISOString() };
-  if (stats && drive.pedalModel && !plan?.demo) store.pedalModel = drive.pedalModel.toJSON();
-  if (stats && drive.fuelModel && !plan?.demo) store.fuelModel = drive.fuelModel.toJSON();
-  if (stats && m?.fwd && !plan?.demo) store.accAxis = { axis: m.fwd, r2: m.fwdR2, date: new Date().toISOString() };
+  if (stats && m?.axis) store.gyroAxis = { axis: m.axis, r2: m.axisR2, method: 'interval', date: new Date().toISOString() };
+  if (stats && drive.pedalModel) store.pedalModel = drive.pedalModel.toJSON();
+  if (stats && drive.fuelModel) store.fuelModel = drive.fuelModel.toJSON();
+  if (stats && m?.fwd) store.accAxis = { axis: m.fwd, r2: m.fwdR2, date: new Date().toISOString() };
   if (stats) drive.log.finish({
     ...stats, curves: (drive.curveLog || []).length,
     gyroAxis: m?.axis ? m.axis.map(x => Math.round(x * 1e5) / 1e5).join(',') : null,
@@ -909,7 +654,7 @@ function handleCoastSegment(seg, t) {
   const pedalOk = pedalReleasedBetween(seg.startT, seg.endT);
   if (verdict.ok && !fromSignal && !pedalOk) verdict = { ok: false, reason: 'började inte vid en släpp-signal', resid: verdict.resid };
   const meanA = seg.points.length ? seg.points.reduce((a, p) => a + p.a, 0) / seg.points.length : null;
-  const learn = verdict.ok && store.settings.learnCoast && !plan.demo;
+  const learn = verdict.ok;
   drive.log?.event(t, 'coast', {
     s: seg.s, durS: seg.dur, fromKmh: seg.fromV * 3.6, toKmh: seg.toV * 3.6, end: seg.end,
     points: seg.points.length, meanA, resid: verdict.resid ?? null,
@@ -929,7 +674,6 @@ function handleCoastSegment(seg, t) {
 function stopDrive() {
   drive.stops.forEach(f => f());
   drive.stops = [];
-  drive.sim = null;
 }
 
 // ---------- Körning utan rutt ----------
@@ -960,7 +704,7 @@ $('free-btn').addEventListener('click', startFreeDrive);
 
 /** Plan utan resmål: en rak bit väg tills vägnätet och färdriktningen är kända. */
 function startFreeDrive() {
-  plan = { free: true, dest: null, demo: false, warnings: [], elements: [], horizon: null, coverage: null, osmStats: null };
+  plan = { free: true, dest: null, warnings: [], elements: [], horizon: null, coverage: null, osmStats: null };
   Object.assign(plan, freeRouteParts(null, drive.lastObs || { lat: 0, lon: 0 }, 0));
   startDrive();
 }
@@ -1197,7 +941,7 @@ function gasObd(s) {
     h.push({ t: s.t, kmh: s.kmh });
     while (h.length > 2 && s.t - h[1].t >= 3) h.shift();
   }
-  if (s.kmh != null && (drive.gasLearnT == null || s.t - drive.gasLearnT >= 1) && !plan?.demo) {
+  if (s.kmh != null && (drive.gasLearnT == null || s.t - drive.gasLearnT >= 1)) {
     drive.gasLearnT = s.t;
     const old = h[0];
     const dt = old ? s.t - old.t : 0;
@@ -1236,7 +980,7 @@ function gasObd(s) {
 /** Ett steg i höjdfiltret per OBD-sekund: körd sträcka ur bilens fart, OBD-backen och GPS-höjden. */
 function elevStep(s) {
   const f = drive.elev;
-  if (!f || plan?.demo || s.kmh == null) return;
+  if (!f || s.kmh == null) return;
   const dt = drive.elevT != null ? s.t - drive.elevT : 0;
   const prevKmh = drive.elevKmh ?? s.kmh;
   drive.elevT = s.t; drive.elevKmh = s.kmh;
@@ -1255,7 +999,7 @@ function elevStep(s) {
 /** Körningen slutar: profilen jämnas ut, sparas per kartruta och skrivs i loggen. */
 function finishElevation(t) {
   const f = drive.elev;
-  if (!f || plan?.demo || f.dist < 300 || !f.steps.some(x => x.grade != null)) return null;
+  if (!f || f.dist < 300 || !f.steps.some(x => x.grade != null)) return null;
   drive.elev = null; // en gång per körning
   const thin = thinProfile(f.smooth());
   const map = new ElevationMap(store.elevMap);
@@ -1556,12 +1300,12 @@ function onDriveObs(obs) {
   drive.lastObs = obs;
   if (obs.alt != null && drive.altTrail && drive.altTrail.length < 20000) drive.altTrail.push({ lat: obs.lat, lon: obs.lon, alt: obs.alt });
   drive.obsWall = Date.now() / 1000;
-  if (!plan.demo) drive.raw?.addGps(obs);
+  drive.raw?.addGps(obs);
   if (plan.free) updateFree(obs, prevObs);
   const { view, events } = drive.engine.update(obs);
   if (plan.free) drive.engine.stats.distance = drive.free.dist;
   recordSpeed(view, obs);
-  if (!plan.demo && drive.meter) {
+  if (drive.meter) {
     const onRoute = !view.paused && view.mode !== 'paused';
     const rt = onRoute && prevObs ? routeTurnBetween(plan.route, prevS, drive.engine.s) : null;
     if (learnGyroFromGps(drive.meter, prevObs, obs, rt)) {
@@ -1569,7 +1313,7 @@ function onDriveObs(obs) {
       drive.log?.event(obs.t, 'gyroAxis', { axis: drive.meter.axis.map(x => Math.round(x * 1e5) / 1e5).join(','), r2: drive.meter.axisR2 });
     }
   }
-  if (drive.meter) learnAccFromGps(drive.meter, prevObs, obs, drive.log, !plan.demo);
+  if (drive.meter) learnAccFromGps(drive.meter, prevObs, obs, drive.log, true);
   const arrived = events.some(e => e.type === 'arrived');
   if (!arrived) trackCurves(view, obs);
   logDrive(view, obs, events);
@@ -1659,7 +1403,6 @@ function handleDriveEvent(ev, obs) {
       drive.coastStart = { id: ev.target.id, dist: ev.target.s - drive.engine.s };
       drive.lastReleaseT = obs.t;
       drive.saving?.signal(obs.t, ev.target.kind);
-      if (drive.sim) drive.sim.onRelease(ev.target);
       break;
     case 'pause':
       drive.saving?.abort();
@@ -1689,7 +1432,7 @@ function handleDriveEvent(ev, obs) {
       drive.log?.event(obs.t, 'arrived', { s: drive.engine.s });
       saveDriveLog(ev.stats);
       stopDrive();
-      showSummary(ev.stats);
+      showSummary(ev.stats, true);
       drive.engine = null;
       break;
   }
@@ -1701,7 +1444,7 @@ function rerouteWait(tries) {
 }
 
 async function reroute(obs) {
-  if (plan.demo || plan.free || !store.key || drive.rerouting) return;
+  if (plan.free || !store.key || drive.rerouting) return;
   if (Date.now() - drive.lastReroute < rerouteWait(drive.rerouteTries)) return;
   drive.rerouting = true;
   drive.lastReroute = Date.now();
@@ -1788,7 +1531,7 @@ function renderDrive(view, obs = null) {
   renderObdDrive();
   if (plan) {
     const s = view.s || 0;
-    const graph = speedGraphData(view);
+    const graph = drive.expert ? speedGraphData(view) : null;
     $('d-graph').hidden = !graph;
     $('d-map').hidden = !!graph;
     if (graph) drawSpeedGraph($('d-graph'), graph);
@@ -1867,6 +1610,7 @@ function speedGraphData(view) {
 
 /** Ett tryck växlar mellan fartkurva och karta; valet sparas. */
 function toggleDriveGraph() {
+  if (!drive.expert) return;
   store.driveGraph = store.driveGraph === false;
   toast(store.driveGraph ? 'Fartkurvan visas när ett mål närmar sig.' : 'Kartan visas hela tiden. Tryck på kartan för fartkurvan.');
   if (drive.engine && drive.lastView) renderDrive(drive.lastView, drive.lastObs);
@@ -1917,82 +1661,70 @@ function describeTarget(t, capitalize = true) {
   return `${name} · ${kmh(t.v)} km/h`;
 }
 
-// Simuleringens fart i demoläget: 1×, 4×, 8×, 16×
-$('d-simspeed').addEventListener('click', () => {
-  const speeds = [1, 4, 8, 16];
-  drive.simSpeed = speeds[(speeds.indexOf(drive.simSpeed || 1) + 1) % speeds.length];
-  $('d-simspeed').textContent = `${drive.simSpeed}×`;
-  if (drive.simTimer && drive.simTick) {
-    clearInterval(drive.simTimer);
-    drive.simTimer = setInterval(drive.simTick, 1000 / drive.simSpeed);
-  }
-});
-
 $('d-sound').addEventListener('click', () => {
   drive.muted = !drive.muted;
   $('d-sound').textContent = drive.muted ? '🔇' : '🔊';
   if (!drive.muted) unlockAudio();
 });
-$('d-stop').addEventListener('click', () => {
+/** Avsluta körningen och visa sammanfattningen. */
+function endDrive() {
+  const arrived = drive.lastView?.mode === 'arrived' || (!!drive.engine && !plan?.free && drive.engine.s >= plan.route.length - 50);
   const stats = drive.engine ? { ...drive.engine.stats, endT: drive.lastObs?.t ?? null } : null;
   if (stats) { drive.log?.event(drive.lastObs?.t ?? Date.now() / 1000, 'stopped', { s: drive.engine.s }); saveDriveLog(stats); }
   stopDrive();
   drive.engine = null;
-  if (stats && (plan?.free || stats.signals > 0 || (drive.curveLog || []).length)) showSummary(stats);
+  if (stats && (plan?.free || stats.distance > 50 || stats.signals > 0)) showSummary(stats, arrived);
   else back();
+}
+
+// Avsluta kräver att knappen hålls in, så att ett feltryck under färd inte
+// avslutar körningen. Med tangentbord (click utan pekare) räcker ett tryck.
+const STOP_HOLD_MS = 900;
+let stopTimer = null;
+function cancelStopHold() {
+  clearTimeout(stopTimer);
+  stopTimer = null;
+  $('d-stop').classList.remove('holding');
+}
+$('d-stop').addEventListener('pointerdown', e => {
+  e.preventDefault();
+  $('d-stop').classList.add('holding');
+  stopTimer = setTimeout(() => { stopTimer = null; $('d-stop').classList.remove('holding'); endDrive(); }, STOP_HOLD_MS);
 });
+for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) {
+  $('d-stop').addEventListener(ev, () => {
+    if (stopTimer && ev === 'pointerup') toast('Håll in ✕ för att avsluta körningen.');
+    cancelStopHold();
+  });
+}
+$('d-stop').addEventListener('contextmenu', e => e.preventDefault());
+$('d-stop').addEventListener('click', e => { if (e.detail === 0) endDrive(); });
 window.addEventListener('resize', () => {
   if (!$('overview').hidden && plan) drawOverview($('ov-map'), plan.route, plan.targets, plan.curves);
 });
 
 // ---------- Sammanfattning ----------
-function showSummary(st) {
+/** Kort sammanfattning efter körningen. Detaljerna finns i den exporterade loggen. */
+function showSummary(st, arrived = false) {
   const secs = st.endT != null && st.startT != null ? st.endT - st.startT : null;
-  const mins = secs != null ? Math.round(secs / 60) : null;
-  const pct = st.signals ? Math.round(100 * st.followed / st.signals) : 0;
+  const mins = secs != null ? Math.max(0, Math.round(secs / 60)) : null;
   const free = !!plan?.free;
-  $('sum-title').textContent = free ? 'Körning utan rutt' : 'Framme';
-  const avg = secs > 30 && st.distance > 100 ? `${Math.round(st.distance / secs * 3.6)} km/h` : null;
-  const gasPct = drive.gasTotal > 10 ? Math.round(100 * drive.gasIn / drive.gasTotal) : null;
-  $('sum-stats').innerHTML = [
-    ...(free ? [[fmtDist(st.distance) || '0 m', 'körd sträcka'], [mins != null ? `${mins} min` : '–', 'tid'], ...(avg ? [[avg, 'snittfart']] : [])] : []),
-    ...(gasPct != null ? [[`${gasPct} %`, 'av tiden inom rekommenderat gaspådrag']] : []),
-    [st.signals, 'släpp-signaler'],
-    [`${st.followed}`, `följda (${pct} %)`],
-    ...(free ? [] : [[fmtDist(st.distance), 'körd sträcka'], [mins != null ? `${mins} min` : '–', 'tid']]),
-    [st.late, 'sena signaler'],
-    [st.brakeWarnings, 'backvarningar'],
-    [`${drive.coastUsed ?? 0} / ${drive.coastFound ?? 0}`, 'rullningar använda / mätta'],
-    ...obdStatRows(),
-  ].map(([b, s]) => `<div class="stat"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
-  renderReactionChart();
-  renderCurveSummary();
+  $('sum-title').textContent = free ? 'Körning utan rutt' : arrived ? 'Framme' : 'Körning avslutad';
+  const rows = [
+    [fmtDist(st.distance) || '0 m', 'körd sträcka'],
+    [mins != null ? `${mins} min` : '–', 'tid'],
+  ];
+  if (st.signals) rows.push([`${st.followed} av ${st.signals}`, 'släpp-signaler följda']);
+  else rows.push(['0', 'släpp-signaler']);
+  if (drive.obdUsed) {
+    const o = obdSummary();
+    if (o.fuelSavedL != null && o.fuelSavedL > 0) rows.push([`${Math.round(o.fuelSavedL * 1000)} ml`, 'bränsle sparat genom att rulla (uppskattat)']);
+    else if (o.fuelL != null) rows.push([`${o.fuelL.toFixed(2).replace('.', ',')} l`, 'bränsle']);
+  }
+  $('sum-stats').innerHTML = rows.map(([b, t]) => `<div class="stat"><b>${esc(b)}</b><span>${esc(t)}</span></div>`).join('');
   stack.length = 0;
   stack.push('home');
   show('summary');
-}
-$('sum-copy').addEventListener('click', () => {
-  if (drive.log) copyLog(drive.log);
-});
-
-function renderCurveSummary() {
-  const log = drive.curveLog || [];
-  $('sum-curves-title').hidden = !log.length;
-  const ul = $('sum-curves');
-  ul.innerHTML = '';
-  for (const rec of log) {
-    const li = document.createElement('li');
-    const name = `Kurva vid ${fmtDist(rec.s)}, ${rec.dir === 'left' ? 'vänster' : 'höger'}`;
-    const radius = curveRadiusText(rec);
-    const meta = (radius ? `${radius} · ` : '') + (rec.valid
-      ? `${fmtG(rec.peakG)} · planerat ${fmtG(rec.plannedG)} · högst ${kmh(rec.maxV)} km/h`
-      : `Inte mätt: ${rec.reason}`);
-    const right = rec.ask
-      ? '<span class="curve-chip over">över planerat</span>'
-      : `<span class="curve-chip">${rec.valid ? 'inom planerat' : '–'}</span>`;
-    li.innerHTML = `<span class="curve-name">${esc(name)}</span>${right}<span class="curve-meta">${esc(meta)}</span>`;
-    ul.appendChild(li);
-  }
 }
 
 $('sum-done').addEventListener('click', () => { stack.length = 0; show('home'); });
@@ -2006,10 +1738,6 @@ function enterSettings() {
   $('set-share-link').hidden = true;
   $('set-key-delete').hidden = !k;
   $('set-key-change').textContent = k ? 'Byt' : 'Lägg till';
-  const c = store.calibration;
-  $('set-calib-show').textContent = c
-    ? `Rullprov ${new Date(c.date).toLocaleDateString('sv-SE')} (${c.runs} prov).`
-    : 'Inte kalibrerad – typvärden används.';
   renderCoastShow();
   renderObdCard();
   const s = store.settings;
@@ -2018,7 +1746,9 @@ function enterSettings() {
   bindRange('set-giveway', 'giveWayKmh', v => `${v} km/h`, s);
   bindRange('set-rb', 'roundaboutKmh', v => `${v} km/h`, s);
   $('set-voice').checked = s.voice;
+  $('set-expert').checked = !!s.expertDrive;
 }
+$('set-expert').addEventListener('change', e => { store.settings = { ...store.settings, expertDrive: e.target.checked }; });
 /** Komfort i kurvor visas i g men sparas som m/s². */
 function bindGForce(s, id, key) {
   const input = $(id), out = $(id + '-out');
@@ -2052,7 +1782,7 @@ function enterLogs() {
   const ul = $('logs-list');
   ul.innerHTML = '';
   const list = logStore.list();
-  if (!list.length) { ul.innerHTML = '<li><span class="pick">Inga loggar ännu. De sparas när du kör eller gör ett rullprov.</span></li>'; return; }
+  if (!list.length) { ul.innerHTML = '<li><span class="pick">Ingen data ännu. Varje körning sparas här.</span></li>'; return; }
   for (const e of list) {
     const li = document.createElement('li');
     const when = new Date(e.startedAt).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
@@ -2158,18 +1888,16 @@ $('set-key-delete').addEventListener('click', () => {
   store.key = null;
   enterSettings();
 });
-$('set-calib-redo').addEventListener('click', () => show('calib'));
 
 function renderCoastShow() {
   const m = model(), st = coastStats();
   const fmt = x => x.toFixed(3).replace('.', ',');
-  const learned = store.settings.learnCoast && st.segments
-    ? ` Förfinad av ${st.segments} rullningar (${st.points} mätpunkter).`
-    : ' Inga inlärda rullningar ännu.';
-  $('set-coast-show').textContent = `${describeModel(m)}. A = ${fmt(m.A)} m/s², C = ${m.C.toFixed(5).replace('.', ',')} 1/m.${learned}`;
-  $('set-coast').checked = store.settings.learnCoast;
+  const learned = st.segments
+    ? `Inlärt av ${st.segments} rullningar.`
+    : 'Inga inlärda rullningar ännu – typvärden används.';
+  $('set-coast-show').textContent = `${learned} ${describeModel(m)}.`;
+  $('set-coast-show').title = `A = ${fmt(m.A)} m/s², C = ${m.C.toFixed(5).replace('.', ',')} 1/m`;
 }
-$('set-coast').addEventListener('change', e => { store.settings = { ...store.settings, learnCoast: e.target.checked }; renderCoastShow(); });
 $('set-coast-reset').addEventListener('click', e => {
   const b = e.currentTarget;
   if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tryck igen för att glömma'; return; }
@@ -2216,10 +1944,10 @@ function resetDriveObd() {
   obd.lostToast = false;
 }
 
-/** Väggklockans tid (s) i GPS-tidens skala; i demon går tiden snabbare. */
+/** Väggklockans tid (s) i GPS-tidens skala. */
 function obsTime(wallT) {
   if (!drive.lastObs || drive.obsWall == null) return null;
-  return drive.lastObs.t + (wallT - drive.obsWall) * (drive.sim ? drive.simSpeed || 1 : 1);
+  return drive.lastObs.t + (wallT - drive.obsWall);
 }
 
 /** Var gasen helt släppt (enligt OBD) hela tiden mellan t0 och t1? */
@@ -2331,7 +2059,7 @@ function renderObdChip() {
   const chip = $('d-obd');
   if (!chip) return;
   const st = obdLink.state;
-  chip.hidden = !store.obd || !!plan?.demo;
+  chip.hidden = !store.obd;
   chip.className = 'obd-chip ' + ({ connected: 'on', lost: 'lost', connecting: 'busy', testing: 'busy' }[st] || '');
   chip.setAttribute('aria-label', { connected: 'OBD-dosa ansluten', lost: 'OBD-dosan tappad, ansluter igen', connecting: 'Ansluter OBD-dosa', testing: 'Ansluter OBD-dosa' }[st] || 'Anslut OBD-dosa');
 }
@@ -2506,38 +2234,8 @@ function obdSummary() {
   };
 }
 
-function obdStatRows() {
-  if (!drive.obdUsed) return [];
-  const o = obdSummary();
-  const n1 = x => x.toFixed(1).replace('.', ',');
-  const rows = [];
-  if (o.reactMedianS != null) rows.push([`${n1(o.reactMedianS)} s`, 'reaktionstid, median (gaspedal)']);
-  if (o.fuelL != null) rows.push([`${o.fuelL.toFixed(2).replace('.', ',')} l`, o.fuelPer100 != null ? `bränsle · ${n1(o.fuelPer100)} l/100 km` : 'bränsle']);
-  rows.push([`${n1(o.ebrakeKm)} km`, o.fuelCutKnown ? 'utan bränsle (motorbroms)' : 'med motorbroms']);
-  if (o.fuelSavedL != null) {
-    const ml = Math.round(o.fuelSavedL * 1000);
-    const share = o.fuelL ? ` · ${Math.round(100 * o.fuelSavedL / (o.fuelL + o.fuelSavedL))} % mindre bränsle` : '';
-    rows.push([`${ml} ml`, `sparat genom ${o.savedCoasts} rullning${o.savedCoasts === 1 ? '' : 'ar'} (uppskattat${share})`]);
-    if (o.fuelSavedSignalL > 0) rows.push([`${Math.round(o.fuelSavedSignalL * 1000)} ml`, 'av det efter släpp-signaler']);
-  }
-  return rows;
-}
 
 /** Stapel per signal: tid till släppt gas, orange om sen eller inte släppt. */
-function renderReactionChart() {
-  const r = drive.reactions || [];
-  const show = drive.obdUsed && r.length > 0;
-  $('sum-obd').hidden = !show;
-  if (!show) return;
-  const max = Math.max(3, ...r.map(x => x.afterS ?? 0));
-  $('sum-react').innerHTML = r.map(x => {
-    const late = !x.followed || x.afterS == null || x.afterS > 2;
-    const h = x.followed && x.afterS != null ? Math.max(4, x.afterS / max * 100) : 100;
-    return `<i class="${late ? 'late' : ''}" style="height:${h.toFixed(0)}%"></i>`;
-  }).join('');
-  const ok = r.filter(x => x.followed && x.afterS != null && x.afterS <= 2).length;
-  $('sum-react').setAttribute('aria-label', `Gasen släppt inom 2 sekunder vid ${ok} av ${r.length} signaler`);
-}
 
 // ---------- Start ----------
 /**
@@ -2562,7 +2260,6 @@ function takeKeyFromUrl() {
   if (key === store.key) return;
   const had = !!store.key;
   store.key = key;
-  store.keySkipped = false;
   // Toasten visas när första vyn är på plats
   setTimeout(() => toast(had ? 'Nyckeln från länken har ersatt den tidigare.' : 'Nyckeln från länken är sparad i telefonen.'), 300);
 }
@@ -2572,17 +2269,17 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
-if (!store.safetyAck || !store.onboarded) {
+if (!store.safetyAck) {
   onboarding = true;
-  show(store.safetyAck ? (store.key || store.keySkipped ? 'perms' : 'key') : 'welcome');
+  show('welcome');
 } else {
+  if (!store.onboarded) store.onboarded = true;
   // Resa som pågick när sidan laddades om: hämta samma rutt igen
   const trip = store.lastTrip;
   show('home');
   if (trip && trip.stage && Date.now() - trip.at < TRIP_MAX_AGE) {
     const wasDriving = trip.stage === 'driving';
-    if (trip.demo) planDemo();
-    else if (trip.dest && store.key) planRoute(trip.dest);
+    if (trip.dest && store.key) planRoute(trip.dest);
     if (wasDriving) toast('Sidan laddades om. Rutten är hämtad igen – tryck Starta för att fortsätta.', false, 7000);
   }
 }
