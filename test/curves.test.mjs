@@ -63,3 +63,22 @@ test('kurvor tätt efter varandra blir en', () => {
   const c = curveTargets(r, 0.25 * G, { limits: new Array(r.n).fill(80) });
   assert.equal(c.length, 1, JSON.stringify(c.map(q => [Math.round(q.s), Math.round(q.sEnd)])));
 });
+
+test('sidoförskjutning i nästan rak väg blir ingen skarp kurva', () => {
+  // Rak väg som flyttar sig 3 m åt sidan på 10 m (t.ex. genom en korsning),
+  // ritad med täta punkter: hörnen ger var för sig en radie på några meter
+  const proj = makeProjector(63.4, 14.9);
+  const xy = [];
+  for (let y = 0; y <= 600; y += 50) xy.push([0, y]);
+  xy.push([0, 605], [1.5, 610], [3, 615], [3, 620]);
+  for (let y = 650; y <= 1200; y += 50) xy.push([3, y]);
+  const r = buildRoute(xy.map(([x, y]) => { const [la, lo] = proj.toLL(x, y); return [lo, la, 300]; }));
+  const c = curveTargets(r, 0.25 * G, { limits: new Array(r.n).fill(50) });
+  assert.equal(c.length, 0, JSON.stringify(c.map(x => [Math.round(x.s), Math.round(x.radius), Math.round(x.v * 3.6)])));
+});
+
+test('90° i en korsning får en radie som går att köra (ca 14 m)', () => {
+  const r = arcRoute(1, 90, 1);
+  const minR = Math.min(...curveRadii(r));
+  assert.ok(minR > 10 && minR < 20, `R ${minR}`);
+});

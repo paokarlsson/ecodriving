@@ -26,7 +26,7 @@ Webbapp som säger till när du ska släppa gasen, så att bilen rullar ner till
 
 ## Körskärmen och sammanfattningen
 
-- Körskärmen visar vad du ska göra (*Fri väg*, *Släpp om*, *Rullar*), avståndet och varför (målet under ringen), plus fart, skyltar och karta. G-plattan, g-raden och fartkurvan visas bara med **Inställningar → Signaler → Visa mätdata under körning**.
+- Körskärmen visar vad du ska göra (*Fri väg*, *Släpp om*, *Rullar*), avståndet och varför (målet under ringen), plus fart, skyltar och karta. G-plattan och fartkurvan visas bara med **Inställningar → Signaler → Visa mätdata under körning**.
 - **Avsluta**: håll in ✕ i knappt en sekund. Ett kort tryck avslutar inte, så ett feltryck under färd kostar inte resan.
 - **Sammanfattningen** visar sträcka, tid, följda släpp-signaler och, med OBD-dosa, sparat bränsle. Rubriken är *Framme* bara när rutten är körd till slut. Allt annat finns i den exporterade loggen.
 
@@ -38,13 +38,13 @@ Webbapp som säger till när du ska släppa gasen, så att bilen rullar ner till
 
 ## Kurvor
 
-- **Kurvradien** räknas hörn för hörn i ruttens linje: varje hörn får den största båge som ryms i linjens geometri (avviker högst 5 m från hörnet och får plats på halva sträckorna till grannhörnen). Glest ritade hörn blir då mjuka kurvor som på den verkliga vägen, tätt ritade kurvor får sin riktiga radie och tvära korsningar förblir skarpa. Kurvor med mindre än 150 m emellan slås ihop.
+- **Kurvradien** räknas hörn för hörn i ruttens linje: varje hörn får den största båge som ryms i linjens geometri (avviker högst 5 m från hörnet och får plats på halva sträckorna till grannhörnen). Glest ritade hörn blir då mjuka kurvor som på den verkliga vägen, tätt ritade kurvor får sin riktiga radie och tvära korsningar förblir skarpa. Varje punkt får också radien för cirkeln genom linjen 20 m före och efter, och den större gäller: en liten sidoförskjutning i en nästan rak väg (täta hörn åt var sitt håll) blir då ingen skarp kurva, medan en sväng på 90° i en korsning får ca 14 m. Mot uppmätta kurvor i körloggarna var radien förut ca 40 % av den körda, nu ca 80 %. Kurvor med mindre än 150 m emellan slås ihop.
 - **Rekommenderad kurvfart** räknas ur kurvradien och vald sidokraft (standard 0,25 g; 1 g = 9,81 m/s²). Över 50 km/h sänks sidokraften gradvis till 65 % vid 110 km/h.
 
 ## Uppmätt kurvkraft (gyro)
 
 - Gyrot mäter bilens vridhastighet kring lodlinjen (oberoende av hur telefonen sitter); sidokraften är `a = v · ω` med farten från GPS.
-- Under kurvan visas (med mätdata påslaget) en mätare med uppmätt mot planerad sidokraft. Loggens händelse `curve` har varje kurva med kurvradie (R, från kartan) och, när kurvan är mätt, radien bilen faktiskt körde (fart delat med vridhastighet vid toppen). Appen ställer inga frågor och sidokraften ändras bara i Inställningar.
+- Med mätdata påslaget syns sidokraften på g-plattan. Loggens händelse `curve` har varje kurva med kurvradie (R, från kartan) och, när kurvan är mätt, radien bilen faktiskt körde (fart delat med vridhastighet vid toppen). Appen ställer inga frågor och sidokraften ändras bara i Inställningar.
 - Telefoner anger gyrots axlar, enheter och tecken olika (en inspelning visade en webbläsare som lade x-rotationen i `alpha`). Appen lär sig därför vilken kombination av gyrots tre axlar som är "sväng": gyrots vridning summeras mellan två GPS-positioner och jämförs med GPS-kursens ändring (eller ruttens, om kursen saknas) över samma tid, med minsta kvadrat över intervallen. Det kräver ungefär en minuts körning med några svängar och sparas till nästa körning. Att jämföra mätvärde för mätvärde fungerar inte, eftersom GPS-kursen kommer en gång i sekunden och ligger efter. Stötar över ca 70°/s ignoreras.
 - Accelerometern (med tyngdkraft, tyngdkraften utjämnad över 20 s) ger en kontroll: i tydliga kurvor ska den visa ungefär samma sidokraft som gyrot. Skiljer de sig mer än en faktor 2–2,5 i fem kurvor varnar appen för lös hållare. Accelerometerns topp per kurva loggas (`accPeakG`).
 - Kurvor där gyrot och kartan inte stämmer (t.ex. lös hållare) räknas inte.
@@ -62,6 +62,8 @@ Rena rullningar (minst 5 s och 4 km/h, 30–110 km/h, god GPS) vägs ihop med ty
 - Bilen räknas som utanför rutten när den i 4 s har varit längre bort än 15 m + 2 × GPS-noggrannheten (25–40 m), så att en parallell väg syns vid god GPS. Över ca 30 km/h och med god GPS räknas det också som avvikelse när GPS-kursen skiljer sig mer än 60° från ruttens riktning, t.ex. i en avfart.
 - Den nya rutten börjar i färdriktningen (GPS-kursen, eller riktningen från en position minst 20 m bakåt), så att den inte vänder bilen. Hittar tjänsten ingen sådan rutt görs ett försök utan riktning.
 - Misslyckas omberäkningen (t.ex. utan täckning) försöker appen igen så länge bilen är utanför rutten, efter 5, 10, 20, 40 och sedan var 60:e sekund. Felet visas bara första gången.
+- Står bilen still (under ca 7 km/h) utanför rutten räknas ingen ny rutt förrän den rör sig igen; förut räknades den om var femte sekund när man parkerat en bit från målet.
+- Inom 150 m från målet räknas en avvikelse från rutten som framme (sista biten är ofta en infart eller parkering som rutten inte följer).
 
 ## OBD-dosa (frivillig)
 
@@ -70,12 +72,12 @@ En ELM327-kompatibel dosa med Bluetooth 4.0/BLE (t.ex. Vgate iCar Pro BLE) kan a
 - **Test vid anslutning:** dosan startas (`ATZ`, `ATE0`, `ATS0`, `ATSP0` …) och appen läser vilka värden bilen redovisar (`0100`, `0120`, `0140`). Kortet visar dosa, protokoll och om fart, varvtal, gaspedal, bränsle och avstängt bränsle finns. Det som saknas tas från GPS som förut.
 - **Övrigt:** appen läser alla mode 01-värden bilen redovisar (`0100` … `01C0`), ett varannat varv så att pedalen fortfarande läses ofta. Kylvätsketemperatur (`05`) och motorlast (`04`) läses varannan gång, resten i tur och ordning. Ett värde som inte svarar tre gånger i rad hoppas över en stund och prövas sedan igen (efter 30 s, sedan dubbelt så länge varje gång, högst 10 min). Kylvätska och last visas bara om de lästs den senaste minuten. Kända värden avkodas (t.ex. `intakeC`, `mapKpa`, `stft1Pct`, `ltft1Pct`, `timingDeg`, `baroKpa`, `moduleV`, `ambientC`, `oilC`, `catB1S1C`, `fuelLevelPct`, `odometerKm`, `torqueActualPct`); övriga sparas som hex (`pidXX`). Kylvätska, last och övrigt visas live i OBD-kortet under Inställningar, och kylvätska och last i körvyn.
 - **Gaspedalen** läses i första hand som relativ pedal (`5A`), annars pedal D (`49`), relativt gasspjäll (`45`) eller gasspjäll (`11`). Givarna visar sällan 0 utan fot, så viloläget lärs in som det lägsta värdet; gasen räknas som släppt under 3 % och nedtryckt över 8 %.
-- **Farthållare:** med farthållaren på visar pedalgivaren 0 fast motorn drar. Appen känner igen det på att pedalen är släppt men bränsleflödet ligger klart över tomgång (minst dubbla tomgången och 1 l/h över den, tomgången mäts när bilen står still) i 3 s, över 25 km/h och utan avstängt bränsle. Då räknas gasen som på: signalen räknas inte som följd, ingen motorbroms visas och rullningen mäts inte förrän farthållaren slås av (bränslet går ner till tomgång eller stängs av). Gasraden visar *Farthållare*, och vid släpp *Slå av farthållaren – rulla*.
+- **Farthållare:** med farthållaren på visar pedalgivaren 0 fast motorn drar. Appen känner igen det på att pedalen är släppt men bränsleflödet ligger klart över tomgång (minst dubbla tomgången och 1 l/h över den, tomgången mäts när bilen står still) i 3 s, över 25 km/h och utan avstängt bränsle. Då räknas gasen som på: signalen räknas inte som följd, rullningen mäts inte förrän farthållaren slås av (bränslet går ner till tomgång eller stängs av).
 - **Momentan förbrukning** (l/100 km, under 10 km/h l/h) visas i körvyn bredvid varvtalet, ur bränsleflödet (`5E`) eller luftflödet (`10`), utjämnad över ca 3 s; 0 när bränslet är avstängt.
-- **I körvyn** visas pedalen som en båge i ringen (grön när gasen är släppt), varvtalet, och *Motorbroms* eller *Bränsle av* (bränslesystemets status `03` = 4 med släppt gas). När gasen släpps efter en signal visas *Gas släppt efter 0,6 s*. Med pedalen avgör den, inte GPS-farten, om signalen följdes, och en rullning avbryts när gasen trycks ned igen.
+- **I körvyn** visas pedalen som en båge i ringen (grön när gasen är släppt). När gasen släpps efter en signal visas *Gas släppt efter 0,6 s*. Med pedalen avgör den, inte GPS-farten, om signalen följdes, och en rullning avbryts när gasen trycks ned igen.
 - **Rullmodellen:** rullningar där pedalen visar att gasen var helt släppt hela tiden räknas även om de inte började vid en släpp-signal, och gas under rullningen avbryter mätningen.
 - **Loggen** (`stats.obd`) har reaktionstid (median), bränsle (bränsleflöde `5E`, annars beräknat ur luftflödet `10` för bensin), sträcka med motorbroms eller avstängt bränsle och tiden till släppt gas per signal. Sammanfattningen visar sparat bränsle.
-- Tappas anslutningen fortsätter appen med GPS och ansluter igen av sig själv (efter 3, 6, 12 … högst 30 s). Med *Anslut automatiskt när körningen startar* ansluter appen till den sparade dosan vid Starta om webbläsaren minns den (`getDevices`); annars ansluter man med OBD-knappen i körvyn.
+- Tappas anslutningen fortsätter appen med GPS och ansluter igen av sig själv (efter 2, 4, 8 och sedan var 10:e s; dosan får ofta ström först när tändningen slås på). Med *Anslut automatiskt när körningen startar* ansluter appen till den sparade dosan vid Starta om webbläsaren minns den (`getDevices`); annars ansluter man med OBD-knappen i körvyn.
 - Körloggen får fälten `pedal`, `rpm`, `obdKmh`, `pedalRaw`, `gas`, `fuelLh`, `maf` och `fuelCut`, händelserna `obd` (ansluten/tappad) och `follow` med `byPedal`, och sammanfattningen `obd`. Rådatan får tabellen `obd` (`t, kmh, rpm, pedal, pedalRaw, maf, fuelLh, fuelCut, released, fuelLhCar, cruise`) med varje värde från dosan (ca 4 per sekund), och `obdx` (`t, pid, value, A, B, C, D`) med varje övrigt värde: avkodat och svarets databytes.
 
 ## Körlogg (JSON)
@@ -86,7 +88,7 @@ Varje körning sparas i telefonen (de 10 senaste). Exporten finns bara under Ins
 - **Spara fil / Dela**: samma sak med alla mätpunkter (en per sekund).
 
 Innehåll: `kind` (`drive` | `calibration`), `dest`, `settings`, `model` (A, C och källa), `route` (längd, andel med känd gräns, fartmål och kurvor), `stats`, `events` och `samples`.
-`samples.rows` har fälten i `samples.fields`: `t` (s från start), `s` (m längs rutten), `lat`, `lon`, `kmh`, `acc` (GPS-noggrannhet, m), `mode`, `limit` (km/h), `g` (sidokraft), `side` (sidokraft med tecken, positiv = trycker åt höger), `rel` (m till släpp-signal), `alt` (m), `pedal` (%), `rpm`, `obdKmh`, `heading` (GPS-kurs, grader), `lonG` (kraft längs bilen, g, positiv = gas), `coastAdj` (m/s²), `pedalRaw` (givarens värde, %), `gas` (1 = nedtryckt, 0 = släppt), `fuelLh` (l/h), `maf` (g/s), `fuelCut` (1 = bränslet avstängt), `gasRec` (rekommenderat gaspådrag, l/h eller %), `gasLo`/`gasHi` (rekommendationens gränser), `gasKind` (`release`, `hold` eller `accel`), `coolant` (kylvätska, °C), `load` (motorlast, %), `cruise` (1 = farthållaren drar), `fuelL100` (momentan förbrukning, l/100 km), `gasUnit` (`lh` eller `pct` för `gasRec`), `altFused` (höjd ur OBD och GPS, m), `gradeObd` (backen enligt bilen, %) och `other` (övriga OBD-värden som lästs sedan förra mätpunkten, `{namn: värde}`; i kompakt logg följer de med till nästa mätpunkt som behålls). Tomma fält i slutet av en rad utelämnas (saknas = null). Händelsen `obd` vid anslutning har också dosans version, bränsletyp och vilka PID:er bilen redovisar (`pids`, hex).
+`samples.rows` har fälten i `samples.fields`: `t` (s från start), `s` (m längs rutten), `lat`, `lon`, `kmh`, `acc` (GPS-noggrannhet, m), `mode`, `limit` (km/h), `g` (sidokraft), `side` (sidokraft med tecken, positiv = trycker åt höger), `rel` (m till släpp-signal), `alt` (m), `pedal` (%), `rpm`, `obdKmh`, `heading` (GPS-kurs, grader), `lonG` (kraft längs bilen, g, positiv = gas), `coastAdj` (m/s²), `pedalRaw` (givarens värde, %), `gas` (1 = nedtryckt, 0 = släppt), `fuelLh` (l/h), `maf` (g/s), `fuelCut` (1 = bränslet avstängt), `coolant` (kylvätska, °C), `load` (motorlast, %), `cruise` (1 = farthållaren drar), `fuelL100` (momentan förbrukning, l/100 km), `altFused` (höjd ur OBD och GPS, m), `gradeObd` (backen enligt bilen, %) och `other` (övriga OBD-värden som lästs sedan förra mätpunkten, `{namn: värde}`; i kompakt logg följer de med till nästa mätpunkt som behålls). Tomma fält i slutet av en rad utelämnas (saknas = null). Händelsen `obd` vid anslutning har också dosans version, bränsletyp och vilka PID:er bilen redovisar (`pids`, hex).
 Händelser: `coast` (rullning: sträcka, tid, fart, medelinbromsning, avvikelse från modellen, om den användes och varför inte), `release`, `follow`, `reached`, `pause`, `resume`, `offroute`, `reroute` (med färdriktning och antal försök), `rerouteFailed`, `curve` (planerad mot uppmätt sidokraft, radie, svängvinkel gyro/karta), `arrived`, `stopped`. Äldre loggar kan också ha rullprov (`kind: "calibration"`) med `cue`, `done` och `failed`.
 
 ## Rådata
@@ -106,7 +108,7 @@ Varje riktig körning sparar också all rådata i telefonens databas (IndexedDB,
 
 ## Kör utan rutt
 
-*Kör utan rutt* på startsidan ger samma körvy som med rutt, utan resmål och utan OpenRouteService-nyckel. Allt loggas som vid en vanlig körning (logg och rådata), och rullmodellen, gyrot och pedalmodellen lär sig som vanligt.
+*Kör utan rutt* på startsidan ger samma körvy som med rutt, utan resmål och utan OpenRouteService-nyckel. Allt loggas som vid en vanlig körning (logg och rådata), och rullmodellen, gyrot och bränslemodellen lär sig som vanligt.
 
 - **Vägnätet** runt bilen (alla körbara vägar, ca 1,3 km åt varje håll) hämtas från Overpass i samma rutor som vägdatan för rutter, närmast först, och sparas i telefonen i 30 dagar (eget förråd, `osmnet1.`). Vägnät längre bort än ca 2,6 km släpps under körningen.
 - **Vägen framåt** (`js/horizon.js`): bilen matchas mot närmaste väg som går åt färdriktningen (enkelriktat respekteras). Därifrån följer appen samma väg, annars samma vägnamn, annars den väg som går rakt fram (högst 45° sväng och minst 30° rakare än nästa). In- och utfarter (`service`, `track`) räknas inte som val. Vägen framåt slutar efter 1,5 km, i en T-korsning, där två vägar är lika raka, strax in i en rondell eller där vägen tar slut.
@@ -116,27 +118,19 @@ Varje riktig körning sparar också all rådata i telefonens databas (IndexedDB,
 - **Sammanfattningen** visas alltid: sträcka, tid och signaler (och sparat bränsle med OBD).
 - Loggen har `kind: "free"`, händelserna `network` (hämtat vägnät) och `horizon` (ny väg framåt: namn, orsak till slutet, längd och mål), och `stats.horizons` (antal omräkningar).
 
-## Rekommenderat gaspådrag (OBD)
+## Bränslemodell och backen ur bilen (OBD)
 
-Med OBD-dosan visas en gasrad under ringen, både med och utan rutt: stapeln är bränsleflödet i l/100 km (0–30 l/100 km; under 10 km/h i l/h, 0–20 l/h) eller, om bilen varken ger bränsleflöde eller luftflöde, gaspedalen i %. Den är grön inom rekommendationen, orange utanför; det gröna fältet och strecket är det rekommenderade, och en kort rad säger vad som gäller (`js/gasadvice.js`).
+Appen ger inga råd om gasnivå: det enda rådet är när gasen ska släppas, före sänkta gränser, snäva kurvor och korsningar/rondeller/trafikljus. Med OBD-dosan lär den sig ändå bilens bränsleflöde, som behövs för att räkna vad rullningarna sparar och för backen som bilen känner den (`js/fuelmodel.js`).
 
-- Rådet räknas i l/h (motorns effekt) och visas delat med farten, så stapeln och bedömningen stämmer överens; loggen har det i l/h (`gasUnit` `lh`).
-- **Bränsleflödet** mäter det som ska sparas och fungerar även med farthållaren: då bedöms farthållarens flöde mot rådet (*Håll 70: farthållaren drar mycket*), och bara släpp kräver att den slås av. Bränslemodellen (`FuelModel`) lär sig flödet som håller farten per 10 km/h på plan väg (bara där höjddatan säger under 2 % lutning, omräknat till plan väg), hur mycket extra flöde accelerationen kräver (l/h per m/s² · m/s, typvärde 0,5) och tomgången. Typvärdet innan dess: tomgång + 0,5 l/h + 0,5 · (rullmotstånd ur rullmodellen) · fart, ca 4 l/h vid 60 och 4,5 l/h vid 70 km/h. Den sparas efter varje körning (`store.fuelModel`).
-- **Backen** tas i första hand ur bilen själv: med gas ur flödet mot accelerationen, med släppt gas ur inbromsningen utöver rullmodellen, utjämnad över ca 6 s (`HillEstimate`). I l/h väger backen tungt (2 % i 70 km/h är ca 2 l/h) och höjddatan har fel på flera procent; i en verklig körning låg flödet inom rådet 47 % av tiden med backen ur bilen mot 34 % med höjddatan. Utan skattning används höjddatan.
-
-- **Släpp** (0 %): under rullning, när mindre än 150 m återstår till släpp-signalen (ingen idé att gasa upp farten man snart ska rulla av), och när farten är mer än 3 km/h över gränsen eller kurvfarten.
-- **Accelerera lugnt**: mer än 6 km/h under gränsen. Pedalen som håller farten plus det som ger ca 0,9 m/s² (0,1 g), ± 5 %.
-- **Håll farten**: pedalen som håller farten vid gränsen, ± 3 %.
-- Uppför och nedför (ruttens höjddata, medellutningen över ±150 m eftersom höjddatan har hopp på flera meter) läggs till som acceleration. Under 8 km/h ges ingen rekommendation.
-- **Inlärning:** vid jämn fart (under 0,15 m/s² ändring) med gas lär appen sig pedalen per 10 km/h; vid tydlig acceleration hur många procent extra pedal en m/s² kräver. Innan det finns minst fem mätningar används typvärden (ca 12 % vid 50 km/h och 14 % per m/s²), och raden säger *(typvärde)*. Modellen sparas efter varje körning.
-- Accelerationen för inlärningen tas över ca 3 s: bilens fart kommer i hela km/h, och 1 km/h på 1 s är redan 0,28 m/s².
-- Loggen har andelen av tiden (med OBD och i rörelse) inom rekommendationen; den har också fälten `gasRec`, `gasLo`, `gasHi` och `gasUnit` (`lh` eller `pct`) per mätpunkt och `stats.gasWithinPct`.
+- **Bränslemodellen** (`FuelModel`) lär sig flödet som håller farten per 10 km/h på plan väg (bara där höjddatan säger under 2 % lutning, omräknat till plan väg), hur mycket extra flöde accelerationen kräver (l/h per m/s² · m/s, typvärde 0,5) och tomgången. Typvärdet innan dess: tomgång + 0,5 l/h + 0,5 · (rullmotstånd ur rullmodellen) · fart, ca 4 l/h vid 60 och 4,5 l/h vid 70 km/h. Den sparas efter varje körning (`store.fuelModel`).
+- **Backen** ur bilen: med gas ur flödet mot accelerationen, med släppt gas ur inbromsningen utöver rullmodellen. Den används i höjdprofilen nedan.
+- Accelerationen tas över ca 3 s: bilens fart kommer i hela km/h, och 1 km/h på 1 s är redan 0,28 m/s².
 
 ## Höjdprofil ur bilen (OBD och GPS)
 
 Ruttens höjddata stämmer ofta dåligt: i en verklig körning skilde lutningen 2,7 procentenheter (rms per 150 m) mot både bilen och GPS:en, som i sin tur stämde väl med varandra (korrelation 0,85). Appen bygger därför en egen höjdprofil (`js/elevation.js`).
 
-- **Kalmanfilter längs körd sträcka** med två tillstånd: höjden och felet i OBD-lutningen. OBD-backen (se *Rekommenderat gaspådrag*; släppt gas med mer än 0,8 m/s² inbromsning utöver rullmodellen är broms och räknas inte) ger lutningen på kort sikt. GPS-höjden håller nivån; dess fel hänger ihop över minuter, så den vägs in högst var 200:e meter med minst 8 m osäkerhet (`altitudeAccuracy` om telefonen ger den, annars 1,5 × den horisontella noggrannheten). Under 25 km/h och vid broms finns ingen OBD-lutning och GPS:en tar över.
+- **Kalmanfilter längs körd sträcka** med två tillstånd: höjden och felet i OBD-lutningen. OBD-backen (se *Bränslemodell och backen ur bilen*; släppt gas med mer än 0,8 m/s² inbromsning utöver rullmodellen är broms och räknas inte) ger lutningen på kort sikt. GPS-höjden håller nivån; dess fel hänger ihop över minuter, så den vägs in högst var 200:e meter med minst 8 m osäkerhet (`altitudeAccuracy` om telefonen ger den, annars 1,5 × den horisontella noggrannheten). Under 25 km/h och vid broms finns ingen OBD-lutning och GPS:en tar över.
 - **Efter körningen** jämnas profilen ut bakåt (Rauch–Tung–Striebel), så att varje punkt får både tidigare och senare GPS-höjder. Med konstruerade data blir höjden ca 2,3 m fel mot GPS:ens ca 5 m, lutningen 0,45 % fel per 150 m (OBD ensamt 0,47 %, men med fel i nivån), och felet i OBD-lutningen hittas.
 - **Sparas per kartruta** (ca 22 × 25 m, högst 8 000 rutor ≈ 200 km väg, äldsta tas bort först, `store.elevMap`), sammanvägd över körningar efter osäkerheten. Höjden är i GPS:ens nollplan (ellipsoiden), ca 30 m över ruttens höjddata här.
 - **Loggen** får fälten `altFused` (m) och `gradeObd` (%) per mätpunkt och händelsen `elevation` vid slutet: profilen var 20:e meter (`[m, höjd, osäkerhet, lat, lon]`), antal rutor, skillnaden mot GPS och ruttens höjddata (`gpsGradeRms`, `demOffsetM`, `demGradeRms`) och felet i OBD-lutningen (`biasEnd`), som också visar om bränsle- eller rullmodellen ligger fel.
@@ -176,7 +170,7 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/lateral.js` | Gyro → sidokraft, kurvföljning och inlärning |
 | `js/demo.js`, `js/sim.js` | Testbana och simulerade bilar för testerna |
 | `js/horizon.js` | Vägen framåt utan rutt ur OSM:s vägnät |
-| `js/gasadvice.js` | Rekommenderat gaspådrag, pedal- och bränslemodellen, backen ur OBD |
+| `js/fuelmodel.js` | Bränslemodellen och backen ur OBD |
 | `js/fuelsave.js` | Bränsle sparat genom rullning |
 | `js/elevation.js` | Höjdprofil ur OBD-backen och GPS-höjden, sparad per kartruta |
 

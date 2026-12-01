@@ -53,10 +53,7 @@ export const store = {
   /** Inlärda rullningar: {car: CoastStats-JSON}. */
   get coastLearn() { return get('coastLearn', {}); },
   set coastLearn(v) { set('coastLearn', v); },
-  /** Inlärd gaspedal för att hålla farten och accelerera (gasadvice.js). */
-  get pedalModel() { return get('pedalModel'); },
-  set pedalModel(v) { set('pedalModel', v); },
-  // Bränsleflödet som håller farten, för gasrådet i l/h
+  // Bränsleflödet som håller farten (fuelmodel.js), för sparat bränsle och backen
   get fuelModel() { return get('fuelModel'); },
   set fuelModel(v) { set('fuelModel', v); },
   // Inlärd höjd per kartruta (OBD-backen och GPS-höjden ihop)
