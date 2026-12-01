@@ -5,7 +5,7 @@ import { getRoute, geocode, testKey, elevations, ApiError } from './api.js';
 import { buildRoute, headingAt, xyAt, curveTargets, gradeAt, gradeAvg, elevationAt, matchToRoute, latLonAt } from './route.js';
 import { fetchOsmAlongRoute, fetchOsmNetwork, cellsAround, assignLimits, buildTargets, countKinds, kindLabel } from './osm.js';
 import { buildNetwork, buildHorizon, HORIZON } from './horizon.js';
-import { PedalModel, FuelModel, HillEstimate, recommendGas, gasWithin } from './gasadvice.js';
+import { FuelModel } from './fuelmodel.js';
 import { CoastSaving } from './fuelsave.js';
 import { ElevationFuser, ElevationMap, ELEV, thinProfile, compareProfile } from './elevation.js';
 import { DEFAULT_MODEL, decel } from './physics.js';
@@ -527,14 +527,12 @@ function startDrive() {
   drive.liveAdj = null;
   drive.engine = new DriveEngine(plan.route, plan.targets, drive.baseModel, { marginS: s.marginS, endless: !!plan.free });
   resetFree();
-  drive.pedalModel = new PedalModel(store.pedalModel);
   drive.fuelModel = new FuelModel(store.fuelModel, drive.baseModel);
   drive.saving = new CoastSaving();
-  drive.hill = new HillEstimate();
   drive.elev = new ElevationFuser();
   drive.elevT = null; drive.elevKmh = null; drive.elevGrade = null;
   drive.altTrail = [];
-  drive.gasRec = null; drive.gasIn = 0; drive.gasTotal = 0; drive.gasHist = []; drive.gasLearnT = null; drive.gasLastT = null;
+  drive.gasHist = []; drive.gasLearnT = null;
   resetSpeedGraph();
   drive.coastStart = null;
   drive.rerouting = false;
@@ -608,7 +606,6 @@ function saveDriveLog(stats = null) {
   const elevation = stats ? finishElevation(drive.lastObs?.t ?? Date.now() / 1000) : null;
   const m = drive.meter;
   if (stats && m?.axis) store.gyroAxis = { axis: m.axis, r2: m.axisR2, method: 'interval', date: new Date().toISOString() };
-  if (stats && drive.pedalModel) store.pedalModel = drive.pedalModel.toJSON();
   if (stats && drive.fuelModel) store.fuelModel = drive.fuelModel.toJSON();
   if (stats && m?.fwd) store.accAxis = { axis: m.fwd, r2: m.fwdR2, date: new Date().toISOString() };
   if (stats) drive.log.finish({
@@ -618,7 +615,6 @@ function saveDriveLog(stats = null) {
     accAxis: m?.fwd ? m.fwd.map(x => Math.round(x * 1e5) / 1e5).join(',') : null, accAxisR2: m?.fwdR2 ?? null,
     coastFound: drive.coastFound ?? 0, coastUsed: drive.coastUsed ?? 0,
     obd: drive.obdUsed ? obdSummary() : null,
-    gasWithinPct: drive.gasTotal > 10 ? Math.round(100 * drive.gasIn / drive.gasTotal) : null,
     horizons: plan?.free ? drive.free.builds : undefined,
     elevation: elevation ?? undefined,
     modelAfter: (() => { const mm = model(); return { A: mm.A, C: mm.C, source: modelSource() }; })(),
@@ -856,85 +852,13 @@ function freeRoadText(view) {
   return [plan.horizon.name, lim != null ? `${lim} km/h` : null].filter(Boolean).join(' · ');
 }
 
-// ---------- Rekommenderat gaspådrag ----------
-/** Räknar rekommendationen för läget; gasraden ritas av renderGas. */
-function updateGasRec(view) {
-  if (!plan || !drive.pedalModel) return;
-  const s = view.s || 0;
-  const i = Math.min(plan.route.n - 1, Math.max(0, Math.round(s / plan.route.step)));
-  const cur = (plan.curves || []).find(c => s >= c.s - 10 && s <= c.sEnd);
-  const paused = view.mode === 'paused' || view.paused;
-  drive.gasRec = paused ? { kind: 'none' } : recommendGas(gasModel(), {
-    kmh: (view.v || 0) * 3.6, mode: view.mode, distToRelease: view.distToRelease ?? null,
-    limitKmh: plan.limits[i] ?? null, curveKmh: cur ? cur.v * 3.6 : null,
-    grade: gasGrade(s),
-    accel: obdActive() ? drive.obdAccel ?? null : null,
-  });
-  renderGas();
-}
-
-/** Backen för gasrådet: som bilen känner den (OBD) om det går, annars höjddatan. */
-function gasGrade(s) {
-  const g = obdActive() ? drive.hill?.grade() : null;
-  if (g != null) return g;
-  return plan?.route?.hasEle ? gradeAvg(plan.route, s) : 0;
-}
-
-/** Från denna fart visas gasraden i l/100 km, under den i l/h. */
-const GAS_PER100_KMH = 10;
-/** l/100 km: gasradens fulla bredd. */
-const GAS_PER100_SCALE = 30;
-
-/** Bränsleflödet om bilen ger det (luftflöde räcker), annars pedalen. */
-function useFuel() { return obdActive() && obd.last?.fuelRate != null && !!drive.fuelModel; }
-function gasModel() { return useFuel() ? drive.fuelModel : drive.pedalModel; }
-
-/** Värdet som jämförs med rekommendationen: l/h (utjämnat) eller pedal i %. */
-function gasValue(rec, o) {
-  if (rec?.unit === 'lh') return drive.fuelNow?.lh ?? o.fuelRate ?? null;
-  return o.pedal == null ? null : Math.max(0, Math.min(100, o.pedal));
-}
-
-function renderGas() {
-  const on = obdActive() && !!drive.engine;
-  const rec = drive.gasRec;
-  const show = on && rec && rec.kind !== 'none';
-  $('d-gas').hidden = !show;
-  if (!show) return;
-  const o = obd.last;
-  const fuel = rec.unit === 'lh';
-  const p = gasValue(rec, o) ?? 0;
-  const ok = gasWithin(rec, p, o.released, o.cruise);
-  // Flödet visas per sträcka (l/100 km) när bilen rullar, annars per timme.
-  // Rekommendationen räknas i l/h och delas med samma fart, så stapeln och
-  // bedömningen stämmer överens.
-  const kmh = drive.fuelNow?.kmh ?? o.kmh ?? 0;
-  const per100 = fuel && kmh >= GAS_PER100_KMH;
-  const conv = x => (per100 ? x / kmh * 100 : x);
-  const scale = per100 ? GAS_PER100_SCALE : (rec.scale || 100);
-  // Stapeln: pedal 0–100 %, flöde 0–30 l/100 km eller 0–20 l/h
-  const pos = x => `${Math.max(0, Math.min(100, conv(x) / scale * 100)).toFixed(1)}%`;
-  $('d-gas').classList.toggle('ok', !!ok);
-  $('d-gas').classList.toggle('cruise', !!o.cruise && !fuel);
-  $('d-gascur').style.width = pos(p);
-  $('d-gasrec').style.left = pos(rec.lo);
-  $('d-gasrec').style.width = `${Math.max(0, parseFloat(pos(rec.hi)) - parseFloat(pos(rec.lo))).toFixed(1)}%`;
-  $('d-gasmark').style.left = pos(rec.mid);
-  const n1 = x => x.toFixed(1).replace('.', ',');
-  const unit = per100 ? 'l/100 km' : 'l/h';
-  $('d-gaslbl').textContent = fuel ? 'Bränsle' : 'Gas';
-  $('d-gastext').textContent = fuel
-    ? `${n1(Math.min(99, conv(p)))} ${unit} · rek. ${n1(Math.min(99, conv(rec.mid)))}${o.cruise ? ' · farthållare' : ''}`
-    : o.cruise ? 'Farthållare' : `${Math.round(p)} % · rek. ${Math.round(rec.mid)} %`;
-}
-
 /**
- * Varje OBD-värde: lär pedal- och bränslemodellen och räkna tiden inom
- * rekommendationen. Accelerationen tas över ca 3 s, eftersom bilens fart
+ * Varje OBD-värde: lär bränslemodellen och backen som bilen känner den.
+ * Accelerationen tas över ca 3 s, eftersom bilens fart
  * kommer i hela km/h (1 km/h på 1 s är redan 0,28 m/s²).
  */
-function gasObd(s) {
-  if (!drive.engine || !drive.pedalModel) return;
+function learnFromObd(s) {
+  if (!drive.engine || !drive.fuelModel) return;
   const h = drive.gasHist;
   if (s.kmh != null) {
     h.push({ t: s.t, kmh: s.kmh });
@@ -946,10 +870,8 @@ function gasObd(s) {
     const dt = old ? s.t - old.t : 0;
     if (dt >= 2.5 && dt <= 4.5) {
       const a = (s.kmh - old.kmh) / 3.6 / dt;
-      drive.obdAccel = a;
       const kmh = (s.kmh + old.kmh) / 2;
       const grade = plan?.route?.hasEle ? gradeAvg(plan.route, drive.engine.s || 0) : 0;
-      if (!s.released) drive.pedalModel.learn(kmh, a, s.pedal, grade);
       const lh = drive.fuelNow?.lh;
       if (s.released === false && !s.fuelCut && lh != null) drive.fuelModel.learn(kmh, a, lh, grade);
       // Backen som bilen känner den (m/s²). Mer inbromsning än 0,8 m/s² utöver
@@ -959,20 +881,11 @@ function gasObd(s) {
         if (s.released === false && !s.fuelCut) hill = drive.fuelModel.hillWithGas(kmh, a, lh);
         else if (s.released === true) hill = drive.fuelModel.hillCoasting(kmh, a);
         if (hill != null && (hill > 0.8 || hill < -1.5)) hill = null;
-        drive.hill.add(hill);
-      } else drive.hill.reset();
+      }
       drive.elevGrade = kmh >= 25 && hill != null ? hill / 9.81 : null;
-    } else { drive.elevGrade = null; drive.obdAccel = null; }
+    } else drive.elevGrade = null;
     elevStep(s);
     if (s.kmh === 0 && s.pedalReleased !== false && !s.fuelCut && drive.fuelNow?.lh != null) drive.fuelModel.learnIdle(drive.fuelNow.lh);
-  }
-  const rec = drive.gasRec;
-  const within = gasWithin(rec, gasValue(rec, s), s.released, s.cruise);
-  const dt = drive.gasLastT != null ? Math.min(2, s.t - drive.gasLastT) : 0;
-  drive.gasLastT = s.t;
-  if (within != null && dt > 0) {
-    drive.gasTotal += dt;
-    if (within) drive.gasIn += dt;
   }
 }
 
@@ -1311,13 +1224,6 @@ function onDriveObs(obs) {
   while (drive.trail.length && obs.t - drive.trail[0].t > 30) drive.trail.shift();
 }
 
-/** Rekommenderat gaspådrag för en mätpunkt i körloggen. */
-function gasFields() {
-  const g = drive.gasRec;
-  if (!obdActive() || !g || g.kind === 'none') return {};
-  return { gasRec: g.mid, gasLo: g.lo, gasHi: g.hi, gasKind: g.kind, gasUnit: g.unit };
-}
-
 /** OBD-värden för en mätpunkt i körloggen (tomt utan aktiv dosa). */
 function obdFields() {
   if (!obdActive()) return {};
@@ -1344,7 +1250,6 @@ function logDrive(view, obs, events) {
     altFused: drive.elev?.current()?.h,
     gradeObd: drive.elevGrade != null ? drive.elevGrade * 100 : undefined,
     ...obdFields(),
-    ...gasFields(),
     other: drive.obdOther,
   });
   if (wrote) drive.obdOther = null;
@@ -1377,7 +1282,6 @@ function handleDriveEvent(ev, obs) {
       break;
     case 'pause':
       drive.saving?.abort();
-      drive.hill?.reset();
       if (plan?.free && ev.reason === 'offroute') break;
       if (!drive.muted) sounds.pause();
       say(ev.reason === 'gps' ? 'Pausad, svag GPS' : 'Pausad');
@@ -1514,7 +1418,6 @@ function renderDrive(view, obs = null) {
   }
   $('d-target').textContent = target;
   renderSigns(view);
-  updateGasRec(view);
   renderObdDrive();
   if (plan) {
     const s = view.s || 0;
@@ -1929,7 +1832,6 @@ function resetDriveObd() {
   drive.fuelL = 0; drive.fuelKnown = false; drive.fuelNow = null;
   drive.ebrakeM = 0; drive.fuelCutKnown = false;
   drive.obdPrevT = null;
-  drive.obdAccel = null;
   drive.obsWall = null;
   obd.lostToast = false;
 }
@@ -1975,7 +1877,7 @@ function onObdSample(s) {
   drive.obdPrevT = s.t;
   if (s.fuelRate != null) { drive.fuelL += s.fuelRate * dt / 3600; drive.fuelKnown = true; }
   drive.fuelNow = fuelNow(drive.fuelNow, s, dt);
-  gasObd(s);
+  learnFromObd(s);
   if (t != null && !drive.engine.paused) {
     const end = drive.saving.update({ t, released: s.released, s: drive.engine.s, v: s.kmh != null ? s.kmh / 3.6 : drive.engine.v, fuelL: drive.fuelKnown ? drive.fuelL : null });
     if (end) finishSaving(end, t);
@@ -2055,7 +1957,7 @@ $('d-obd').addEventListener('click', () => {
   else pickAndConnectObd();
 });
 
-/** Pedalbågen, brickan och gasraden i körvyn. */
+/** Pedalbågen och brickan i körvyn. */
 function renderObdDrive() {
   if (!drive.engine) return;
   const on = obdActive();
@@ -2067,7 +1969,6 @@ function renderObdDrive() {
     arc.classList.toggle('released', !!s.released);
     $('d-pedalfg').setAttribute('stroke-dasharray', `${(s.pedal ?? 0).toFixed(1)} 100`);
   }
-  renderGas();
   const b = drive.badge;
   const badge = $('d-badge');
   badge.hidden = !b || Date.now() > b.until;
