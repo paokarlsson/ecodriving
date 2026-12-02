@@ -355,21 +355,7 @@ h2 { font-size: 1.05rem; margin: 0 0 6px; }
 .obd-other dt { color: var(--muted); overflow-wrap: anywhere; }
 .obd-other dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
 
-/* Enkel körskärm (standard): bara vad nu, varför och hur långt. G-plattan,
-   g-raden och fartkurvan visas bara med "Visa mätdata under körning". */
-.screen.drive:not(.expert) .gm-pad { display: none; }
-.screen.drive:not(.expert) .ring-main {
-  top: 50%; transform: translate(-50%, -118%); background: none; box-shadow: none;
-  color: var(--c); font-size: clamp(1.6rem, 8vw, 2.1rem); padding: 0;
-}
-.screen.drive:not(.expert) .ring-sub {
-  top: 50%; bottom: auto; transform: translate(-50%, -2%); background: none; border: 0;
-  font-size: clamp(2rem, 10vw, 2.7rem); padding: 0; line-height: 1.05;
-  width: 82%; white-space: normal; text-align: center; border-radius: 0;
-}
-/* Fri väg: nästa mål är bara information, inte en uppmaning */
-.screen.drive:not(.expert) .ring-wrap[data-mode="free"] .ring-sub { font-size: 1.25rem; font-weight: 700; color: var(--muted); }
-.screen.drive:not(.expert) .ring-badge { top: 18%; }
+/* G-plattan syns alltid. "Visa mätdata under körning" lägger bara till fartkurvan. */
 .screen.drive:not(.expert) .drive-target { font-size: 1.2rem; font-weight: 700; margin-top: 4px; white-space: normal; }
 
 /* Avsluta: håll in. Knappen fylls och växer medan den hålls. */
