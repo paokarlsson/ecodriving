@@ -22,7 +22,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   aLat: 2.45,          // sidokraft i kurvor (m/s²), 0,25 g
   giveWayKmh: 20,
   roundaboutKmh: 25,
-  expertDrive: false,     // visa g-kraft och fartkurva under körning
+  expertDrive: false,     // visa fartkurvan under körning
 });
 
 export const store = {
