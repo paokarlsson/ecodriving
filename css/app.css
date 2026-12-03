@@ -346,6 +346,13 @@ h2 { font-size: 1.05rem; margin: 0 0 6px; }
 }
 .ring-badge.late { color: var(--approach); }
 
+/* OBD-raden under ringen (g-plattan) */
+.obd-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px;
+  margin: 4px 12px 0; color: var(--muted); font-size: .85rem; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.obd-row b { color: var(--fg); }
+.obd-state { font-size: .8rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #2f80d8; color: #fff; }
 .rec-dot.small { display: inline-block; width: 9px; height: 9px; margin-right: 5px; vertical-align: 1px; }
 #free-btn { margin: 10px 0 4px; width: 100%; }
 

@@ -1957,7 +1957,16 @@ $('d-obd').addEventListener('click', () => {
   else pickAndConnectObd();
 });
 
-/** Pedalbågen och brickan i körvyn. */
+/** Momentan förbrukning som text: l/100 km när bilen rullar, annars l/h. */
+function fuelNowText(f) {
+  if (!f) return '';
+  const n1 = x => x.toFixed(1).replace('.', ',');
+  if (f.cut && f.lh < 0.05) return '<b>0</b> l/100 km';
+  if (f.l100 != null) return `<b>${n1(Math.min(99, f.l100))}</b> l/100 km`;
+  return `<b>${n1(f.lh)}</b> l/h`;
+}
+
+/** Pedalbågen, brickan och OBD-raden under g-plattan i körvyn. */
 function renderObdDrive() {
   if (!drive.engine) return;
   const on = obdActive();
@@ -1965,9 +1974,22 @@ function renderObdDrive() {
   $('d-ringwrap').classList.toggle('obd', on);
   const arc = $('d-pedalarc');
   arc.toggleAttribute('hidden', !on);
+  $('d-obdrow').hidden = !on;
   if (on) {
     arc.classList.toggle('released', !!s.released);
     $('d-pedalfg').setAttribute('stroke-dasharray', `${(s.pedal ?? 0).toFixed(1)} 100`);
+    const ebrake = $('d-ebrake');
+    ebrake.hidden = !(s.fuelCut ?? engineBraking(s));
+    ebrake.textContent = s.fuelCut ? 'Bränsle av' : 'Motorbroms';
+    const parts = [];
+    if (s.rpm != null) parts.push(`<b>${Math.round(s.rpm).toLocaleString('sv-SE')}</b> rpm`);
+    if (s.cruise) parts.push('<b>farthållare</b>');
+    else if (s.pedal != null) parts.push(`gas <b>${Math.round(s.pedal)} %</b>`);
+    const fc = fuelNowText(drive.fuelNow);
+    if (fc) parts.push(fc);
+    if (s.load != null) parts.push(`last <b>${Math.round(s.load)} %</b>`);
+    if (s.coolant != null) parts.push(`<b>${Math.round(s.coolant)} °C</b>`);
+    $('d-obdline').innerHTML = parts.join(' · ');
   }
   const b = drive.badge;
   const badge = $('d-badge');
