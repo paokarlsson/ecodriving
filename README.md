@@ -59,9 +59,9 @@ Efter säkerhetsinformationen frågar appen två saker, var för sig:
 1. **Anonym användardata** (steg 1 av 2): statistik om signaler, rullmodellens värden, sparat bränsle, valda delar i körvyn, fordonstyp och vikt, telefonmodell, appversion och krascher. Aldrig position, rutter, resmål, namn, e-post eller API-nyckel. *Dela anonym statistik* och *Dela inte* är lika stora knappar.
 2. **GPS-data** (steg 2 av 2): *Dela inte* (förvalt), *Bara vägdata* (kurvor, backar och släpp-punkter i kartrutor om 25 m, utan tider och hela spår) eller *Hela körspåret* (de första och sista 500 m av varje resa tas bort).
 
-Valen sparas i telefonen med tid och textversion (`bromsfri.consent`, se `js/consent.js`) tillsammans med ett slumpat ID (t.ex. `K7F3-92QX`). **Inget skickas än**: servern kopplas på senare och ska bara läsa valen därifrån. Höjs `CONSENT_VERSION` när texterna ändras ställs frågorna igen. Användare som redan hade appen får frågorna en gång vid nästa start.
+Valen sparas i telefonen med tid och textversion (`bromsfri.consent`, se `js/consent.js`) tillsammans med ett slumpat ID (t.ex. `K7F3-92QX`). **Den automatiska delningen är inte inkopplad än**: servern kopplas på senare och ska bara läsa valen därifrån. Det som skickas i dag är körloggar som användaren själv skickar (se *Skicka till utvecklaren* nedan). Höjs `CONSENT_VERSION` när texterna ändras ställs frågorna igen. Användare som redan hade appen får frågorna en gång vid nästa start.
 
-**Inställningar → Integritet** visar och ändrar valen, byter ID och har *Hämta en kopia av det jag delat* (laddar ner valen som JSON) och *Ta bort allt jag har delat*. Platshållarna [LAGRINGSTID] och [PERSONUPPGIFTSANSVARIG] i GPS-texten ska fyllas i innan delningen kopplas på.
+**Inställningar → Integritet** visar och ändrar valen, byter ID och har *Hämta en kopia av det jag delat* (laddar ner valen, de skickade loggarna och serverns lista som JSON) och *Ta bort allt jag har delat* (tar bort alla skickade loggar från servern, från alla ID:n telefonen har använt). Platshållarna [LAGRINGSTID] och [PERSONUPPGIFTSANSVARIG] i GPS-texten ska fyllas i innan delningen kopplas på.
 
 ## Utseende
 
@@ -129,6 +129,16 @@ Varje körning sparas i telefonen (de 10 senaste). Exporten finns bara under Ins
 
 - **Kopiera för analys**: kompakt JSON att klistra in i en chatt. Körningar upp till 15 minuter får alla mätpunkter (en per sekund); längre körningar en mätpunkt var 5:e sekund plus varje byte av läge (ca 50 kB per timme). Alla händelser är alltid med.
 - **Spara fil / Dela**: samma sak med alla mätpunkter (en per sekund).
+- **Skicka med GPS / Skicka utan GPS**: skickar loggen med rådata till utvecklaren, för kalibrering (se nedan).
+
+### Skicka till utvecklaren
+
+Två knappar under varje logg skickar den, efter en fråga, till samma Worker som The Driver använder ([apps-backend](https://github.com/paokarlsson/apps-backend), `PUT /logs/bromsfri/…`). Loggen skickas med all rådata och gzippas i telefonen (`js/upload.js`).
+
+- **Med GPS:** hela loggen som den är, med spåret från start till mål och resmålet.
+- **Utan GPS:** koordinater (`lat`, `lon`), kurs (`heading`), resmål, vägnamn (`name`), kompassen, API-svaren (rutt och vägdata) och höjdprofilens koordinater tas bort. Fart, höjd, sträcka längs rutten, tider, sensorer och OBD är kvar, eftersom kalibreringen behöver dem.
+- Loggen skickas under det anonyma ID:t. Varje ID får en hemlig nyckel som bara finns i telefonen (`bromsfri.shared`), och bara den nyckeln kan lista eller ta bort ID:ts loggar. Efter *Byt ID* finns de gamla nycklarna kvar, så *Ta bort allt* tar bort även det som skickats under tidigare ID:n.
+- Listan visar *skickad med GPS* / *utan GPS* på loggar som har skickats.
 
 Innehåll: `kind` (`drive` | `calibration`), `dest`, `settings`, `model` (A, C och källa), `route` (längd, andel med känd gräns, fartmål och kurvor), `stats`, `events` och `samples`.
 `samples.rows` har fälten i `samples.fields`: `t` (s från start), `s` (m längs rutten), `lat`, `lon`, `kmh`, `acc` (GPS-noggrannhet, m), `mode`, `limit` (km/h), `g` (sidokraft), `side` (sidokraft med tecken, positiv = trycker åt höger), `rel` (m till släpp-signal), `alt` (m), `pedal` (%), `rpm`, `obdKmh`, `heading` (GPS-kurs, grader), `lonG` (kraft längs bilen, g, positiv = gas), `coastAdj` (m/s²), `pedalRaw` (givarens värde, %), `gas` (1 = nedtryckt, 0 = släppt), `fuelLh` (l/h), `maf` (g/s), `fuelCut` (1 = bränslet avstängt), `coolant` (kylvätska, °C), `load` (motorlast, %), `cruise` (1 = farthållaren drar), `fuelL100` (momentan förbrukning, l/100 km), `altFused` (höjd ur OBD och GPS, m), `gradeObd` (backen enligt bilen, %) och `other` (övriga OBD-värden som lästs sedan förra mätpunkten, `{namn: värde}`; i kompakt logg följer de med till nästa mätpunkt som behålls). Tomma fält i slutet av en rad utelämnas (saknas = null). Händelsen `obd` vid anslutning har också dosans version, bränsletyp och vilka PID:er bilen redovisar (`pids`, hex).

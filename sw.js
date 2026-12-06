@@ -1,13 +1,13 @@
 // Service worker: appens egna filer cachas så att den startar utan täckning.
 // API-anrop (rutt, höjd, Overpass) går alltid direkt mot nätet.
-const VERSION = 'bromsfri-v50';
+const VERSION = 'bromsfri-v51';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
   'js/app.js', 'js/api.js', 'js/audio.js', 'js/calibration.js', 'js/drive.js',
   'js/geo.js', 'js/mapview.js', 'js/osm.js', 'js/physics.js', 'js/route.js', 'js/sensors.js',
   'js/store.js', 'js/lateral.js', 'js/logbook.js', 'js/coastlearn.js', 'js/rawstore.js', 'js/speedgraph.js', 'js/obd.js', 'js/horizon.js', 'js/fuelmodel.js', 'js/fuelsave.js', 'js/elevation.js',
-  'js/profiles.js', 'js/consent.js', 'js/demo.js', 'fonts/jost-latin.woff2', 'fonts/newsreader-latin.woff2',
+  'js/profiles.js', 'js/consent.js', 'js/upload.js', 'js/demo.js', 'fonts/jost-latin.woff2', 'fonts/newsreader-latin.woff2',
 ];
 
 self.addEventListener('install', e => {

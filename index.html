@@ -102,7 +102,7 @@
         <button class="btn" id="pv-export">Hämta en kopia av det jag delat</button>
         <button class="btn danger-outline" id="pv-delete">Ta bort allt jag har delat</button>
       </div>
-      <p class="hint">Inget har skickats än: valen sparas i telefonen och används när delningen kopplas på. <span id="pv-when"></span></p>
+      <p class="hint">Valen ovan sparas i telefonen och används när den automatiska delningen kopplas på. Körloggar skickas bara när du själv trycker på Skicka under Exportera data, och ”Ta bort allt” tar bort dem från servern. <span id="pv-when"></span></p>
     </div>
   </section>
 
@@ -485,6 +485,7 @@
     <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Exportera data</h1></header>
     <div class="content">
       <p class="hint">”Kopiera för analys” ger en kompakt JSON (en mätpunkt var 5:e sekund, alla händelser) som går att klistra in i en chatt. ”Spara fil” ger alla mätpunkter.</p>
+      <p class="hint">”Skicka med GPS” och ”Skicka utan GPS” skickar loggen med rådata till utvecklaren, bara för att kalibrera appen. Utan GPS tas koordinater, färdriktning, resmål, vägnamn och kartdata bort.</p>
       <ul class="list logs" id="logs-list"></ul>
       <div class="card" id="logs-text-card" hidden>
         <p>Kopieringen gick inte automatiskt. Markera texten och kopiera:</p>

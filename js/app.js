@@ -36,6 +36,7 @@ import {
   GPS_LEVELS, needsConsent, readConsent, setDataConsent, setGpsConsent, changeAnonId, dataSummary, gpsSummary,
 } from './consent.js';
 import { demoData } from './demo.js';
+import { sendLog, keyFor, recordSent, sentLabel, readShared, listShared, deleteShared } from './upload.js';
 import {
   isIOS, needsMotionPermission, requestMotionPermission, startPosition, locationGranted,
   watchGps, watchMotion, watchCompass, keepAwake,
@@ -1907,13 +1908,18 @@ function enterLogs() {
     const li = document.createElement('li');
     const when = new Date(e.startedAt).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
     const dist = e.kind === 'calibration' ? '' : (e.distanceM ? ` · ${fmtDist(e.distanceM)}` : '');
+    const sent = sentLabel(store.shared, e.id);
     li.innerHTML = `<span class="log-title">${esc(e.title)}</span>
-      <span class="log-meta">${esc(when)}${esc(dist)} · ${e.samples} mätpunkter · ${e.events} händelser${e.raw ? ` · rådata: ${e.raw.gps} GPS, ${e.raw.motion} sensorvärden${e.raw.api ? `, ${e.raw.api} API-svar` : ''}` : ''}</span>
+      <span class="log-meta">${esc(when)}${esc(dist)} · ${e.samples} mätpunkter · ${e.events} händelser${e.raw ? ` · rådata: ${e.raw.gps} GPS, ${e.raw.motion} sensorvärden${e.raw.api ? `, ${e.raw.api} API-svar` : ''}` : ''}${sent ? ` · skickad ${esc(sent)}` : ''}</span>
       <span class="log-btns">
         <button class="btn small primary" data-a="copy">Kopiera för analys</button>
         <button class="btn small" data-a="file">Spara fil</button>
         ${navigator.canShare ? '<button class="btn small" data-a="share">Dela</button>' : ''}
         <button class="btn small ghost danger" data-a="del">Radera</button>
+      </span>
+      <span class="log-btns">
+        <button class="btn small" data-a="send-gps">Skicka med GPS</button>
+        <button class="btn small" data-a="send-nogps">Skicka utan GPS</button>
       </span>`;
     li.querySelectorAll('button[data-a]').forEach(b => b.addEventListener('click', async () => {
       const log = logStore.load(e.id);
@@ -1922,6 +1928,7 @@ function enterLogs() {
       if (a === 'copy') copyLog(log);
       if (a === 'file') downloadLog(log);
       if (a === 'share') shareLog(log);
+      if (a === 'send-gps' || a === 'send-nogps') sendToDeveloper(log, a === 'send-gps', b);
       if (a === 'del') {
         if (b.dataset.sure) { logStore.remove(e.id); enterLogs(); }
         else { b.dataset.sure = '1'; b.textContent = 'Tryck igen för att radera'; }
@@ -1972,6 +1979,41 @@ async function shareLog(log) {
     else downloadLog(log, f);
   } catch (e) { if (e.name !== 'AbortError') downloadLog(log, f); }
 }
+
+const SEND_CONFIRM = {
+  gps: 'Skicka hela körloggen till utvecklaren, med GPS-spåret?\n\n'
+    + 'Med följer var du har kört (även start och resmål), tider, fart, sensordata och OBD-värden.\n\n'
+    + 'Loggen används bara för att kalibrera appen. Du kan ta bort allt du skickat under Inställningar → Integritet.',
+  nogps: 'Skicka körloggen till utvecklaren, utan position?\n\n'
+    + 'Koordinater, färdriktning, resmål, vägnamn och kartdata tas bort. Fart, höjd, tider, sensordata och OBD-värden följer med.\n\n'
+    + 'Loggen används bara för att kalibrera appen. Du kan ta bort allt du skickat under Inställningar → Integritet.',
+};
+
+/** Skickar en logg med rådata till utvecklaren, efter en fråga. */
+async function sendToDeveloper(log, gps, btn) {
+  if (!confirm(gps ? SEND_CONFIRM.gps : SEND_CONFIRM.nogps)) return;
+  if (!readConsent(store.consent).anonId) store.consent = changeAnonId(store.consent);
+  const anonId = readConsent(store.consent).anonId;
+  const { shared, key } = keyFor(store.shared, anonId);
+  store.shared = shared;
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Skickar…';
+  try {
+    const json = log.toJSON({ full: true });
+    try { json.raw = await readRaw(log.id); } catch { json.raw = null; }
+    const { bytes } = await sendLog({ json, gps, anonId, key, logId: log.id });
+    store.shared = recordSent(store.shared, { logId: log.id, gps, at: Date.now(), bytes, anonId });
+    toast(`Skickad ${gps ? 'med' : 'utan'} GPS (${fmtBytes(bytes)}). Tack!`);
+    enterLogs();
+  } catch (e) {
+    toast(e.message || 'Loggen gick inte att skicka.', true, 6000);
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+
+const fmtBytes = n => (n >= 1e6 ? `${(n / 1e6).toLocaleString('sv-SE', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1e3))} kB`);
 
 /** Länk till appen med nyckeln som parameter: ?key=… */
 function shareLinkWithKey() {
@@ -2661,13 +2703,31 @@ $('pv-newid').addEventListener('click', () => {
   enterPrivacy();
   toast('Nytt ID. Ny data kan inte kopplas till den gamla.');
 });
-$('pv-export').addEventListener('click', () => {
+$('pv-export').addEventListener('click', async () => {
   const c = readConsent(store.consent);
-  const data = { sharedSoFar: [], note: 'Inget har skickats än. Delningen kopplas på senare.', consent: c };
+  const s = readShared(store.shared);
+  const data = {
+    consent: c,
+    note: 'Körloggar skickas bara när du trycker på Skicka under Exportera data. Den automatiska delningen är inte inkopplad än.',
+    sentFromThisPhone: s.sent.map(x => ({ ...x, at: new Date(x.at).toISOString() })),
+    onServer: null,
+  };
+  if (s.ids.length) {
+    try { data.onServer = await listShared(store.shared); } catch (e) { data.onServer = { error: e.message }; }
+  } else data.onServer = [];
   const f = new File([JSON.stringify(data, null, 2)], 'bromsfri-delat.json', { type: 'application/json' });
   downloadLog(null, f);
 });
-$('pv-delete').addEventListener('click', () => toast('Inget har delats ännu, så det finns inget att ta bort.'));
+$('pv-delete').addEventListener('click', async () => {
+  const s = readShared(store.shared);
+  if (!s.ids.length) { toast('Inget har skickats, så det finns inget att ta bort.'); return; }
+  if (!confirm('Ta bort alla körloggar du har skickat till utvecklaren?')) return;
+  try {
+    const n = await deleteShared(store.shared);
+    store.shared = null;
+    toast(n ? `Borttaget: ${n} ${n === 1 ? 'logg' : 'loggar'}.` : 'Det fanns inget kvar på servern.');
+  } catch (e) { toast(e.message || 'Det gick inte att ta bort.', true, 6000); }
+});
 
 // ---------- Start ----------
 /**

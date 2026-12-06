@@ -80,6 +80,9 @@ export const store = {
    */
   get consent() { return get('consent'); },
   set consent(v) { set('consent', v); },
+  /** Körloggar skickade till utvecklaren, se upload.js: {ids: [{anonId, key}], sent: [{logId, gps, at, bytes, anonId}]}. */
+  get shared() { return get('shared'); },
+  set shared(v) { set('shared', v); },
 };
 
 export function maskKey(k) {
