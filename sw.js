@@ -7,7 +7,7 @@ const SHELL = [
   'js/app.js', 'js/api.js', 'js/audio.js', 'js/calibration.js', 'js/drive.js',
   'js/geo.js', 'js/mapview.js', 'js/osm.js', 'js/physics.js', 'js/route.js', 'js/sensors.js',
   'js/store.js', 'js/lateral.js', 'js/logbook.js', 'js/coastlearn.js', 'js/rawstore.js', 'js/speedgraph.js', 'js/obd.js', 'js/horizon.js', 'js/fuelmodel.js', 'js/fuelsave.js', 'js/elevation.js',
-  'js/profiles.js', 'js/consent.js', 'js/upload.js', 'js/backend.js', 'js/demo.js', 'fonts/jost-latin.woff2', 'fonts/newsreader-latin.woff2',
+  'js/profiles.js', 'js/anonid.js', 'js/upload.js', 'js/backend.js', 'js/demo.js', 'fonts/jost-latin.woff2', 'fonts/newsreader-latin.woff2',
 ];
 
 self.addEventListener('install', e => {

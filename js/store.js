@@ -1,5 +1,7 @@
 // Lokal lagring i telefonens webbläsare. Allt är frivilligt: om lagringen
 // är blockerad fungerar appen ändå, men inget sparas.
+import { readAnonId } from './anonid.js';
+
 const P = 'bromsfri.';
 
 function get(k, fallback = null) {
@@ -76,11 +78,11 @@ export const store = {
   get activeProfile() { return get('activeProfile'); },
   set activeProfile(v) { set('activeProfile', v); },
   /**
-   * Samtycken, se consent.js: {data: {on, at, version}, gps: {level, at, version}, anonId}.
-   * Sparas bara i telefonen tills det finns en server att skicka till.
+   * Det anonyma ID:t för skickade körloggar (anonid.js). Det sparas under
+   * 'consent', där äldre versioner också sparade val för en automatisk delning.
    */
-  get consent() { return get('consent'); },
-  set consent(v) { set('consent', v); },
+  get anonId() { return readAnonId(get('consent')); },
+  set anonId(v) { set('consent', v ? { anonId: v } : null); },
   /** Körloggar skickade till utvecklaren, se upload.js: {ids: [{anonId, key}], sent: [{logId, gps, at, bytes, anonId}]}. */
   get shared() { return get('shared'); },
   set shared(v) { set('shared', v); },

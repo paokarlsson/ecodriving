@@ -36,22 +36,6 @@
     </div>
   </section>
 
-  <!-- GPS-data (för den automatiska delningen, från Integritet) -->
-  <section class="screen" id="consent-gps" hidden>
-    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button></header>
-    <div class="content">
-      <h1>Dela GPS-data?</h1>
-      <p class="lead">Med körspår kan vi rätta kartans kurvor och höjder, så att signalerna kommer i rätt tid för alla. Spår kan visa var du bor och arbetar, även utan namn. Därför frågar vi separat.</p>
-      <fieldset class="radio-cards" id="cg-levels">
-        <legend class="sr-only">Hur mycket GPS-data vill du dela?</legend>
-      </fieldset>
-      <p class="hint">Sparas i [LAGRINGSTID] hos [PERSONUPPGIFTSANSVARIG]. Du kan ta bort allt du har delat under Inställningar → Integritet.</p>
-    </div>
-    <div class="actions">
-      <button class="btn primary" id="cg-save">Spara</button>
-    </div>
-  </section>
-
   <!-- Integritet -->
   <section class="screen" id="privacy" hidden>
     <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Integritet</h1></header>
@@ -61,14 +45,6 @@
           <span><b>Fråga efter körningen</b><small>Sammanfattningen frågar om du vill skicka körningen till utvecklaren.</small></span>
           <input type="checkbox" id="pv-ask">
         </label>
-        <label class="row-item">
-          <span><b>Anonym användardata</b><small id="pv-data-text"></small></span>
-          <input type="checkbox" id="pv-data">
-        </label>
-        <button class="row-item" id="pv-gps">
-          <span><b>GPS-data</b><small id="pv-gps-text"></small></span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
-        </button>
       </div>
       <div class="card">
         <span class="eyebrow">Ditt anonyma ID</span>
@@ -79,7 +55,7 @@
         <button class="btn" id="pv-export">Hämta en kopia av det jag delat</button>
         <button class="btn danger-outline" id="pv-delete">Ta bort allt jag har delat</button>
       </div>
-      <p class="hint">Valen för användardata och GPS-data sparas i telefonen och används när den automatiska delningen kopplas på. Körloggar skickas bara när du själv trycker på Skicka, efter en körning eller under Exportera data, och ”Ta bort allt” tar bort dem från servern. Sökningar och rutter (söktexten, din position och målet) går via utvecklarens server till OpenRouteService; servern skickar dem vidare och sparar inget. <span id="pv-when"></span></p>
+      <p class="hint">Körloggar skickas bara när du själv trycker på Skicka, efter en körning eller under Exportera data, och ”Ta bort allt” tar bort dem från servern. Sökningar och rutter (söktexten, din position och målet) går via utvecklarens server till OpenRouteService; servern skickar dem vidare och sparar inget.</p>
     </div>
   </section>
 

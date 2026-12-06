@@ -95,10 +95,10 @@ b, strong { font-weight: 600; }
 
 /* Vyer som ska rymmas på en skärm utan skroll (dimensionerat för 360×670).
    Blir det ändå för trångt skrollar bara texten, knapparna ligger kvar. */
-#welcome, #overview, #drive, #summary, #consent-gps {
+#welcome, #overview, #drive, #summary {
   height: 100dvh; min-height: 0; overflow: hidden;
 }
-#welcome .content, #overview .content, #summary .content, #consent-gps .content {
+#welcome .content, #overview .content, #summary .content {
   overflow-y: auto; min-height: 0;
 }
 
@@ -236,13 +236,6 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .anon-id { font-size: 20px; letter-spacing: .06em; }
 
 /* Samtycke */
-.radio-cards { border: 0; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
-.radio-cards label { display: flex; gap: 16px; padding: 16px; border-radius: var(--r-md); border: 1px solid var(--line); cursor: pointer; }
-.radio-cards label.on { border: 2px solid var(--accent); background: var(--surface); padding: 15px; }
-.radio-cards input { flex: none; width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--accent); }
-.radio-cards span { display: flex; flex-direction: column; gap: 2px; }
-.radio-cards b { font-size: 17px; }
-.radio-cards small { font-size: 14px; line-height: 20px; color: var(--muted); }
 
 /* Listor */
 .list { list-style: none; padding: 0; margin: 4px 0; }

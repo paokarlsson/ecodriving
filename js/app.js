@@ -32,9 +32,7 @@ import {
   resolveTheme, describeVehicle, describeView, truckChip, instrSize, upcoming, timeline, isTruck,
   VIEW_OPTIONS, VIEW_LABELS, VEHICLE_DEFAULTS, DEFAULT_PROFILES, TRUCK,
 } from './profiles.js';
-import {
-  GPS_LEVELS, readConsent, setDataConsent, setGpsConsent, changeAnonId, dataSummary, gpsSummary,
-} from './consent.js';
+import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
 import { sendLog, keyFor, recordSent, sentLabel, readShared, listShared, deleteShared } from './upload.js';
 import {
@@ -103,7 +101,6 @@ const screens = {
   settings: enterSettings,
   profiles: enterProfiles,
   customize: enterCustomize,
-  'consent-gps': enterConsentGps,
   privacy: enterPrivacy,
 };
 
@@ -1847,7 +1844,7 @@ function enterSettings() {
   $('set-voice').checked = s.voice;
   const p = profile();
   $('set-prof-text').textContent = `${p.name} · ${describeVehicle(p)}`;
-  $('set-priv-text').textContent = `Statistik: ${dataSummary(store.consent).split(' ·')[0].toLowerCase()} · GPS: ${gpsSummary(store.consent).toLowerCase()}`;
+  $('set-priv-text').textContent = `Fråga efter körningen: ${store.askShare ? 'på' : 'av'} · ID ${store.anonId || '–'}`;
   $('set-coast-title').textContent = isTruck(p) ? 'Lastbilens rullning' : 'Bilens rullning';
 }
 $('set-profiles').addEventListener('click', () => show('profiles'));
@@ -1974,8 +1971,8 @@ const SEND_CONFIRM = {
 /** Skickar en logg med rådata till utvecklaren, efter en fråga om ask. Returnerar true när den är skickad. */
 async function sendToDeveloper(log, gps, btn, { ask = true } = {}) {
   if (ask && !confirm(gps ? SEND_CONFIRM.gps : SEND_CONFIRM.nogps)) return false;
-  if (!readConsent(store.consent).anonId) store.consent = changeAnonId(store.consent);
-  const anonId = readConsent(store.consent).anonId;
+  if (!store.anonId) store.anonId = newAnonId();
+  const anonId = store.anonId;
   const { shared, key } = keyFor(store.shared, anonId);
   store.shared = shared;
   const label = btn.textContent;
@@ -2631,57 +2628,23 @@ function endPreview(goBack = true) {
   if (goBack) back();
 }
 
-// ---------- GPS-data (för den automatiska delningen) ----------
-let gpsPick = 'nej';
-function enterConsentGps() {
-  gpsPick = readConsent(store.consent).gps?.level || 'nej';
-  renderGpsLevels();
-}
-function renderGpsLevels() {
-  const fs = $('cg-levels');
-  fs.querySelectorAll('label').forEach(l => l.remove());
-  for (const [id, o] of Object.entries(GPS_LEVELS)) {
-    const on = id === gpsPick;
-    const label = document.createElement('label');
-    if (on) label.className = 'on';
-    label.innerHTML = `<input type="radio" name="gps" value="${id}"${on ? ' checked' : ''}><span><b>${esc(o.title)}</b><small>${esc(o.text)}</small></span>`;
-    label.querySelector('input').addEventListener('change', () => { gpsPick = id; renderGpsLevels(); fs.querySelector(`input[value="${id}"]`).focus(); });
-    fs.appendChild(label);
-  }
-}
-$('cg-save').addEventListener('click', () => {
-  store.consent = setGpsConsent(store.consent, gpsPick);
-  toast('Valet är sparat.');
-  back();
-});
-
 // ---------- Integritet ----------
 function enterPrivacy() {
-  const c = readConsent(store.consent);
   $('pv-ask').checked = store.askShare;
-  $('pv-data').checked = !!c.data?.on;
-  $('pv-data-text').textContent = dataSummary(store.consent);
-  $('pv-gps-text').textContent = `${gpsSummary(store.consent)} · ändra nivå`;
-  $('pv-id').textContent = c.anonId || '–';
-  const at = [c.data?.at, c.gps?.at].filter(Boolean);
-  $('pv-when').textContent = at.length
-    ? `Senast ändrat ${new Date(Math.max(...at)).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short', year: 'numeric' })}.`
-    : '';
+  $('pv-id').textContent = store.anonId || '–';
 }
 $('pv-ask').addEventListener('change', e => { store.askShare = e.target.checked; });
-$('pv-data').addEventListener('change', e => { store.consent = setDataConsent(store.consent, e.target.checked); enterPrivacy(); });
-$('pv-gps').addEventListener('click', () => show('consent-gps'));
 $('pv-newid').addEventListener('click', () => {
-  store.consent = changeAnonId(store.consent);
+  store.anonId = newAnonId();
   enterPrivacy();
   toast('Nytt ID. Ny data kan inte kopplas till den gamla.');
 });
 $('pv-export').addEventListener('click', async () => {
-  const c = readConsent(store.consent);
   const s = readShared(store.shared);
   const data = {
-    consent: c,
-    note: 'Körloggar skickas bara när du trycker på Skicka, efter en körning eller under Exportera data. Den automatiska delningen är inte inkopplad än.',
+    anonId: store.anonId,
+    askAfterDrive: store.askShare,
+    note: 'Körloggar skickas bara när du trycker på Skicka, efter en körning eller under Exportera data.',
     sentFromThisPhone: s.sent.map(x => ({ ...x, at: new Date(x.at).toISOString() })),
     onServer: null,
   };

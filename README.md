@@ -71,9 +71,9 @@ Appen frågar inget om delning när den startas första gången. Delning är fri
 
 Sökningar och rutter går via utvecklarens server, som skickar dem vidare till OpenRouteService utan att spara dem (se *Nyckeln till OpenRouteService*).
 
-Integritet har också valen för en **automatisk delning** som inte är inkopplad än: *Anonym användardata* (statistik om signaler, rullmodellens värden, sparat bränsle, valda delar i körvyn, fordonstyp och vikt, telefonmodell, appversion och krascher) och *GPS-data* (*Dela inte*, förvalt, *Bara vägdata* i kartrutor om 25 m, eller *Hela körspåret* utan de första och sista 500 m). Båda är av tills användaren slår på dem där. Valen sparas med tid och textversion (`bromsfri.consent`, se `js/consent.js`) tillsammans med ett slumpat ID (t.ex. `K7F3-92QX`), och servern ska bara läsa valen därifrån när delningen kopplas på.
+Loggarna skickas under ett slumpat ID (t.ex. `K7F3-92QX`, se `js/anonid.js`), som sparas i telefonen (`bromsfri.consent`; namnet är kvar från en äldre version så att ID:t behålls). Någon automatisk delning finns inte: ingen körlogg skickas utan att användaren trycker på Skicka.
 
-**Inställningar → Integritet** visar och ändrar valen, byter ID och har *Hämta en kopia av det jag delat* (laddar ner valen, de skickade loggarna och serverns lista som JSON) och *Ta bort allt jag har delat* (tar bort alla skickade loggar från servern, från alla ID:n telefonen har använt). Platshållarna [LAGRINGSTID] och [PERSONUPPGIFTSANSVARIG] i GPS-texten ska fyllas i innan delningen kopplas på.
+**Inställningar → Integritet** har *Fråga efter körningen*, visar och byter ID, och har *Hämta en kopia av det jag delat* (laddar ner ID:t, de skickade loggarna och serverns lista som JSON) och *Ta bort allt jag har delat* (tar bort alla skickade loggar från servern, från alla ID:n telefonen har använt).
 
 ## Utseende
 
@@ -236,7 +236,7 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/lateral.js` | Gyro → sidokraft, kurvföljning och inlärning |
 | `js/demo.js`, `js/sim.js` | Testbana (även förhandsvisningen av körvyn) och simulerade bilar för testerna |
 | `js/profiles.js` | Profiler: fordon, lastbilens gränser och rullning, körvyns delar, tema och storlek på instruktionen |
-| `js/consent.js` | Samtycke till anonym data och GPS-data, anonymt ID |
+| `js/anonid.js` | anonymt ID för skickade körloggar |
 | `js/horizon.js` | Vägen framåt utan rutt ur OSM:s vägnät |
 | `js/fuelmodel.js` | Bränslemodellen och backen ur OBD |
 | `js/fuelsave.js` | Bränsle sparat genom rullning |
