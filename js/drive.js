@@ -31,6 +31,9 @@ export class DriveEngine {
     this.targets = targets;
     this.model = model;
     this.marginS = settings.marginS ?? 1.5;
+    // Lastbil: fartmål längre fram och nedräkning tidigare (profiles.js)
+    this.lookahead = settings.lookahead ?? DRIVE.lookahead;
+    this.approachDist = settings.approachDist ?? DRIVE.approachDist;
     // Utan resmål (körning utan rutt): rutten är vägen framåt och tar aldrig slut
     this.endless = !!settings.endless;
     this.sHint = null;
@@ -128,8 +131,8 @@ export class DriveEngine {
     let best = null;
     for (const tg of this.targets) {
       if (tg.s <= s + 2) continue;
-      if (tg.s - s > DRIVE.lookahead) break;
-      const rp = releasePoint(tg, v, s, this.gradeAt, this.model);
+      if (tg.s - s > this.lookahead) break;
+      const rp = releasePoint(tg, v, s, this.gradeAt, this.model, { maxBack: Math.max(5000, this.lookahead) });
       if (rp.notNeeded || rp.release == null) continue;
       const signalS = rp.release - v * this.marginS;
       if (!best || signalS < best.signalS) best = { target: tg, rp, signalS };
@@ -157,7 +160,7 @@ export class DriveEngine {
       const brakeNeeded = best.rp.brakeNeeded || this.overCoastCurve(best.target, v, s);
       return { view: this.view('coasting', { target: best.target, distToTarget: best.target.s - s, brakeNeeded }), events };
     }
-    const mode = dist <= DRIVE.approachDist ? 'approach' : 'free';
+    const mode = dist <= this.approachDist ? 'approach' : 'free';
     return {
       view: this.view(mode, { target: best.target, distToRelease: dist, brakeNeeded: best.rp.brakeNeeded, next: best.target, distToNext: best.target.s - s }),
       events,

@@ -69,6 +69,17 @@ export const store = {
   set safetyAck(v) { set('safetyAck', v); },
   get keySkipped() { return get('keySkipped', false); },
   set keySkipped(v) { set('keySkipped', v); },
+  /** Profiler (fordon och körvy), se profiles.js. null = standardprofilerna. */
+  get profiles() { return get('profiles'); },
+  set profiles(v) { set('profiles', v); },
+  get activeProfile() { return get('activeProfile'); },
+  set activeProfile(v) { set('activeProfile', v); },
+  /**
+   * Samtycken, se consent.js: {data: {on, at, version}, gps: {level, at, version}, anonId}.
+   * Sparas bara i telefonen tills det finns en server att skicka till.
+   */
+  get consent() { return get('consent'); },
+  set consent(v) { set('consent', v); },
 };
 
 export function maskKey(k) {

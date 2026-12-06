@@ -4,9 +4,11 @@
 /** Kurvor snävare än så här får radien utskriven på kartan (m). */
 export const TIGHT_RADIUS = 100;
 
+// Teak & Terrakotta: lera för ljus och stopp, senap för väjning, teak för
+// rondell, oliv för kurvor och bläckbrunt för gränser.
 export const KIND_COLOR = {
-  traffic_signals: '#e5484d', stop: '#e5484d', give_way: '#f5a524',
-  roundabout: '#8e4ec6', curve: '#0090ff', limit: '#30a46c', end: '#888',
+  traffic_signals: '#C4562F', stop: '#C4562F', give_way: '#D6A029',
+  roundabout: '#8C5A36', curve: '#4F5D36', limit: '#5B4A38', end: '#CDBB9C',
 };
 
 function css(name, fallback) {
@@ -51,9 +53,9 @@ export function drawOverview(canvas, route, targets, curves = null) {
     if (box) placed.push(box);
   }
   const [sx, sy] = P(route.X[0], route.Y[0]);
-  dot(g, sx, sy, 7, css('--accent', '#2f855a'), '#fff');
+  dot(g, sx, sy, 7, css('--accent', '#9C3B1B'), css('--bg', '#F4EDE1'));
   const [ex, ey] = P(route.X[route.n - 1], route.Y[route.n - 1]);
-  dot(g, ex, ey, 7, css('--fg', '#111'), '#fff');
+  dot(g, ex, ey, 7, css('--fg', '#241C14'), css('--bg', '#F4EDE1'));
 }
 
 /** Körkarta runt bilen, vriden så att färdriktningen pekar uppåt. */
@@ -62,14 +64,14 @@ export function drawOverview(canvas, route, targets, curves = null) {
  * körning utan rutt. Vägarna runt bilen och spåret ritas, och vägen framåt
  * streckad (eller inte alls när den inte är känd).
  */
-export function drawDrive(canvas, route, targets, s, headingDeg, { limits = null, curves = null, viewMeters = 650, free = null } = {}) {
+export function drawDrive(canvas, route, targets, s, headingDeg, { limits = null, curves = null, viewMeters = 650, free = null, carY = 0.8 } = {}) {
   const { g, w, h } = setup(canvas);
   const i = Math.min(route.n - 1, Math.max(0, Math.round(s / route.step)));
   const cx = route.X[i], cy = route.Y[i];
   const sc = h / viewMeters;
   const rot = (headingDeg ?? route.H[i]) * Math.PI / 180;
   const cos = Math.cos(rot), sin = Math.sin(rot);
-  const px = w / 2, py = h * 0.8;
+  const px = w / 2, py = h * carY;
   const P = (x, y) => {
     const dx = x - cx, dy = y - cy;
     const rx = dx * cos - dy * sin, ry = dx * sin + dy * cos;
@@ -93,7 +95,7 @@ export function drawDrive(canvas, route, targets, s, headingDeg, { limits = null
     }
     g.stroke();
     if (free.trail && free.trail.length > 1) {
-      g.strokeStyle = '#2f80d8';
+      g.strokeStyle = css('--release', '#C4562F');
       g.lineWidth = 5;
       g.beginPath();
       free.trail.forEach((p, k) => { const [a, b] = P(...toP(p)); if (k) g.lineTo(a, b); else g.moveTo(a, b); });
@@ -129,8 +131,8 @@ export function drawDrive(canvas, route, targets, s, headingDeg, { limits = null
   // Bilen
   g.save();
   g.translate(px, py);
-  g.fillStyle = css('--accent', '#2f855a');
-  g.strokeStyle = '#fff';
+  g.fillStyle = css('--fg', '#241C14');
+  g.strokeStyle = css('--bg', '#F4EDE1');
   g.lineWidth = 2;
   g.beginPath();
   g.moveTo(0, -12); g.lineTo(9, 10); g.lineTo(0, 5); g.lineTo(-9, 10); g.closePath();
@@ -157,7 +159,7 @@ function drawTargets(g, route, targets, P) {
     if (t.kind === 'end') continue;
     const i = Math.min(route.n - 1, Math.round(t.s / route.step));
     const [x, y] = P(route.X[i], route.Y[i]);
-    dot(g, x, y, 6, KIND_COLOR[t.kind] || '#666', '#fff');
+    dot(g, x, y, 6, KIND_COLOR[t.kind] || '#666', '#F4EDE1');
   }
 }
 
@@ -179,13 +181,13 @@ function xyAtIndex(route, s) {
 function limitSign(g, x, y, kmh) {
   g.beginPath();
   g.arc(x, y, 14, 0, Math.PI * 2);
-  g.fillStyle = '#fff';
+  g.fillStyle = '#F4EDE1';
   g.fill();
   g.lineWidth = 4;
-  g.strokeStyle = '#d0021b';
+  g.strokeStyle = '#C4562F';
   g.stroke();
-  g.fillStyle = '#111';
-  g.font = '800 12px system-ui, sans-serif';
+  g.fillStyle = '#241C14';
+  g.font = '600 12px Jost, system-ui, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(String(kmh), x, y + 0.5);
@@ -193,15 +195,15 @@ function limitSign(g, x, y, kmh) {
 
 function curveSign(g, x, y, kmh) {
   const w = 30, h = 22;
-  g.fillStyle = '#f7c600';
-  g.strokeStyle = '#111';
+  g.fillStyle = '#D6A029';
+  g.strokeStyle = '#241C14';
   g.lineWidth = 1.5;
   g.beginPath();
   g.roundRect ? g.roundRect(x - w / 2, y - h / 2, w, h, 4) : g.rect(x - w / 2, y - h / 2, w, h);
   g.fill();
   g.stroke();
-  g.fillStyle = '#111';
-  g.font = '800 12px system-ui, sans-serif';
+  g.fillStyle = '#241C14';
+  g.font = '600 12px Jost, system-ui, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(String(kmh), x, y + 0.5);
@@ -215,7 +217,7 @@ const fmtRadius = r => `R ${Math.max(1, Math.round(r))} m`;
  * kanten. Returnerar etikettens ruta, eller null om den inte fick plats.
  */
 function radiusLabel(g, x, y, r, placed, w, h) {
-  g.font = '700 11px system-ui, sans-serif';
+  g.font = '600 11px Jost, system-ui, sans-serif';
   const text = fmtRadius(r);
   const bw = g.measureText(text).width + 10, bh = 17;
   const spots = [[10, -bh - 4], [10, 4], [-bw - 10, -bh - 4], [-bw - 10, 4]];
@@ -231,18 +233,18 @@ function radiusLabel(g, x, y, r, placed, w, h) {
 
 /** Radie under kurvskylten i körkartan. */
 function radiusTag(g, x, y, r) {
-  g.font = '700 11px system-ui, sans-serif';
+  g.font = '600 11px Jost, system-ui, sans-serif';
   const text = fmtRadius(r);
   const bw = g.measureText(text).width + 10, bh = 16;
   pill(g, { x: x - bw / 2, y: y - bh / 2, w: bw, h: bh }, text);
 }
 
 function pill(g, b, text) {
-  g.fillStyle = 'rgba(17,17,17,0.82)';
+  g.fillStyle = 'rgba(36,28,20,0.86)';
   g.beginPath();
   g.roundRect ? g.roundRect(b.x, b.y, b.w, b.h, b.h / 2) : g.rect(b.x, b.y, b.w, b.h);
   g.fill();
-  g.fillStyle = '#fff';
+  g.fillStyle = '#F4EDE1';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(text, b.x + b.w / 2, b.y + b.h / 2 + 0.5);

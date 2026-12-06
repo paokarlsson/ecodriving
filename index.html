@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Bromsfri körning</title>
   <meta name="description" content="Säger till när gasen ska släppas så att bilen rullar ner till rätt fart utan broms.">
-  <meta name="theme-color" content="#0f1a14">
+  <meta name="theme-color" content="#F4EDE1">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -36,9 +36,79 @@
     </div>
   </section>
 
+  <!-- Samtycke 1 av 2: anonym användardata -->
+  <section class="screen" id="consent-data" hidden>
+    <header class="bar"><span class="step">Steg 1 av 2</span><span class="spacer"></span><span class="dots" aria-hidden="true"><i class="on"></i><i></i></span></header>
+    <div class="content">
+      <h1>Hjälp till att göra appen bättre</h1>
+      <p class="lead">Vill du dela anonym statistik? Den visar vilka signaler som fungerar och vilka delar av körvyn som används.</p>
+      <div class="card outline">
+        <span class="eyebrow">Det här delas</span>
+        <ul class="plain">
+          <li>Hur många signaler som följdes och hur snabbt</li>
+          <li>Hur fordonet rullar (rullmodellens värden) och sparat bränsle</li>
+          <li>Valda delar i körvyn, fordonstyp och vikt</li>
+          <li>Telefonmodell, appversion och krascher</li>
+        </ul>
+      </div>
+      <div class="card">
+        <span class="eyebrow">Det här delas aldrig</span>
+        <p>Position, rutter och resmål · namn, e-post och API-nyckel</p>
+      </div>
+      <p class="hint">Datan knyts bara till ett slumpat ID som du kan byta. Du kan ändra dig när som helst under Inställningar → Integritet.</p>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="cd-yes">Dela anonym statistik</button>
+      <button class="btn" id="cd-no">Dela inte</button>
+    </div>
+  </section>
+
+  <!-- Samtycke 2 av 2: GPS-data -->
+  <section class="screen" id="consent-gps" hidden>
+    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="step" id="cg-step">Steg 2 av 2</span><span class="spacer"></span><span class="dots" id="cg-dots" aria-hidden="true"><i class="on"></i><i class="on"></i></span></header>
+    <div class="content">
+      <h1>Dela GPS-data?</h1>
+      <p class="lead">Med körspår kan vi rätta kartans kurvor och höjder, så att signalerna kommer i rätt tid för alla. Spår kan visa var du bor och arbetar, även utan namn. Därför frågar vi separat.</p>
+      <fieldset class="radio-cards" id="cg-levels">
+        <legend class="sr-only">Hur mycket GPS-data vill du dela?</legend>
+      </fieldset>
+      <p class="hint">Sparas i [LAGRINGSTID] hos [PERSONUPPGIFTSANSVARIG]. Du kan ta bort allt du har delat under Inställningar → Integritet.</p>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="cg-save">Fortsätt utan GPS-data</button>
+    </div>
+  </section>
+
+  <!-- Integritet -->
+  <section class="screen" id="privacy" hidden>
+    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Integritet</h1></header>
+    <div class="content">
+      <div class="rows">
+        <label class="row-item">
+          <span><b>Anonym användardata</b><small id="pv-data-text"></small></span>
+          <input type="checkbox" id="pv-data">
+        </label>
+        <button class="row-item" id="pv-gps">
+          <span><b>GPS-data</b><small id="pv-gps-text"></small></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+      <div class="card">
+        <span class="eyebrow">Ditt anonyma ID</span>
+        <div class="row-between"><b class="anon-id" id="pv-id">–</b><button class="btn small" id="pv-newid">Byt ID</button></div>
+        <small class="hint">Nytt ID gör att ny data inte går att koppla till den gamla.</small>
+      </div>
+      <div class="stack">
+        <button class="btn" id="pv-export">Hämta en kopia av det jag delat</button>
+        <button class="btn danger-outline" id="pv-delete">Ta bort allt jag har delat</button>
+      </div>
+      <p class="hint">Inget har skickats än: valen sparas i telefonen och används när delningen kopplas på. <span id="pv-when"></span></p>
+    </div>
+  </section>
+
   <!-- Koppla OpenRouteService -->
   <section class="screen" id="key" hidden>
-    <header class="bar"><button class="icon-btn back" data-back aria-label="Tillbaka">‹</button><h1>API-nyckel</h1></header>
+    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>API-nyckel</h1></header>
     <div class="content">
       <p>Rutt och höjddata kommer från OpenRouteService. Nyckeln är gratis, sparas bara i den här telefonen och skickas bara till <code>api.heigit.org</code>.</p>
       <ol class="steps">
@@ -57,20 +127,35 @@
     </div>
   </section>
 
-  <!-- Hem: välj mål -->
+  <!-- Hem: profil och mål -->
   <section class="screen" id="home" hidden>
     <header class="bar">
-      <h1>Vart ska du?</h1>
-      <button class="icon-btn" id="open-settings" aria-label="Inställningar">
-        <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+      <span class="brand">Bromsfri körning</span>
+      <button class="round-btn" id="open-settings" aria-label="Inställningar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
       </button>
     </header>
     <div class="content">
+      <h1 class="display">Vart ska du?</h1>
+      <div class="prof-pick">
+        <div class="row-between"><span class="eyebrow">Profil</span><button class="link-btn" id="home-profiles">Hantera</button></div>
+        <div class="chips" role="radiogroup" aria-label="Profil" id="home-chips"></div>
+      </div>
+      <div class="prof-card" id="home-prof">
+        <div class="prof-thumb" id="home-thumb" aria-hidden="true"></div>
+        <div class="prof-info">
+          <b id="home-vehicle"></b>
+          <span id="home-parts"></span>
+          <button class="link-btn" id="home-customize">Anpassa körvyn</button>
+        </div>
+      </div>
       <form id="search-form" class="search" autocomplete="off">
-        <input id="search-input" type="search" placeholder="Sök adress eller plats" enterkeyhint="search">
-        <button class="btn primary small" type="submit">Sök</button>
+        <label class="sr-only" for="search-input">Sök resmål</label>
+        <input id="search-input" type="search" placeholder="Adress eller plats" enterkeyhint="search">
+        <button class="round-btn fill" type="submit" aria-label="Sök">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        </button>
       </form>
-      <button class="btn" id="free-btn">Kör utan rutt</button>
       <div id="install-card" class="card install" hidden>
         <p id="install-text"></p>
         <div class="row">
@@ -87,13 +172,66 @@
       <ul id="favorites" class="list"></ul>
       <h2 class="section-title" id="recent-title" hidden>Senaste</h2>
       <ul id="recents" class="list"></ul>
-
     </div>
+    <div class="actions">
+      <button class="btn" id="free-btn">Kör utan rutt</button>
+    </div>
+  </section>
+
+  <!-- Profiler -->
+  <section class="screen" id="profiles" hidden>
+    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Profiler</h1></header>
+    <div class="content">
+      <p class="hint">En profil är ett fordon och en körvy. Välj den som passar resan.</p>
+      <ul class="prof-list" id="prof-list"></ul>
+    </div>
+    <div class="actions">
+      <button class="btn" id="prof-new">Ny profil</button>
+    </div>
+  </section>
+
+  <!-- Anpassa profil och körvy -->
+  <section class="screen" id="customize" hidden>
+    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Anpassa</h1></header>
+    <div class="content">
+      <label class="field">
+        <span>Profilens namn</span>
+        <input id="cu-name" type="text" maxlength="40" autocomplete="off">
+      </label>
+      <div class="cu-preview">
+        <div class="prof-thumb big" id="cu-thumb" aria-hidden="true"></div>
+        <div class="prof-info">
+          <b id="cu-vehicle"></b>
+          <span id="cu-parts"></span>
+          <button class="btn small" id="cu-preview">Förhandsvisa körvyn</button>
+        </div>
+      </div>
+      <fieldset class="opt" id="cu-kind">
+        <legend>Fordon</legend>
+        <div class="pills" data-opt="kind"></div>
+      </fieldset>
+      <div class="truck-box" id="cu-truck" hidden>
+        <label class="field range">
+          <span>Totalvikt <output id="cu-weight-out"></output></span>
+          <input type="range" id="cu-weight" min="3.5" max="64" step="0.5">
+          <small>Tyngre fordon rullar längre. Appen lär sig sedan hur just ditt fordon rullar.</small>
+        </label>
+        <label class="field check"><input type="checkbox" id="cu-trailer"> <span>Släp</span></label>
+        <fieldset class="opt"><legend>Högsta fart</legend><div class="pills" data-opt="maxKmh"></div></fieldset>
+        <p class="hint">Lastbil planerar med högst 0,15 g i kurvor, ser 8 km framåt och räknar aldrig med högre fart än fordonets.</p>
+      </div>
+      <div id="cu-view"></div>
+    </div>
+    <div class="actions row2">
+      <button class="btn ghost" id="cu-reset">Återställ</button>
+      <button class="btn primary" id="cu-save">Spara profil</button>
+    </div>
+    <button class="btn ghost danger small cu-del" id="cu-delete">Ta bort profilen</button>
   </section>
 
   <!-- Ruttöversikt -->
   <section class="screen" id="overview" hidden>
-    <header class="bar"><button class="icon-btn back" data-back aria-label="Tillbaka">‹</button><h1 id="ov-title">Rutt</h1></header>
+    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="ov-title">Rutt</h1></header>
     <div class="content">
       <canvas id="ov-map" class="map" aria-label="Karta över rutten"></canvas>
       <div class="ov-summary" id="ov-summary"></div>
@@ -103,70 +241,118 @@
     </div>
     <div class="actions">
       <button class="btn primary" id="ov-start">Starta</button>
-      <button class="btn ghost" id="ov-fav">☆ Favorit</button>
+      <button class="btn ghost" id="ov-fav">Spara som favorit</button>
     </div>
   </section>
 
-  <!-- Körning -->
+  <!-- Körning. Instruktionen (ring, block, tidslinje eller karta) tar det
+       utrymme som blir över när profilens moduler fått sitt. -->
   <section class="screen drive" id="drive" hidden>
     <div class="drive-top">
-      <div>
-        <div class="speed-now"><span id="d-speed">0</span><small>km/h</small></div>
-        <div class="drive-remaining" id="d-remaining"></div>
-      </div>
+      <div class="speed-now"><span id="d-speed">0</span><small>km/h</small></div>
       <div class="signs">
         <div class="sign-limit" id="d-limit" aria-label="Hastighetsgräns" hidden>70</div>
         <div class="sign-curve" id="d-curve" aria-label="Rekommenderad kurvfart" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V12a5 5 0 0 1 5-5h5M14 4l3 3-3 3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <b>35</b><small></small>
         </div>
+        <span class="truck-chip" id="d-truck" hidden></span>
       </div>
+      <span class="spacer"></span>
       <button class="obd-chip" id="d-obd" hidden aria-label="OBD-dosa">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-1.5 9a2 2 0 0 1-2 1.7h-7a2 2 0 0 1-2-1.7z"/><path d="M8 7V4M16 7V4"/></svg>OBD
       </button>
-      <button class="icon-btn" id="d-sound" aria-label="Ljud av/på">🔊</button>
+      <button class="round-btn" id="d-sound" aria-label="Ljud på" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10z"/><path class="snd-on" d="M16 9a4 4 0 0 1 0 6"/><path class="snd-off" d="M16 9l5 6M21 9l-5 6"/></svg>
+      </button>
+      <button class="round-btn" id="d-stop" aria-label="Avsluta körning (håll in)" title="Håll in för att avsluta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
-    <!-- Nedräkningen är ringen; g-plattan ligger alltid som en skiva inuti.
-         Texten sitter som brickor på ringen så att kulan i mitten syns. -->
-    <div class="ring-wrap" id="d-ringwrap" data-mode="free">
-      <svg class="ring" viewBox="0 0 200 200" aria-hidden="true">
-        <circle class="ring-bg" cx="100" cy="100" r="92"/>
-        <circle class="ring-fg" id="d-ring" cx="100" cy="100" r="92" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 100 100)"/>
-        <g class="pedal-arc" id="d-pedalarc" hidden>
-          <path class="pedal-bg" d="M 31.6 139.5 A 79 79 0 0 0 168.4 139.5"/>
-          <path class="pedal-fg" id="d-pedalfg" d="M 31.6 139.5 A 79 79 0 0 0 168.4 139.5" pathLength="100" stroke-dasharray="0 100"/>
-          <circle class="pedal-dot" cx="31.6" cy="139.5" r="4.5"/>
-        </g>
-      </svg>
+    <p class="preview-note" id="d-preview" hidden>Förhandsvisning på testväg · ✕ stänger</p>
+
+    <div class="instr" id="d-instr">
+      <!-- Ring: nedräkningen runt om, texten i mitten. Gaspedalen som båge med OBD-dosa. -->
+      <div class="ring-wrap" id="d-ringwrap" data-mode="free">
+        <svg class="ring" viewBox="0 0 200 200" aria-hidden="true">
+          <circle class="ring-bg" cx="100" cy="100" r="91"/>
+          <circle class="ring-fg" id="d-ring" cx="100" cy="100" r="91" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 100 100)"/>
+          <g class="pedal-arc" id="d-pedalarc" hidden>
+            <path class="pedal-bg" d="M 41.3 147.8 A 76 76 0 0 0 158.7 147.8"/>
+            <path class="pedal-fg" id="d-pedalfg" d="M 41.3 147.8 A 76 76 0 0 0 158.7 147.8" pathLength="100" stroke-dasharray="0 100"/>
+            <circle class="pedal-dot" cx="41.3" cy="147.8" r="4"/>
+          </g>
+        </svg>
+        <div class="ring-text">
+          <div class="ring-badge" id="d-badge" hidden></div>
+          <div class="ring-main" id="d-main">Fri väg</div>
+          <div class="ring-sub" id="d-sub"></div>
+          <div class="ring-note" id="d-target"></div>
+        </div>
+      </div>
+      <!-- Block: stor text och siffra, fylld när gasen ska släppas nu -->
+      <div class="instr-block" id="d-block" data-mode="free" hidden>
+        <div class="eyebrow" id="d-beye"></div>
+        <div class="blk-body">
+          <div class="blk-head" id="d-bhead"></div>
+          <div class="blk-num" id="d-bnum"></div>
+          <div class="blk-sub" id="d-bsub"></div>
+          <div class="blk-bar" aria-hidden="true"><div id="d-bbar"></div></div>
+        </div>
+      </div>
+      <!-- Tidslinje: vägen framåt nerifrån och upp, rullningen som tjock bit -->
+      <div class="instr-tl" id="d-tl" hidden>
+        <div class="tl-road" id="d-tlroad" role="img">
+          <div class="tl-track"></div>
+          <div class="tl-marks" id="d-tlmarks"></div>
+          <div class="tl-car" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 17-7-4-7 4z"/></svg></div>
+          <div class="tl-scale" id="d-tlscale"></div>
+        </div>
+        <div class="tl-card" id="d-tlcard">
+          <div><span class="eyebrow" id="d-tleye"></span><span class="tl-head" id="d-tlhead"></span></div>
+          <span class="tl-side" id="d-tlside"></span>
+        </div>
+      </div>
+      <!-- Karta: kartan som instruktion, med kort ovanpå -->
+      <div class="instr-map" id="d-mapwrap" hidden>
+        <div class="map-card"><span class="eyebrow" id="d-mapeye"></span><span class="map-head" id="d-maphead"></span></div>
+      </div>
+    </div>
+
+    <div class="mod mod-next" id="d-next" hidden><span class="eyebrow">Sedan</span><span class="next-t" id="d-nextt"></span><span class="next-d" id="d-nextd"></span></div>
+    <div class="mod mod-list" id="d-list" hidden><div class="eyebrow">Vägen framåt</div><ul id="d-listrows"></ul></div>
+    <div class="mod mod-grade" id="d-gradewrap" hidden>
+      <div class="eyebrow" id="d-gradelabel">Höjd framåt</div>
+      <canvas id="d-grade" role="img" aria-label="Höjdprofil för vägen framåt"></canvas>
+    </div>
+    <!-- OBD-värden: gas, varvtal, förbrukning, last och kylvätska -->
+    <div class="mod obd-row" id="d-obdrow" aria-live="off" hidden>
+      <span class="obd-state" id="d-ebrake" hidden>Motorbroms</span>
+      <span id="d-obdline"></span>
+    </div>
+    <div class="mod mod-mini" id="d-miniwrap" hidden>
+      <canvas id="d-map" class="drive-map" aria-hidden="true"></canvas>
+    </div>
+    <div class="mod mod-curve" id="d-curvewrap" hidden>
+      <div class="eyebrow mod-row"><span>Fart mot mål</span><span>rullkurva · din fart</span></div>
+      <canvas id="d-graph" class="drive-graph" role="img" aria-label="Fartkurva: beräknad rullning mot målet och din fart." hidden></canvas>
+      <p class="mod-hint" id="d-graphhint">Fartkurvan visas när ett mål närmar sig.</p>
+    </div>
+    <!-- G-plattan: bollen rör sig dit kraften trycker föraren (broms upp, gas ner) -->
+    <div class="mod mod-g" id="d-gmod" hidden>
       <div class="gm-pad">
         <canvas id="d-gfield" aria-hidden="true"></canvas>
         <svg viewBox="0 0 200 200" aria-hidden="true">
           <line x1="100" y1="14" x2="100" y2="186" class="gm-axis"/>
           <line x1="14" y1="100" x2="186" y2="100" class="gm-axis"/>
           <line id="d-gcoast" x1="70" x2="130" y1="100" y2="100" class="gm-coast"/>
-          <text x="100" y="22" text-anchor="middle">BROMS</text>
-          <text x="100" y="186" text-anchor="middle">GAS</text>
+          <text x="100" y="26" text-anchor="middle">BROMS</text>
+          <text x="100" y="184" text-anchor="middle">GAS</text>
           <g id="d-gtrail"></g>
-          <circle id="d-gball" cx="100" cy="100" r="9" class="gm-ball"/>
+          <circle id="d-gball" cx="100" cy="100" r="11" class="gm-ball"/>
         </svg>
       </div>
-      <div class="ring-text">
-        <div class="ring-main" id="d-main">Fri väg</div>
-        <div class="ring-badge" id="d-badge" hidden></div>
-        <div class="ring-sub" id="d-sub"></div>
-      </div>
+      <div class="gm-text"><b id="d-gtotal">0,00 g</b><span id="d-gparts"></span><span id="d-glimit"></span></div>
     </div>
-    <div class="drive-target" id="d-target"></div>
-    <!-- OBD-värden under g-plattan: varvtal, gas, förbrukning, last och kylvätska -->
-    <div class="obd-row" id="d-obdrow" aria-live="off" hidden>
-      <span class="obd-state" id="d-ebrake" hidden>Motorbroms</span>
-      <span id="d-obdline"></span>
-    </div>
-    <canvas id="d-map" class="map drive-map" aria-hidden="true"></canvas>
-    <canvas id="d-graph" class="map drive-map" role="img" aria-label="Fartkurva: beräknad rullning mot målet och din fart. Tryck för karta." hidden></canvas>
-    <div class="actions drive-actions">
-      <button class="btn ghost" id="d-stop" aria-label="Avsluta körning (håll in)" title="Håll in för att avsluta">✕</button>
-    </div>
+    <div class="drive-foot"><span id="d-dest"></span><span id="d-remaining"></span></div>
   </section>
 
   <!-- Sammanfattning -->
@@ -182,11 +368,15 @@
 
   <!-- Inställningar -->
   <section class="screen" id="settings" hidden>
-    <header class="bar"><button class="icon-btn back" data-back aria-label="Tillbaka">‹</button><h1>Inställningar</h1></header>
+    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Inställningar</h1></header>
     <div class="content">
       <div id="set-install" class="card" hidden>
         <p id="set-install-text"></p>
         <button class="btn small primary" id="set-install-btn" hidden>Installera appen</button>
+      </div>
+      <div class="rows">
+        <button class="row-item" id="set-profiles"><span><b>Profiler och körvy</b><small id="set-prof-text"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="row-item" id="set-privacy"><span><b>Integritet</b><small id="set-priv-text"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
       <h2 class="section-title">API-nyckel</h2>
       <div class="card">
@@ -241,7 +431,7 @@
         <small class="hint" id="obd-hint">Fungerar i Chrome på Android. Dosan ska inte parkopplas i telefonens Bluetooth-inställningar.</small>
       </div>
 
-      <h2 class="section-title">Bilens rullning</h2>
+      <h2 class="section-title" id="set-coast-title">Bilens rullning</h2>
       <div class="card">
         <p id="set-coast-show"></p>
         <small class="hint">Appen lär sig hur din bil rullar varje gång du släpper gasen vid en signal. Rullningar med broms, gas eller friläge sorteras bort. Från början används typvärden.</small>
@@ -272,9 +462,6 @@
           <span>Målfart rondell <output id="set-rb-out"></output></span>
           <input type="range" id="set-rb" min="15" max="40" step="5">
         </label>
-        <label class="field check">
-          <input type="checkbox" id="set-expert"> <span>Visa mätdata under körning (fartkurva)</span>
-        </label>
         <button class="btn small ghost" id="set-test-sound">Testa ljud</button>
       </div>
 
@@ -295,7 +482,7 @@
 
   <!-- Exportera data (körloggar) -->
   <section class="screen" id="logs" hidden>
-    <header class="bar"><button class="icon-btn back" data-back aria-label="Tillbaka">‹</button><h1>Exportera data</h1></header>
+    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Exportera data</h1></header>
     <div class="content">
       <p class="hint">”Kopiera för analys” ger en kompakt JSON (en mätpunkt var 5:e sekund, alla händelser) som går att klistra in i en chatt. ”Spara fil” ger alla mätpunkter.</p>
       <ul class="list logs" id="logs-list"></ul>
