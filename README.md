@@ -18,15 +18,58 @@ Webbapp som säger till när du ska släppa gasen, så att bilen rullar ner till
 ## Kom igång
 
 - Öppna sidan i Chrome (Android) eller Safari (iPhone) och installera den. På Android och i Chrome/Edge på datorn visar startsidan en knapp *Installera*; på iPhone visar den hur man väljer *Dela → Lägg till på hemskärmen*. Samma ruta finns under Inställningar så länge appen inte är installerad. Installerad startar appen i helskärm och öppnas utan täckning.
-- Första gången visas säkerhetsinformationen; efter *Jag förstår* kommer man direkt till startsidan. Den finns sedan under Inställningar → Övrigt.
+- Första gången visas säkerhetsinformationen och sedan två frågor om samtycke (se *Samtycke och integritet*). Därefter kommer man till startsidan. Säkerhetsinformationen finns sedan under Inställningar → Övrigt.
 - *Kör utan rutt* fungerar utan nyckel. För att söka mål behövs en API-nyckel: skapa en gratis nyckel på [account.heigit.org](https://account.heigit.org) och lägg till den under **Inställningar → API-nyckel**. Söker man utan nyckel hänvisar startsidan dit. Nyckeln sparas bara i telefonens webbläsare (`localStorage`) och skickas bara till `api.heigit.org`.
 - **Dela med vänner:** en länk med nyckeln som parameter, `https://<användare>.github.io/<repo>/?key=DIN_NYCKEL` (eller `#key=…`), sparar nyckeln i mottagarens telefon och tas sedan bort ur adressfältet. Knappen *Dela appen med nyckeln* under Inställningar skapar länken. Alla som använder länken delar på nyckelns dagskvot.
 - Plats frågas första gången man söker ett mål eller startar en körning; rörelsesensorerna (iPhone) när körningen startar.
 - Det finns inget rullprov att göra: appen lär sig hur bilen rullar under körning.
 
+## Profiler: bil eller lastbil, och din egen körvy
+
+En **profil** är ett fordon och en körvy. Startsidan visar profilerna som knappar; den valda gäller för nästa körning. *Hantera* öppnar listan, *Anpassa körvyn* ändrar den valda. Från början finns tre profiler: *Bil – vardag*, *Lastbil – lång tur* och *Kvällskörning*.
+
+**Körvyn** byggs av delar som väljs i *Anpassa* (*Förhandsvisa körvyn* visar resultatet på en testväg med appens riktiga rendering):
+
+| Del | Val |
+| --- | --- |
+| Instruktion | Ring · Block · Tidslinje · Karta |
+| Tema | Ljust · Mörkt · Efter klockan (mörkt kl. 20–06) |
+| Fart och gräns | Stor · Liten |
+| Nästa mål | Bara nästa · Lista (tre mål med avstånd) · Av |
+| Höjdprofil | På (2 km framåt för bil, 5 km för lastbil, med släpp-punkt och mål) · Av |
+| Bilens värden (OBD) | Gas och varvtal · Allt (gas, förbrukning, varvtal) · Av |
+| Liten karta | På · Av |
+| Mätdata | Fartkurva · G-platta · Av |
+
+Instruktionen tar den höjd som blir över när de valda delarna fått plats: ringen blir 140–300 px, blockets siffra 40–96 px (`instrSize` i `js/profiles.js`). När gasen ska släppas nu blir blocket, tidslinjens kort och kartans kort fyllda.
+
+**Lastbil** (välj *Lastbil* under Fordon) ställer in totalvikt, släp och högsta fart (80 eller 90 km/h). Då gäller:
+
+- Kurvfarten räknas med högst 0,15 g sidokraft (eller lägre om det är inställt under Signaler).
+- Fartmål beaktas 8 km framåt i stället för 5 km, och nedräkningen börjar 1 500 m före släpp-punkten i stället för 800 m.
+- Hastighetsgränser över fordonets högsta fart räknas som den farten.
+- Typvärdena för rullningen räknas ur vikten: rullmotstånd plus motorbroms, och luftmotstånd delat på fordonets massa (`vehicleModel`). En lastbil på 38 t rullar ungefär dubbelt så långt som typbilen.
+- Lastbilen lär sig sina rullningar för sig (nyckeln `truck` i `coastLearn`), så att bilens inlärda värden inte blandas in.
+- Körvyn visar vikt och släp som en bricka bredvid hastighetsgränsen.
+
+## Samtycke och integritet
+
+Efter säkerhetsinformationen frågar appen två saker, var för sig:
+
+1. **Anonym användardata** (steg 1 av 2): statistik om signaler, rullmodellens värden, sparat bränsle, valda delar i körvyn, fordonstyp och vikt, telefonmodell, appversion och krascher. Aldrig position, rutter, resmål, namn, e-post eller API-nyckel. *Dela anonym statistik* och *Dela inte* är lika stora knappar.
+2. **GPS-data** (steg 2 av 2): *Dela inte* (förvalt), *Bara vägdata* (kurvor, backar och släpp-punkter i kartrutor om 25 m, utan tider och hela spår) eller *Hela körspåret* (de första och sista 500 m av varje resa tas bort).
+
+Valen sparas i telefonen med tid och textversion (`bromsfri.consent`, se `js/consent.js`) tillsammans med ett slumpat ID (t.ex. `K7F3-92QX`). **Inget skickas än**: servern kopplas på senare och ska bara läsa valen därifrån. Höjs `CONSENT_VERSION` när texterna ändras ställs frågorna igen. Användare som redan hade appen får frågorna en gång vid nästa start.
+
+**Inställningar → Integritet** visar och ändrar valen, byter ID och har *Hämta en kopia av det jag delat* (laddar ner valen som JSON) och *Ta bort allt jag har delat*. Platshållarna [LAGRINGSTID] och [PERSONUPPGIFTSANSVARIG] i GPS-texten ska fyllas i innan delningen kopplas på.
+
+## Utseende
+
+Stil A, *Teak & Terrakotta*: varm sandbakgrund (`#F4EDE1`), bläckbrun text, mörk lera för knappar, senap och oliv i grafiken. Rubriker, siffror och knappar i Jost, brödtext i Newsreader; båda typsnitten ligger i `fonts/` så att appen ser likadan ut utan täckning. Knapparna är piller, korten har tunna linjer eller en mörkare sandyta, och inget har skugga. Det mörka temat har bläck som bakgrund och senap som accent.
+
 ## Körskärmen och sammanfattningen
 
-- Körskärmen visar vad du ska göra (*Fri väg*, *Släpp om*, *Rullar*), avståndet och varför (målet under ringen), plus fart, skyltar, g-plattan i ringen och karta. Fartkurvan visas bara med **Inställningar → Signaler → Visa mätdata under körning**.
+- Körskärmen visar vad du ska göra (*Fri väg*, *Släpp om*, *Släpp gasen*, *Rullar*), avståndet och varför, plus fart, skyltar och resmål med sträcka kvar längst ner. Resten bestäms av profilen (se ovan).
 - **Avsluta**: håll in ✕ i knappt en sekund. Ett kort tryck avslutar inte, så ett feltryck under färd kostar inte resan.
 - **Sammanfattningen** visar sträcka, tid, följda släpp-signaler och, med OBD-dosa, sparat bränsle. Rubriken är *Framme* bara när rutten är körd till slut. Allt annat finns i den exporterade loggen.
 
@@ -44,7 +87,7 @@ Webbapp som säger till när du ska släppa gasen, så att bilen rullar ner till
 ## Uppmätt kurvkraft (gyro)
 
 - Gyrot mäter bilens vridhastighet kring lodlinjen (oberoende av hur telefonen sitter); sidokraften är `a = v · ω` med farten från GPS.
-- Sidokraften syns på g-plattan. Loggens händelse `curve` har varje kurva med kurvradie (R, från kartan) och, när kurvan är mätt, radien bilen faktiskt körde (fart delat med vridhastighet vid toppen). Appen ställer inga frågor och sidokraften ändras bara i Inställningar.
+- Sidokraften syns på g-plattan (Mätdata → G-platta i profilen). Loggens händelse `curve` har varje kurva med kurvradie (R, från kartan) och, när kurvan är mätt, radien bilen faktiskt körde (fart delat med vridhastighet vid toppen). Appen ställer inga frågor och sidokraften ändras bara i Inställningar.
 - Telefoner anger gyrots axlar, enheter och tecken olika (en inspelning visade en webbläsare som lade x-rotationen i `alpha`). Appen lär sig därför vilken kombination av gyrots tre axlar som är "sväng": gyrots vridning summeras mellan två GPS-positioner och jämförs med GPS-kursens ändring (eller ruttens, om kursen saknas) över samma tid, med minsta kvadrat över intervallen. Det kräver ungefär en minuts körning med några svängar och sparas till nästa körning. Att jämföra mätvärde för mätvärde fungerar inte, eftersom GPS-kursen kommer en gång i sekunden och ligger efter. Stötar över ca 70°/s ignoreras.
 - Accelerometern (med tyngdkraft, tyngdkraften utjämnad över 20 s) ger en kontroll: i tydliga kurvor ska den visa ungefär samma sidokraft som gyrot. Skiljer de sig mer än en faktor 2–2,5 i fem kurvor varnar appen för lös hållare. Accelerometerns topp per kurva loggas (`accPeakG`).
 - Kurvor där gyrot och kartan inte stämmer (t.ex. lös hållare) räknas inte.
@@ -74,7 +117,7 @@ En ELM327-kompatibel dosa med Bluetooth 4.0/BLE (t.ex. Vgate iCar Pro BLE) kan a
 - **Gaspedalen** läses i första hand som relativ pedal (`5A`), annars pedal D (`49`), relativt gasspjäll (`45`) eller gasspjäll (`11`). Givarna visar sällan 0 utan fot, så viloläget lärs in som det lägsta värdet; gasen räknas som släppt under 3 % och nedtryckt över 8 %.
 - **Farthållare:** med farthållaren på visar pedalgivaren 0 fast motorn drar. Appen känner igen det på att pedalen är släppt men bränsleflödet ligger klart över tomgång (minst dubbla tomgången och 1 l/h över den, tomgången mäts när bilen står still) i 3 s, över 25 km/h och utan avstängt bränsle. Då räknas gasen som på: signalen räknas inte som följd, rullningen mäts inte förrän farthållaren slås av (bränslet går ner till tomgång eller stängs av).
 - **Momentan förbrukning** (l/100 km, under 10 km/h l/h) visas i körvyn bredvid varvtalet, ur bränsleflödet (`5E`) eller luftflödet (`10`), utjämnad över ca 3 s; 0 när bränslet är avstängt.
-- **I körvyn** visas pedalen som en båge i ringen (grön när gasen är släppt). Under ringen med g-plattan står varvtalet, gasen i % (eller *farthållare*), momentan förbrukning, motorlast och kylvätsketemperatur, och *Motorbroms* eller *Bränsle av* (bränslesystemets status `03` = 4 med släppt gas). Raden visas med eller utan *Visa mätdata under körning*, så länge dosan ger färska värden. När gasen släpps efter en signal visas *Gas släppt efter 0,6 s*. Med pedalen avgör den, inte GPS-farten, om signalen följdes, och en rullning avbryts när gasen trycks ned igen.
+- **I körvyn** visas pedalen som en båge i ringen (grön när gasen är släppt). Under instruktionen står, efter profilens val *Bilens värden*, gasen i % (eller *farthållare*) och varvtalet, eller tre rutor med gas, momentan förbrukning och varvtal, samt *Motorbroms* eller *Bränsle av* (bränslesystemets status `03` = 4 med släppt gas). Raden visas så länge dosan ger färska värden. Övriga värden (motorlast, kylvätska) finns under Inställningar → OBD-dosa. När gasen släpps efter en signal visas *Gas släppt efter 0,6 s*. Med pedalen avgör den, inte GPS-farten, om signalen följdes, och en rullning avbryts när gasen trycks ned igen.
 - **Rullmodellen:** rullningar där pedalen visar att gasen var helt släppt hela tiden räknas även om de inte började vid en släpp-signal, och gas under rullningen avbryter mätningen.
 - **Loggen** (`stats.obd`) har reaktionstid (median), bränsle (bränsleflöde `5E`, annars beräknat ur luftflödet `10` för bensin), sträcka med motorbroms eller avstängt bränsle och tiden till släppt gas per signal. Sammanfattningen visar sparat bränsle.
 - Tappas anslutningen fortsätter appen med GPS och ansluter igen av sig själv (efter 2, 4, 8 och sedan var 10:e s; dosan får ofta ström först när tändningen slås på). Med *Anslut automatiskt när körningen startar* ansluter appen till den sparade dosan vid Starta om webbläsaren minns den (`getDevices`); annars ansluter man med OBD-knappen i körvyn.
@@ -168,7 +211,9 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/logbook.js` | Körlogg som JSON och lagring av de senaste loggarna |
 | `js/coastlearn.js` | Rullningar under körning: hitta, rensa och väga ihop till A och C |
 | `js/lateral.js` | Gyro → sidokraft, kurvföljning och inlärning |
-| `js/demo.js`, `js/sim.js` | Testbana och simulerade bilar för testerna |
+| `js/demo.js`, `js/sim.js` | Testbana (även förhandsvisningen av körvyn) och simulerade bilar för testerna |
+| `js/profiles.js` | Profiler: fordon, lastbilens gränser och rullning, körvyns delar, tema och storlek på instruktionen |
+| `js/consent.js` | Samtycke till anonym data och GPS-data, anonymt ID |
 | `js/horizon.js` | Vägen framåt utan rutt ur OSM:s vägnät |
 | `js/fuelmodel.js` | Bränslemodellen och backen ur OBD |
 | `js/fuelsave.js` | Bränsle sparat genom rullning |

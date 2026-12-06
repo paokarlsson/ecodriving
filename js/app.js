@@ -28,6 +28,15 @@ import { drawOverview, drawDrive, KIND_COLOR } from './mapview.js';
 import { GRAPH, coastProfile, releaseOnProfile, drawSpeedGraph } from './speedgraph.js';
 import { unlockAudio, sounds, speak } from './audio.js';
 import {
+  loadProfiles, activeProfile, normalizeProfile, newId, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
+  resolveTheme, describeVehicle, describeView, truckChip, instrSize, upcoming, timeline, isTruck,
+  VIEW_OPTIONS, VIEW_LABELS, VEHICLE_DEFAULTS, DEFAULT_PROFILES, TRUCK,
+} from './profiles.js';
+import {
+  GPS_LEVELS, needsConsent, readConsent, setDataConsent, setGpsConsent, changeAnonId, dataSummary, gpsSummary,
+} from './consent.js';
+import { demoData } from './demo.js';
+import {
   isIOS, needsMotionPermission, requestMotionPermission, startPosition, locationGranted,
   watchGps, watchMotion, watchCompass, keepAwake,
 } from './sensors.js';
@@ -92,13 +101,18 @@ const screens = {
   key: enterKey,
   home: enterHome,
   settings: enterSettings,
+  profiles: enterProfiles,
+  customize: enterCustomize,
+  'consent-gps': enterConsentGps,
+  privacy: enterPrivacy,
 };
 
 // ---------- Välkommen ----------
 $('welcome-ok').addEventListener('click', () => {
   store.safetyAck = true;
   unlockAudio();
-  if (onboarding) finishOnboarding(); else back();
+  if (onboarding && needsConsent(store.consent)) show('consent-data', { replace: true });
+  else if (onboarding) finishOnboarding(); else back();
 });
 
 // ---------- API-nyckel ----------
@@ -130,8 +144,11 @@ $('key-save').addEventListener('click', async () => {
 });
 // ---------- Hem ----------
 /** Typvärden, eller ett sparat rullprov från en äldre version av appen. */
-function baseModel() { return store.calibration || DEFAULT_MODEL; }
-const coastKey = () => 'car';
+function baseModel() {
+  const p = profile();
+  return isTruck(p) ? vehicleModel(DEFAULT_MODEL, p) : (store.calibration || DEFAULT_MODEL);
+}
+const coastKey = () => coastKeyFor(profile());
 function coastStats() { return new CoastStats((store.coastLearn || {})[coastKey()] || {}); }
 /** Modellen som används: rullprovet förfinat av inlärda rullningar. */
 function model() {
@@ -139,12 +156,12 @@ function model() {
   const fit = coastStats().fit(base);
   return fit ? { ...base, A: fit.A, C: fit.C, coastSegments: fit.segments } : base;
 }
-/** Inställningar som påverkar fartmålen. */
-function planSettings() { return store.settings; }
+/** Inställningar som påverkar fartmålen, med fordonets gränser (lastbil: sidokraft, maxfart). */
+function planSettings() { return vehicleSettings(profile(), store.settings); }
 /** Fartmål ur vägdata för aktuellt läge. Kan räknas om utan ny hämtning. */
 function computeTargets(p) {
   const s = planSettings();
-  const limits = p.rawLimits;
+  const limits = capLimits(p.rawLimits, s.maxKmh);
   const targets = buildTargets(p.route, p.elements, limits, s);
   const curves = curveTargets(p.route, s.aLat, { limits });
   return { ...p, limits, targets, curves };
@@ -198,6 +215,7 @@ $('install-later').addEventListener('click', () => { store.installDismissed = Da
 function enterHome() {
   if (store.key) locationGranted().then(ok => { if (ok) startPosition().catch(() => {}); });
   $('home-nokey').hidden = true;
+  renderProfileHome();
   renderFavorites();
   renderInstall();
 }
@@ -289,7 +307,7 @@ function renderFavorites() {
   if (!store.key) return;
   favs.forEach((f, i) => {
     const li = document.createElement('li');
-    li.innerHTML = `<button class="pick">★ ${esc(f.name)}</button><button class="del" aria-label="Ta bort favorit">×</button>`;
+    li.innerHTML = `<button class="pick">${esc(f.name)}</button><button class="del" aria-label="Ta bort favorit">×</button>`;
     li.querySelector('.pick').addEventListener('click', () => planRoute(f));
     li.querySelector('.del').addEventListener('click', () => {
       const l = store.favorites; l.splice(i, 1); store.favorites = l; renderFavorites();
@@ -520,12 +538,14 @@ function startDrive() {
   if (!plan.free) setTripStage('driving');
   unlockAudio();
   if (needsMotionPermission()) requestMotionPermission();
-  const s = store.settings;
-  drive.expert = !!s.expertDrive;
-  $('drive').classList.toggle('expert', drive.expert);
+  const s = planSettings();
+  endPreview(false);
+  applyDriveView(profile());
   drive.baseModel = model();
   drive.liveAdj = null;
-  drive.engine = new DriveEngine(plan.route, plan.targets, drive.baseModel, { marginS: s.marginS, endless: !!plan.free });
+  drive.engine = new DriveEngine(plan.route, plan.targets, drive.baseModel, {
+    marginS: s.marginS, endless: !!plan.free, lookahead: s.lookahead, approachDist: s.approachDist,
+  });
   resetFree();
   drive.fuelModel = new FuelModel(store.fuelModel, drive.baseModel);
   drive.saving = new CoastSaving();
@@ -558,7 +578,7 @@ function startDrive() {
   drive.log = new DriveLog({
     kind: plan.free ? 'free' : 'drive',
     dest: plan.dest ? { name: plan.dest.name, lat: plan.dest.lat, lon: plan.dest.lon } : null,
-    settings: { ...store.settings },
+    settings: { ...planSettings(), vehicle: profile().vehicle, view: profile().view },
     model: { ...model(), source: modelSource() },
     route: routeMeta(plan),
   });
@@ -719,7 +739,7 @@ function freeRouteParts(h, obs, heading) {
   const els = drive.free?.elements || [];
   const set = planSettings();
   const rawLimits = els.length ? assignLimits(route, els) : new Array(route.n).fill(null);
-  const limits = rawLimits;
+  const limits = capLimits(rawLimits, set.maxKmh);
   let targets = [], curves = [];
   if (h) {
     targets = buildTargets(route, els, limits, { ...set, noEnd: true, minTargetS: 5, skipStart: 0 });
@@ -1056,7 +1076,7 @@ function sampleCurve(t) {
 const GPAD = { R: 88, trail: 12, gMin: 0.02, coastBand: 0.035, still: 2 };
 
 function renderGMeter() {
-  if (!drive.meter) return;
+  if (!drive.meter || drive.view?.matdata !== 'gplatta') return;
   const tr = drive.tracker;
   const inCurve = tr && tr.inside();
   const planned = inCurve
@@ -1091,11 +1111,16 @@ function renderGMeter() {
   trail.push([x, y]);
   while (trail.length > GPAD.trail) trail.shift();
   $('d-gtrail').innerHTML = trail.slice(0, -1).map(([px, py], i, a) =>
-    `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${(2 + i * 0.25).toFixed(2)}" fill="#fff" opacity="${((i + 1) / (a.length + 1) * 0.55).toFixed(2)}"/>`).join('');
+    `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${(3 + i * 0.4).toFixed(2)}" style="fill:var(--clay)" opacity="${((i + 1) / (a.length + 1) * 0.5).toFixed(2)}"/>`).join('');
+  const g2 = x => x.toFixed(2).replace('.', ',').replace('-', '−');
+  $('d-gtotal').textContent = `${g2(Math.hypot(lat, lon))} g`;
+  $('d-gparts').textContent = `sida ${g2(Math.abs(lat))} g · längs ${g2(lon)} g`;
+  $('d-glimit').textContent = `kurvgräns ${g2(planned)} g`;
 }
 
 const smoothstep = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
-const GCOL = { green: [47, 179, 109], yellow: [242, 194, 48], red: [229, 72, 77], blue: [47, 128, 216] };
+// Oliv, senap och lera; rullningens stråk i bläck
+const GCOL = { green: [79, 93, 54], yellow: [214, 160, 41], red: [196, 86, 47], blue: [36, 28, 20] };
 
 /**
  * Ritar fältets färger. Plattans koordinater är normerade (kanten = 200 %
@@ -1382,56 +1407,260 @@ function setRing(mode, main, sub, progress) {
   wrap.classList.toggle('flash', mode === 'coasting' && Date.now() < drive.flashUntil);
 }
 
-function renderDrive(view, obs = null) {
-  drive.lastView = view;
-  $('d-speed').textContent = kmh(view.v || 0);
-  if (plan?.free) {
-    const secs = Math.max(0, Math.round(Date.now() / 1000 - drive.free.startWall));
-    const mm = String(Math.floor(secs / 60)).padStart(2, '0'), ss = String(secs % 60).padStart(2, '0');
-    $('d-remaining').innerHTML = `<span class="rec-dot small" aria-hidden="true"></span>${mm}:${ss} · ${esc(fmtDist(drive.free.dist) || '0 m')}`;
-  } else $('d-remaining').textContent = view.remaining != null ? fmtDist(view.remaining) + ' kvar' : '';
-  let target = '';
+/** "1,2 km" → ["1,2", "km"], för siffra och enhet i olika storlek. */
+function splitDist(m) {
+  const t = fmtDist(m);
+  const i = t.lastIndexOf(' ');
+  return i < 0 ? [t, ''] : [t.slice(0, i), t.slice(i + 1)];
+}
+
+/**
+ * Vad instruktionen ska säga, oberoende av hur den visas (ring, block,
+ * tidslinje eller karta). urgent = gasen ska släppas nu.
+ */
+function instruction(view) {
+  const approachDist = drive.engine?.approachDist ?? (drive.truck ? TRUCK.approachDist : 800);
+  const ins = { mode: view.mode, head: '', ringHead: '', dist: null, note: '', eyebrow: '', progress: 0, urgent: false, sub: '' };
   switch (view.mode) {
     case 'free':
-      setRing('free', plan?.free ? 'Utan rutt' : 'Fri väg', view.next && view.distToNext != null ? `${kindLabel(view.next.kind)} om ${fmtDist(view.distToNext)}` : '', 0);
-      if (plan?.free) target = freeRoadText(view);
+      ins.head = ins.ringHead = plan?.free ? 'Utan rutt' : 'Fri väg';
+      ins.eyebrow = ins.head;
+      if (view.next && view.distToNext != null) {
+        ins.note = `${kindLabel(view.next.kind)} om ${fmtDist(view.distToNext)}`;
+        ins.sub = ins.note.charAt(0).toUpperCase() + ins.note.slice(1);
+      }
+      if (plan?.free) ins.note = ins.sub = freeRoadText(view);
       break;
     case 'approach':
-      setRing('approach', 'Släpp om', fmtDist(view.distToRelease), 1 - view.distToRelease / 800);
-      target = describeTarget(view.target);
-      if (view.brakeNeeded) target += ' · nedförsbacke';
+      ins.head = ins.ringHead = 'Släpp om';
+      ins.dist = view.distToRelease;
+      ins.eyebrow = describeTarget(view.target);
+      ins.note = describeTarget(view.target) + (view.brakeNeeded ? ' · nedförsbacke' : '');
+      ins.progress = 1 - view.distToRelease / approachDist;
+      if (view.distToNext != null) ins.sub = `Rullar sedan ${fmtDist(Math.max(0, view.distToNext - view.distToRelease))}`;
+      if (view.brakeNeeded) ins.sub += ' · nedförsbacke';
       break;
     case 'coasting': {
       const fresh = Date.now() < drive.flashUntil;
       const total = drive.coastStart && drive.coastStart.id === view.target.id ? drive.coastStart.dist : view.distToTarget;
-      setRing('coasting', fresh ? 'Släpp nu' : 'Rullar', `${fmtDist(view.distToTarget)} kvar`, 1 - view.distToTarget / Math.max(1, total));
-      target = 'Mot ' + describeTarget(view.target, false);
-      if (view.brakeNeeded) target += ' · broms kan behövas';
+      ins.urgent = fresh;
+      ins.head = fresh ? 'Släpp gasen' : 'Rullar';
+      ins.ringHead = fresh ? 'Släpp nu' : 'Rullar';
+      ins.dist = view.distToTarget;
+      ins.eyebrow = 'Mot ' + describeTarget(view.target, false);
+      ins.note = ins.eyebrow + (view.brakeNeeded ? ' · broms kan behövas' : '');
+      ins.sub = view.brakeNeeded ? 'Broms kan behövas' : 'kvar till målet';
+      ins.progress = 1 - view.distToTarget / Math.max(1, total);
       break;
     }
     case 'paused':
-      setRing('paused', 'Pausad', view.paused === 'gps' ? 'svag GPS' : 'utanför rutten', 0);
+      ins.head = ins.ringHead = 'Pausad';
+      ins.note = ins.sub = view.paused === 'gps' ? 'Svag GPS' : 'Utanför rutten';
       break;
     case 'arrived':
-      setRing('arrived', 'Framme', '', 1);
+      ins.head = ins.ringHead = 'Framme';
+      ins.progress = 1;
       break;
   }
-  $('d-target').textContent = target;
+  return ins;
+}
+
+function renderDrive(view, obs = null) {
+  drive.lastView = view;
+  $('d-speed').textContent = kmh(view.v || 0);
+  if (plan?.free) {
+    const secs = Math.max(0, Math.round(Date.now() / 1000 - (drive.free?.startWall ?? Date.now() / 1000)));
+    const mm = String(Math.floor(secs / 60)).padStart(2, '0'), ss = String(secs % 60).padStart(2, '0');
+    $('d-remaining').innerHTML = `<span class="rec-dot small" aria-hidden="true"></span>${mm}:${ss} · ${esc(fmtDist(drive.free?.dist) || '0 m')}`;
+  } else $('d-remaining').textContent = view.remaining != null ? fmtDist(view.remaining) + ' kvar' : '';
+  const ins = instruction(view);
+  const v = drive.view || profile().view;
+  if (v.instr === 'ring') {
+    setRing(view.mode, ins.ringHead, ins.dist != null ? (view.mode === 'coasting' ? `${fmtDist(ins.dist)}` : fmtDist(ins.dist)) : '', ins.progress);
+    $('d-target').textContent = ins.note;
+  } else if (v.instr === 'block') renderBlock(ins);
+  else if (v.instr === 'tidslinje') renderTimeline(view, ins);
+  else if (v.instr === 'karta') renderMapCard(ins);
   renderSigns(view);
   renderObdDrive();
-  if (plan) {
-    const s = view.s || 0;
-    const graph = drive.expert ? speedGraphData(view) : null;
+  if (!plan) return;
+  const s = view.s || 0;
+  if (v.nasta !== 'av') renderUpcoming(view);
+  if (v.hojd === 'pa') drawGrade(view);
+  if (v.matdata === 'fartkurva') {
+    const graph = speedGraphData(view);
     $('d-graph').hidden = !graph;
-    $('d-map').hidden = !!graph;
+    $('d-graphhint').hidden = !!graph;
     if (graph) drawSpeedGraph($('d-graph'), graph);
-    else {
-      const moving = (view.v || 0) > 3;
-      const heading = moving || drive.compass == null ? smoothHeading(plan.route, s) : drive.compass;
-      const free = plan.free ? { roads: drive.free.roads, trail: drive.free.trail, horizon: !!plan.horizon } : null;
-      const hd = plan.free && drive.lastObs ? (travelHeading(drive.trail, drive.lastObs) ?? heading) : heading;
-      drawDrive($('d-map'), plan.route, plan.targets, s, hd, { limits: plan.limits, curves: plan.curves, free });
-    }
+  }
+  if (drive.showMap) {
+    const moving = (view.v || 0) > 3;
+    const heading = moving || drive.compass == null ? smoothHeading(plan.route, s) : drive.compass;
+    const free = plan.free ? { roads: drive.free.roads, trail: drive.free.trail, horizon: !!plan.horizon } : null;
+    const hd = plan.free && drive.lastObs ? (travelHeading(drive.trail, drive.lastObs) ?? heading) : heading;
+    const big = v.instr === 'karta';
+    const viewMeters = big ? (drive.truck ? 1600 : 700) : (drive.truck ? 900 : 450);
+    // Med kartan som instruktion ligger kortet längst ner: bilen ovanför det
+    const carY = big ? Math.max(0.45, 1 - 150 / Math.max(1, $('d-mapwrap').clientHeight)) : 0.8;
+    drawDrive($('d-map'), plan.route, plan.targets, s, hd, { limits: plan.limits, curves: plan.curves, free, viewMeters, carY });
+  }
+}
+
+function renderBlock(ins) {
+  const el = $('d-block');
+  el.dataset.mode = ins.mode;
+  el.classList.toggle('urgent', ins.urgent);
+  $('d-beye').textContent = ins.eyebrow;
+  $('d-bhead').textContent = ins.head;
+  if (ins.dist != null) {
+    const [n, u] = splitDist(ins.dist);
+    $('d-bnum').innerHTML = `${esc(n)}<small> ${esc(u)}</small>`;
+  } else $('d-bnum').textContent = '';
+  $('d-bsub').textContent = drive.blockSub === false ? '' : ins.sub;
+  $('d-bbar').style.width = `${Math.round(Math.max(0, Math.min(1, ins.progress)) * 100)}%`;
+}
+
+const SQUARE_KINDS = new Set(['traffic_signals', 'stop', 'give_way']);
+function renderTimeline(view, ins) {
+  const s = view.s || 0;
+  const tgt = view.target;
+  let releaseS = null, coastTo = null;
+  if (view.mode === 'approach' && tgt) { releaseS = s + view.distToRelease; coastTo = tgt.s; }
+  if (view.mode === 'coasting' && tgt) { releaseS = s; coastTo = tgt.s; }
+  const tl = timeline(plan?.targets || [], s, { truck: drive.truck, releaseS, coastTo });
+  const pct = f => `${((1 - f) * 100).toFixed(1)}%`;
+  let html = '';
+  if (tl.coast) html += `<div class="tl-coast" style="top:${pct(tl.coast.to)};bottom:${(tl.coast.from * 100).toFixed(1)}%"></div>`;
+  for (const m of tl.marks) {
+    const goal = tgt && m.target === tgt;
+    html += `<div class="tl-mark${SQUARE_KINDS.has(m.target.kind) ? ' sq' : ''}${goal ? ' goal' : ''}" style="top:${pct(m.f)}"></div>`
+      + `<div class="tl-label${goal ? ' goal' : ''}" style="top:${pct(m.f)}"><b>${esc(describeTarget(m.target))}</b><span>${esc(fmtDist(m.dist))}${goal && view.mode === 'approach' ? ' · släpp om ' + esc(fmtDist(view.distToRelease)) : ''}</span></div>`;
+  }
+  const box = $('d-tlmarks');
+  box.innerHTML = html;
+  // Etiketter för mål som ligger tätt flyttas isär (bilen längst ner)
+  const H = box.clientHeight;
+  let prev = Infinity;
+  for (const el of box.querySelectorAll('.tl-label')) {
+    const want = (parseFloat(el.style.top) / 100) * H;
+    const y = Math.min(want, prev - 42);
+    el.style.top = `${y.toFixed(0)}px`;
+    prev = y;
+  }
+  $('d-tlscale').textContent = `${tl.scale / 1000} km`;
+  $('d-tlroad').setAttribute('aria-label', tl.marks.length
+    ? 'Vägen framåt: ' + tl.marks.map(m => `${describeTarget(m.target)} om ${fmtDist(m.dist)}`).join(', ')
+    : `Inga fartmål inom ${tl.scale / 1000} km`);
+  const card = $('d-tlcard');
+  card.classList.toggle('urgent', ins.urgent);
+  if (ins.urgent) {
+    $('d-tleye').textContent = 'Nu'; $('d-tlhead').textContent = 'Släpp gasen'; $('d-tlside').textContent = '';
+  } else if (ins.mode === 'approach' || ins.mode === 'coasting') {
+    $('d-tleye').textContent = ins.head;
+    $('d-tlhead').textContent = fmtDist(ins.dist);
+    $('d-tlside').textContent = ins.mode === 'approach' ? ins.sub : ins.eyebrow;
+  } else {
+    $('d-tleye').textContent = ins.head;
+    $('d-tlhead').textContent = view.distToNext != null ? fmtDist(view.distToNext) : '–';
+    $('d-tlside').textContent = view.next ? describeTarget(view.next) : ins.sub;
+  }
+}
+
+function renderMapCard(ins) {
+  const card = $('d-mapwrap').querySelector('.map-card');
+  card.classList.toggle('urgent', ins.urgent);
+  $('d-mapeye').textContent = ins.eyebrow || ins.head;
+  $('d-maphead').textContent = ins.urgent ? 'Släpp gasen'
+    : ins.dist != null ? `${ins.head} ${ins.mode === 'coasting' ? '· ' : ''}${fmtDist(ins.dist)}` : (ins.sub || ins.head);
+}
+
+/** Nästa mål efter det som styr nu, eller en lista med de närmaste. */
+function renderUpcoming(view) {
+  const v = drive.view;
+  const s = view.s || 0;
+  const look = drive.engine?.lookahead ?? (drive.truck ? TRUCK.lookahead : 5000);
+  const ups = upcoming(plan.targets, s, { n: 4, within: look });
+  if (v.nasta === 'nasta') {
+    const after = ups.find(u => !view.target || u.target.s > view.target.s + 1);
+    $('d-nextt').textContent = after ? describeTarget(after.target) : `Inga fler mål inom ${fmtDist(look)}`;
+    $('d-nextd').textContent = after ? fmtDist(after.dist) : '';
+  } else {
+    const rows = ups.slice(0, 3);
+    $('d-listrows').innerHTML = rows.length ? rows.map(u => {
+      const go = view.target && u.target === view.target;
+      const sub = go && view.mode === 'approach' ? `släpp om ${fmtDist(view.distToRelease)}` : go && view.mode === 'coasting' ? 'rullar nu' : '';
+      return `<li${go ? ' class="go"' : ''}><b>${esc(fmtDist(u.dist))}</b><span>${esc(describeTarget(u.target))}${sub ? `<small>${esc(sub)}</small>` : ''}</span></li>`;
+    }).join('') : `<li><span><small>Inga fartmål inom ${esc(fmtDist(look))}</small></span></li>`;
+  }
+}
+
+/** Höjdprofilen framåt med släpp-punkt och mål. Bil 2 km, lastbil 5 km. */
+function drawGrade(view) {
+  const cv = $('d-grade');
+  const route = plan.route;
+  const s0 = view.s || 0;
+  const range = drive.truck ? 5000 : 2000;
+  const grade = route.hasEle ? gradeAvg(route, s0) : null;
+  $('d-gradelabel').textContent = route.hasEle
+    ? `Höjd · ${range / 1000} km framåt · ${grade >= 0 ? '+' : '−'}${Math.abs(grade * 100).toFixed(1).replace('.', ',')} %`
+    : 'Höjddata saknas för vägen';
+  cv.hidden = !route.hasEle;
+  if (!route.hasEle) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const end = Math.min(route.length, s0 + range);
+  const n = 60, pts = [];
+  for (let i = 0; i <= n; i++) { const x = s0 + (end - s0) * i / n; pts.push([x, elevationAt(route, x)]); }
+  let lo = Math.min(...pts.map(p => p[1])), hi = Math.max(...pts.map(p => p[1]));
+  if (hi - lo < 20) { const m = (hi + lo) / 2; lo = m - 10; hi = m + 10; }
+  const X = x => (x - s0) / range * w, Y = e => 8 + (1 - (e - lo) / (hi - lo)) * (h - 14);
+  const col = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  g.beginPath(); g.moveTo(0, h);
+  for (const [x, e] of pts) g.lineTo(X(x), Y(e));
+  g.lineTo(X(end), h); g.closePath();
+  g.fillStyle = col('--surface'); g.fill();
+  g.beginPath();
+  pts.forEach(([x, e], i) => (i ? g.lineTo(X(x), Y(e)) : g.moveTo(X(x), Y(e))));
+  g.strokeStyle = col('--muted'); g.lineWidth = 2; g.stroke();
+  const tgt = view.target;
+  if (tgt && tgt.s <= end) {
+    const tx = X(tgt.s);
+    g.strokeStyle = col('--fg'); g.lineWidth = 2;
+    g.beginPath(); g.moveTo(tx, Y(elevationAt(route, tgt.s)) - 10); g.lineTo(tx, h); g.stroke();
+    g.beginPath(); g.arc(tx, Y(elevationAt(route, tgt.s)) - 14, 5, 0, Math.PI * 2); g.fillStyle = col('--bg'); g.fill(); g.stroke();
+  }
+  if (view.mode === 'approach' && view.distToRelease <= range) {
+    const rx = X(s0 + view.distToRelease);
+    g.strokeStyle = col('--release'); g.setLineDash([4, 4]); g.lineWidth = 2;
+    g.beginPath(); g.moveTo(rx, 4); g.lineTo(rx, h); g.stroke(); g.setLineDash([]);
+    g.fillStyle = col('--accent'); g.font = '600 12px Jost, system-ui, sans-serif'; g.textBaseline = 'top';
+    g.textAlign = rx > w - 50 ? 'right' : 'left';
+    g.fillText('SLÄPP', rx + (rx > w - 50 ? -6 : 6), 2);
+  }
+}
+
+/** Instruktionens storlek efter utrymmet som blir kvar. */
+function sizeInstr() {
+  const box = $('d-instr');
+  if (!box || $('drive').hidden) return;
+  const kind = drive.view?.instr || 'ring';
+  const sz = instrSize(kind, box.clientHeight, { truck: !!drive.truck, width: box.clientWidth });
+  if (kind === 'ring') box.style.setProperty('--ring-d', `${sz.d}px`);
+  if (kind === 'block') {
+    box.style.setProperty('--blk-num', `${sz.num}px`);
+    box.style.setProperty('--blk-head', `${sz.head}px`);
+    box.style.setProperty('--blk-unit', `${sz.unit}px`);
+    if (drive.blockSub !== sz.sub) { drive.blockSub = sz.sub; if (drive.lastView) renderDrive(drive.lastView); }
+  }
+  // Tidslinjens etiketter och kartan räknas i pixlar: rita om vid ny storlek
+  if ((kind === 'tidslinje' || kind === 'karta') && drive.lastView && drive.instrH !== box.clientHeight) {
+    drive.instrH = box.clientHeight;
+    renderDrive(drive.lastView);
   }
 }
 
@@ -1474,7 +1703,6 @@ function recordSpeed(view, obs) {
  * rullar), inom GRAPH.maxAhead, och föraren har inte valt kartan.
  */
 function speedGraphData(view) {
-  if (store.driveGraph === false) return null;
   if (view.mode !== 'approach' && view.mode !== 'coasting') return null;
   const target = view.target;
   const s = view.s || 0, v = view.v || 0;
@@ -1500,15 +1728,6 @@ function speedGraphData(view) {
   return { s, v, hist: drive.speedHist || [], target, profile: gr.profile, releaseS: gr.release.s, limit, adjusted: !!drive.liveAdj };
 }
 
-/** Ett tryck växlar mellan fartkurva och karta; valet sparas. */
-function toggleDriveGraph() {
-  if (!drive.expert) return;
-  store.driveGraph = store.driveGraph === false;
-  toast(store.driveGraph ? 'Fartkurvan visas när ett mål närmar sig.' : 'Kartan visas hela tiden. Tryck på kartan för fartkurvan.');
-  if (drive.engine && drive.lastView) renderDrive(drive.lastView, drive.lastObs);
-}
-$('d-graph').addEventListener('click', toggleDriveGraph);
-$('d-map').addEventListener('click', toggleDriveGraph);
 
 /** Hastighetsgräns och rekommenderad kurvfart vid bilens läge. */
 function renderSigns(view) {
@@ -1555,11 +1774,13 @@ function describeTarget(t, capitalize = true) {
 
 $('d-sound').addEventListener('click', () => {
   drive.muted = !drive.muted;
-  $('d-sound').textContent = drive.muted ? '🔇' : '🔊';
+  $('d-sound').setAttribute('aria-pressed', String(drive.muted));
+  $('d-sound').setAttribute('aria-label', drive.muted ? 'Ljud av' : 'Ljud på');
   if (!drive.muted) unlockAudio();
 });
 /** Avsluta körningen och visa sammanfattningen. */
 function endDrive() {
+  if (drive.preview) { endPreview(); return; }
   const arrived = drive.lastView?.mode === 'arrived' || (!!drive.engine && !plan?.free && drive.engine.s >= plan.route.length - 50);
   const stats = drive.engine ? { ...drive.engine.stats, endT: drive.lastObs?.t ?? null } : null;
   if (stats) { drive.log?.event(drive.lastObs?.t ?? Date.now() / 1000, 'stopped', { s: drive.engine.s }); saveDriveLog(stats); }
@@ -1580,6 +1801,7 @@ function cancelStopHold() {
 }
 $('d-stop').addEventListener('pointerdown', e => {
   e.preventDefault();
+  if (drive.preview) { endPreview(); return; }
   $('d-stop').classList.add('holding');
   stopTimer = setTimeout(() => { stopTimer = null; $('d-stop').classList.remove('holding'); endDrive(); }, STOP_HOLD_MS);
 });
@@ -1594,6 +1816,8 @@ $('d-stop').addEventListener('click', e => { if (e.detail === 0) endDrive(); });
 window.addEventListener('resize', () => {
   if (!$('overview').hidden && plan) drawOverview($('ov-map'), plan.route, plan.targets, plan.curves);
 });
+// Instruktionen får det som blir över när modulerna fått sitt
+if ('ResizeObserver' in window) new ResizeObserver(() => sizeInstr()).observe($('d-instr'));
 
 // ---------- Sammanfattning ----------
 /** Kort sammanfattning efter körningen. Detaljerna finns i den exporterade loggen. */
@@ -1638,9 +1862,13 @@ function enterSettings() {
   bindRange('set-giveway', 'giveWayKmh', v => `${v} km/h`, s);
   bindRange('set-rb', 'roundaboutKmh', v => `${v} km/h`, s);
   $('set-voice').checked = s.voice;
-  $('set-expert').checked = !!s.expertDrive;
+  const p = profile();
+  $('set-prof-text').textContent = `${p.name} · ${describeVehicle(p)}`;
+  $('set-priv-text').textContent = `Statistik: ${dataSummary(store.consent).split(' ·')[0].toLowerCase()} · GPS: ${gpsSummary(store.consent).toLowerCase()}`;
+  $('set-coast-title').textContent = isTruck(p) ? 'Lastbilens rullning' : 'Bilens rullning';
 }
-$('set-expert').addEventListener('change', e => { store.settings = { ...store.settings, expertDrive: e.target.checked }; });
+$('set-profiles').addEventListener('click', () => show('profiles'));
+$('set-privacy').addEventListener('click', () => show('privacy'));
 /** Komfort i kurvor visas i g men sparas som m/s². */
 function bindGForce(s, id, key) {
   const input = $(id), out = $(id + '-out');
@@ -1966,30 +2194,46 @@ function fuelNowText(f) {
   return `<b>${n1(f.lh)}</b> l/h`;
 }
 
-/** Pedalbågen, brickan och OBD-raden under g-plattan i körvyn. */
+/** Förbrukning som värde och enhet för rutan "Bränsle". */
+function fuelCell(f) {
+  if (!f) return { v: '–', u: '' };
+  const n1 = x => x.toFixed(1).replace('.', ',');
+  if (f.cut && f.lh < 0.05) return { v: '0', u: 'l/100 km' };
+  if (f.l100 != null) return { v: n1(Math.min(99, f.l100)), u: 'l/100 km' };
+  return { v: n1(f.lh), u: 'l/h' };
+}
+
+/** Exempelvärden för förhandsvisningen av körvyn. */
+const PREVIEW_OBD = { t: Infinity, pedal: 0, released: true, rpm: 1150, fuelCut: true, load: 14, coolant: 88 };
+
+/** Pedalbågen, brickan och bilens värden (OBD) i körvyn, efter profilens val. */
 function renderObdDrive() {
-  if (!drive.engine) return;
-  const on = obdActive();
-  const s = obd.last;
-  $('d-ringwrap').classList.toggle('obd', on);
+  if (!drive.engine && !drive.preview) return;
+  const mode = drive.view?.bilvarden || 'gas';
+  const on = mode !== 'av' && (drive.preview || obdActive());
+  const s = drive.preview ? PREVIEW_OBD : obd.last;
   const arc = $('d-pedalarc');
   arc.toggleAttribute('hidden', !on);
-  $('d-obdrow').hidden = !on;
+  const row = $('d-obdrow');
+  row.hidden = !on;
+  row.classList.toggle('all', mode === 'allt');
   if (on) {
     arc.classList.toggle('released', !!s.released);
     $('d-pedalfg').setAttribute('stroke-dasharray', `${(s.pedal ?? 0).toFixed(1)} 100`);
     const ebrake = $('d-ebrake');
     ebrake.hidden = !(s.fuelCut ?? engineBraking(s));
     ebrake.textContent = s.fuelCut ? 'Bränsle av' : 'Motorbroms';
-    const parts = [];
-    if (s.rpm != null) parts.push(`<b>${Math.round(s.rpm).toLocaleString('sv-SE')}</b> rpm`);
-    if (s.cruise) parts.push('<b>farthållare</b>');
-    else if (s.pedal != null) parts.push(`gas <b>${Math.round(s.pedal)} %</b>`);
-    const fc = fuelNowText(drive.fuelNow);
-    if (fc) parts.push(fc);
-    if (s.load != null) parts.push(`last <b>${Math.round(s.load)} %</b>`);
-    if (s.coolant != null) parts.push(`<b>${Math.round(s.coolant)} °C</b>`);
-    $('d-obdline').innerHTML = parts.join(' · ');
+    const rpm = s.rpm != null ? Math.round(s.rpm).toLocaleString('sv-SE') : '–';
+    const gas = s.cruise ? 'farthållare' : s.pedal != null ? `${Math.round(s.pedal)} %` : '–';
+    row.querySelectorAll('.obd-cell').forEach(c => c.remove());
+    if (mode === 'allt') {
+      const f = drive.preview ? { v: '0', u: 'l/100 km' } : fuelCell(drive.fuelNow);
+      const cell = (label, val, unit = '') => `<span class="obd-cell"><span>${label}</span><b>${esc(val)}${unit ? `<small> ${esc(unit)}</small>` : ''}</b></span>`;
+      $('d-obdline').innerHTML = '';
+      row.insertAdjacentHTML('afterbegin', cell('Gas', gas) + cell('Bränsle', f.v, f.u) + cell('Varvtal', rpm));
+    } else {
+      $('d-obdline').innerHTML = `gas <b>${esc(gas)}</b> · <b>${esc(rpm)}</b> rpm`;
+    }
   }
   const b = drive.badge;
   const badge = $('d-badge');
@@ -2132,6 +2376,299 @@ function obdSummary() {
 
 /** Stapel per signal: tid till släppt gas, orange om sen eller inte släppt. */
 
+// ---------- Profiler och tema ----------
+let profCache = null;
+/** Profilerna (sparade eller standard). */
+function profiles() { return profCache || (profCache = loadProfiles(store.profiles)); }
+/** Aktiv profil; under förhandsvisning den som förhandsvisas. */
+function profile() { return (drive.preview && drive.previewProfile) || activeProfile(profiles(), store.activeProfile); }
+function saveProfiles(list) { store.profiles = list.map(normalizeProfile); profCache = null; }
+function setActiveProfile(id) { store.activeProfile = id; profCache = null; applyTheme(); }
+
+/** Profilens tema på hela appen. "Efter klockan" kontrolleras varje minut. */
+function applyTheme(p = profile()) {
+  const t = resolveTheme(p.view.tema);
+  if (document.documentElement.dataset.theme !== t) {
+    document.documentElement.dataset.theme = t;
+    document.querySelector('meta[name="theme-color"]').content = t === 'dark' ? '#241C14' : '#F4EDE1';
+    drive.gfieldKey = null;
+  }
+}
+setInterval(() => applyTheme(), 60000);
+
+/** Visar profilens delar i körvyn och flyttar kartan dit den ska. */
+function applyDriveView(p) {
+  const v = p.view;
+  drive.view = v;
+  drive.truck = isTruck(p);
+  drive.blockSub = null;
+  applyTheme(p);
+  $('drive').classList.toggle('small-speed', v.fart === 'liten');
+  $('d-truck').hidden = !drive.truck;
+  $('d-truck').textContent = truckChip(p);
+  $('d-ringwrap').hidden = v.instr !== 'ring';
+  $('d-block').hidden = v.instr !== 'block';
+  $('d-tl').hidden = v.instr !== 'tidslinje';
+  $('d-mapwrap').hidden = v.instr !== 'karta';
+  $('d-next').hidden = v.nasta !== 'nasta';
+  $('d-list').hidden = v.nasta !== 'lista';
+  $('d-gradewrap').hidden = v.hojd !== 'pa';
+  const mini = v.minikarta === 'pa' && v.instr !== 'karta';
+  $('d-miniwrap').hidden = !mini;
+  (v.instr === 'karta' ? $('d-mapwrap') : $('d-miniwrap')).prepend($('d-map'));
+  drive.showMap = v.instr === 'karta' || mini;
+  $('d-curvewrap').hidden = v.matdata !== 'fartkurva';
+  $('d-gmod').hidden = v.matdata !== 'gplatta';
+  drive.gfieldKey = null;
+  $('d-dest').textContent = plan?.free ? 'Körning utan rutt' : (plan?.dest?.name || '');
+}
+
+/** Liten skiss av körvyn: instruktion, moduler och tema. */
+function renderThumb(el, view) {
+  el.classList.toggle('dark', resolveTheme(view.tema) === 'dark');
+  const main = { ring: 't-ring', block: 't-block', tidslinje: 't-tl', karta: 't-map' }[view.instr];
+  const mods = [view.nasta !== 'av', view.hojd === 'pa', view.bilvarden !== 'av', view.minikarta === 'pa' && view.instr !== 'karta', view.matdata !== 'av'].filter(Boolean).length;
+  el.innerHTML = `<i class="t-top"></i><i class="t-main"><i class="${main}"></i></i>${'<i class="t-mod"></i>'.repeat(mods)}<i class="t-foot"></i>`;
+}
+
+function renderProfileHome() {
+  const cur = profile();
+  const box = $('home-chips');
+  box.innerHTML = '';
+  for (const p of profiles()) {
+    const b = document.createElement('button');
+    b.className = 'chip';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(p.id === cur.id));
+    b.textContent = p.name;
+    b.addEventListener('click', () => { setActiveProfile(p.id); renderProfileHome(); });
+    box.appendChild(b);
+  }
+  renderThumb($('home-thumb'), cur.view);
+  $('home-vehicle').textContent = describeVehicle(cur);
+  $('home-parts').textContent = describeView(cur.view);
+}
+$('home-profiles').addEventListener('click', () => show('profiles'));
+$('home-customize').addEventListener('click', () => openCustomize(profile()));
+
+function enterProfiles() {
+  const cur = profile();
+  const ul = $('prof-list');
+  ul.innerHTML = '';
+  for (const p of profiles()) {
+    const on = p.id === cur.id;
+    const li = document.createElement('li');
+    if (on) li.className = 'on';
+    li.innerHTML = `<div class="prof-thumb" aria-hidden="true"></div>
+      <div class="prof-info"><b>${esc(p.name)}</b><span>${esc(describeVehicle(p))}</span><span>${esc(describeView(p.view))}</span>
+      <div class="row">${on ? '<span class="eyebrow">Används</span>' : '<button class="btn small primary" data-a="use">Använd</button>'}
+      <button class="btn small ghost" data-a="edit">Ändra</button></div></div>`;
+    renderThumb(li.querySelector('.prof-thumb'), p.view);
+    li.querySelector('[data-a="edit"]').addEventListener('click', () => openCustomize(p));
+    li.querySelector('[data-a="use"]')?.addEventListener('click', () => { setActiveProfile(p.id); enterProfiles(); });
+    ul.appendChild(li);
+  }
+}
+$('prof-new').addEventListener('click', () => {
+  openCustomize(normalizeProfile({ id: newId(), name: 'Ny profil', vehicle: { ...VEHICLE_DEFAULTS.bil, name: 'Personbil' } }), true);
+});
+
+// ---------- Anpassa ----------
+let edit = null, editNew = false;
+function openCustomize(p, isNew = false) {
+  edit = normalizeProfile(JSON.parse(JSON.stringify(p)));
+  editNew = isNew;
+  show('customize');
+}
+function enterCustomize() {
+  if (!edit) edit = normalizeProfile(profile());
+  renderCustomize();
+}
+
+/** Grupp med valbara piller (radioknappar). */
+function pillGroup(box, options, current, onPick) {
+  box.setAttribute('role', 'radiogroup');
+  box.innerHTML = '';
+  for (const [value, label] of options) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pill';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(value === current));
+    b.textContent = label;
+    b.addEventListener('click', () => { onPick(value); renderCustomize(); });
+    box.appendChild(b);
+  }
+}
+
+const VIEW_ORDER = ['instr', 'tema', 'fart', 'nasta', 'hojd', 'bilvarden', 'minikarta', 'matdata'];
+function renderCustomize() {
+  const p = edit;
+  if (document.activeElement !== $('cu-name')) $('cu-name').value = p.name;
+  renderThumb($('cu-thumb'), p.view);
+  $('cu-vehicle').textContent = describeVehicle(p);
+  $('cu-parts').textContent = describeView(p.view);
+  pillGroup($('cu-kind').querySelector('.pills'), [['bil', 'Bil'], ['lastbil', 'Lastbil']], p.vehicle.kind, kind => {
+    if (kind === p.vehicle.kind) return;
+    p.vehicle = { ...VEHICLE_DEFAULTS[kind], name: kind === 'lastbil' ? 'Lastbil' : 'Personbil' };
+  });
+  const truck = isTruck(p);
+  $('cu-truck').hidden = !truck;
+  if (truck) {
+    $('cu-weight').value = p.vehicle.weightT;
+    $('cu-weight-out').textContent = `${String(p.vehicle.weightT).replace('.', ',')} t`;
+    $('cu-trailer').checked = p.vehicle.trailer;
+    pillGroup($('cu-truck').querySelector('.pills'), TRUCK.maxKmhChoices.map(k => [k, `${k} km/h`]), p.vehicle.maxKmh, k => { p.vehicle.maxKmh = k; });
+  }
+  const box = $('cu-view');
+  box.innerHTML = '';
+  for (const key of VIEW_ORDER) {
+    const fs = document.createElement('fieldset');
+    fs.className = 'opt';
+    fs.innerHTML = `<legend>${esc(VIEW_LABELS[key].title)}</legend><div class="pills"></div>`;
+    pillGroup(fs.querySelector('.pills'), VIEW_OPTIONS[key].map(o => [o, VIEW_LABELS[key][o]]), p.view[key], val => { p.view[key] = val; });
+    box.appendChild(fs);
+  }
+  $('cu-delete').hidden = editNew || profiles().length <= 1;
+}
+$('cu-name').addEventListener('input', e => { edit.name = e.target.value; });
+$('cu-weight').addEventListener('input', e => {
+  edit.vehicle.weightT = Number(e.target.value);
+  $('cu-weight-out').textContent = `${String(edit.vehicle.weightT).replace('.', ',')} t`;
+  $('cu-vehicle').textContent = describeVehicle(edit);
+});
+$('cu-trailer').addEventListener('change', e => { edit.vehicle.trailer = e.target.checked; renderCustomize(); });
+$('cu-reset').addEventListener('click', () => {
+  const base = DEFAULT_PROFILES[isTruck(edit) ? 1 : 0];
+  edit.view = { ...base.view };
+  renderCustomize();
+  toast('Körvyn är återställd. Tryck Spara profil för att behålla den.');
+});
+$('cu-save').addEventListener('click', () => {
+  const p = normalizeProfile(edit);
+  const list = profiles().slice();
+  const i = list.findIndex(x => x.id === p.id);
+  if (i >= 0) list[i] = p; else list.push(p);
+  saveProfiles(list);
+  setActiveProfile(p.id);
+  edit = null;
+  toast(`${p.name} är sparad och vald.`);
+  back();
+});
+$('cu-delete').addEventListener('click', () => {
+  if (!confirm(`Ta bort profilen ${edit.name}?`)) return;
+  const list = profiles().filter(x => x.id !== edit.id);
+  if (!list.length) return;
+  saveProfiles(list);
+  if (store.activeProfile === edit.id) setActiveProfile(list[0].id);
+  edit = null;
+  back();
+});
+$('cu-preview').addEventListener('click', () => previewDrive(normalizeProfile(edit)));
+
+// ---------- Förhandsvisning av körvyn ----------
+// Körvyn med profilens delar på en testväg, utan GPS. Riktig rendering, så
+// att det man ser är det man får.
+let previewSaved = null;
+function previewDrive(p) {
+  if (drive.engine) return;
+  previewSaved = { plan };
+  drive.preview = true;
+  drive.previewProfile = p;
+  const d = demoData();
+  plan = { ...planFromElements(buildRoute(d.coords), d.elements, [], null), dest: { name: 'Testväg (förhandsvisning)' }, free: false };
+  applyDriveView(p);
+  $('d-preview').hidden = false;
+  show('drive');
+  const s = 380, v = Math.min(70, planSettings().maxKmh || 70) / 3.6;
+  const target = plan.targets.find(t => t.s > s + 200) || plan.targets[0];
+  const view = {
+    mode: 'approach', s, v, target, next: target, distToNext: target ? target.s - s : null,
+    distToRelease: target ? Math.max(60, Math.round((target.s - s) * 0.45)) : 240, brakeNeeded: false,
+    remaining: plan.route.length - s,
+  };
+  requestAnimationFrame(() => {
+    sizeInstr();
+    renderDrive(view);
+    if (drive.view.matdata === 'gplatta') {
+      drawGField(null);
+      $('d-gtotal').textContent = '0,08 g';
+      $('d-gparts').textContent = 'sida 0,03 g · längs −0,07 g';
+      $('d-glimit').textContent = `kurvgräns ${(planSettings().aLat / 9.81).toFixed(2).replace('.', ',')} g`;
+    }
+  });
+}
+/** Tillbaka från förhandsvisningen till Anpassa. */
+function endPreview(goBack = true) {
+  if (!drive.preview) return;
+  drive.preview = false;
+  drive.previewProfile = null;
+  plan = previewSaved?.plan ?? null;
+  previewSaved = null;
+  $('d-preview').hidden = true;
+  applyTheme();
+  if (goBack) back();
+}
+
+// ---------- Samtycke ----------
+$('cd-yes').addEventListener('click', () => { store.consent = setDataConsent(store.consent, true); show('consent-gps'); });
+$('cd-no').addEventListener('click', () => { store.consent = setDataConsent(store.consent, false); show('consent-gps'); });
+
+let gpsPick = 'nej';
+function enterConsentGps() {
+  gpsPick = readConsent(store.consent).gps?.level || 'nej';
+  $('cg-step').hidden = !onboarding;
+  $('cg-dots').hidden = !onboarding;
+  renderGpsLevels();
+}
+function renderGpsLevels() {
+  const fs = $('cg-levels');
+  fs.querySelectorAll('label').forEach(l => l.remove());
+  for (const [id, o] of Object.entries(GPS_LEVELS)) {
+    const on = id === gpsPick;
+    const label = document.createElement('label');
+    if (on) label.className = 'on';
+    label.innerHTML = `<input type="radio" name="gps" value="${id}"${on ? ' checked' : ''}><span><b>${esc(o.title)}</b><small>${esc(o.text)}</small></span>`;
+    label.querySelector('input').addEventListener('change', () => { gpsPick = id; renderGpsLevels(); fs.querySelector(`input[value="${id}"]`).focus(); });
+    fs.appendChild(label);
+  }
+  $('cg-save').textContent = onboarding
+    ? (gpsPick === 'nej' ? 'Fortsätt utan GPS-data' : 'Spara och fortsätt')
+    : 'Spara';
+}
+$('cg-save').addEventListener('click', () => {
+  store.consent = setGpsConsent(store.consent, gpsPick);
+  if (onboarding) finishOnboarding();
+  else { toast('Valet är sparat.'); back(); }
+});
+
+// ---------- Integritet ----------
+function enterPrivacy() {
+  const c = readConsent(store.consent);
+  $('pv-data').checked = !!c.data?.on;
+  $('pv-data-text').textContent = dataSummary(store.consent);
+  $('pv-gps-text').textContent = `${gpsSummary(store.consent)} · ändra nivå`;
+  $('pv-id').textContent = c.anonId || '–';
+  const at = [c.data?.at, c.gps?.at].filter(Boolean);
+  $('pv-when').textContent = at.length
+    ? `Senast ändrat ${new Date(Math.max(...at)).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short', year: 'numeric' })}.`
+    : '';
+}
+$('pv-data').addEventListener('change', e => { store.consent = setDataConsent(store.consent, e.target.checked); enterPrivacy(); });
+$('pv-gps').addEventListener('click', () => show('consent-gps'));
+$('pv-newid').addEventListener('click', () => {
+  store.consent = changeAnonId(store.consent);
+  enterPrivacy();
+  toast('Nytt ID. Ny data kan inte kopplas till den gamla.');
+});
+$('pv-export').addEventListener('click', () => {
+  const c = readConsent(store.consent);
+  const data = { sharedSoFar: [], note: 'Inget har skickats än. Delningen kopplas på senare.', consent: c };
+  const f = new File([JSON.stringify(data, null, 2)], 'bromsfri-delat.json', { type: 'application/json' });
+  downloadLog(null, f);
+});
+$('pv-delete').addEventListener('click', () => toast('Inget har delats ännu, så det finns inget att ta bort.'));
+
 // ---------- Start ----------
 /**
  * Nyckel i länken (?key=… eller #key=…), t.ex. från en vän som delat appen.
@@ -2164,9 +2701,15 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
+applyTheme();
 if (!store.safetyAck) {
   onboarding = true;
   show('welcome');
+} else if (needsConsent(store.consent)) {
+  // Befintliga användare får frågan en gång när samtyckesskärmarna är nya
+  if (!store.onboarded) store.onboarded = true;
+  onboarding = true;
+  show('consent-data');
 } else {
   if (!store.onboarded) store.onboarded = true;
   // Resa som pågick när sidan laddades om: hämta samma rutt igen

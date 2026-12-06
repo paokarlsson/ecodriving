@@ -80,7 +80,7 @@ export function drawSpeedGraph(canvas, d) {
 
   const fg = css('--fg', '#141a16'), muted = css('--muted', '#5b665f'), grid = css('--line', '#dfe3df');
   const blue = css('--release', '#0b6bcb'), red = css('--danger', '#c53030'), green = css('--zone-green', '#1f9d5c');
-  const font = '600 11px system-ui, sans-serif';
+  const font = '500 11px Jost, system-ui, sans-serif';
 
   const { s, v, hist, target, profile, releaseS } = d;
   const x0 = Math.min(s - GRAPH.behind, target.s + GRAPH.after - 300);
@@ -142,7 +142,7 @@ export function drawSpeedGraph(canvas, d) {
     g.strokeStyle = blue; g.lineWidth = 1.5; g.setLineDash([4, 3]);
     g.beginPath(); g.moveTo(X(releaseS), Y(rv) - 10); g.lineTo(X(releaseS), h - B); g.stroke();
     g.setLineDash([]);
-    g.fillStyle = blue; g.textAlign = 'left'; g.font = '700 11px system-ui, sans-serif';
+    g.fillStyle = blue; g.textAlign = 'left'; g.font = '600 11px Jost, system-ui, sans-serif';
     g.fillText('släpp', Math.min(X(releaseS) + 4, w - R - 30), Math.max(T + 9, Y(rv) - 12));
     g.font = font;
   }
