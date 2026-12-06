@@ -69,14 +69,14 @@ test('ny rutt skickar färdriktningen och försöker utan om den inte går', asy
     if (b.bearings) return { ok: false, status: 404, json: async () => ({ error: { message: 'Could not find routable point' } }) };
     return { ok: true, json: async () => feature };
   };
-  const res = await getRoute('k', { lat: 57, lon: 11, heading: 87.6 }, { lat: 57.1, lon: 11.1 });
+  const res = await getRoute({ lat: 57, lon: 11, heading: 87.6 }, { lat: 57.1, lon: 11.1 });
   assert.deepEqual(bodies[0].bearings, [[88, 45], []]);
   assert.equal(bodies[1].bearings, undefined);
   assert.equal(res.distance, 1);
 
   bodies.length = 0;
-  await assert.rejects(getRoute('k', { lat: 57, lon: 11, heading: 10 }, { lat: 57.1, lon: 11.1 }).then(() => {
+  await assert.rejects(getRoute({ lat: 57, lon: 11, heading: 10 }, { lat: 57.1, lon: 11.1 }).then(() => {
     globalThis.fetch = async () => ({ ok: false, status: 401, json: async () => ({}) });
-    return getRoute('k', { lat: 57, lon: 11, heading: 10 }, { lat: 57.1, lon: 11.1 });
-  }), /Ogiltig API-nyckel/);
+    return getRoute({ lat: 57, lon: 11, heading: 10 }, { lat: 57.1, lon: 11.1 });
+  }), /tar inte emot anrop/);
 });

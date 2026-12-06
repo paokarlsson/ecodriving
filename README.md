@@ -6,7 +6,7 @@ Webbapp som säger till när du ska släppa gasen, så att bilen rullar ner till
 
 ## Så fungerar det
 
-1. **Rutt** hämtas med höjddata från OpenRouteService (`api.heigit.org/openrouteservice/v2/...`).
+1. **Rutt** hämtas med höjddata från OpenRouteService (HeiGIT), via utvecklarens server (se *Nyckeln till OpenRouteService* nedan).
 2. **Vägdata** längs rutten hämtas från OpenStreetMap via Overpass: `maxspeed`, trafikljus, stopp- och väjningsplikt och rondeller.
    - Rutten delas i rutor på ca 500 m som sparas i telefonen i 30 dagar. De första 3 km hämtas först i egna, små anrop; därefter går Starta att trycka på och resten hämtas i bakgrunden. När den kommer läggs trafikljus och gränser längre fram till i den pågående körningen (händelsen `osm-complete` i körloggen).
    - Har början inte kommit inom 15 s (t.ex. när alla servrar hänger) går det ändå att starta, med bara kurvor; vägdata läggs till om den kommer.
@@ -18,11 +18,20 @@ Webbapp som säger till när du ska släppa gasen, så att bilen rullar ner till
 ## Kom igång
 
 - Öppna sidan i Chrome (Android) eller Safari (iPhone) och installera den. På Android och i Chrome/Edge på datorn visar startsidan en knapp *Installera*; på iPhone visar den hur man väljer *Dela → Lägg till på hemskärmen*. Samma ruta finns under Inställningar så länge appen inte är installerad. Installerad startar appen i helskärm och öppnas utan täckning.
-- Första gången visas säkerhetsinformationen och sedan två frågor om samtycke (se *Samtycke och integritet*). Därefter kommer man till startsidan. Säkerhetsinformationen finns sedan under Inställningar → Övrigt.
-- *Kör utan rutt* fungerar utan nyckel. För att söka mål behövs en API-nyckel: skapa en gratis nyckel på [account.heigit.org](https://account.heigit.org) och lägg till den under **Inställningar → API-nyckel**. Söker man utan nyckel hänvisar startsidan dit. Nyckeln sparas bara i telefonens webbläsare (`localStorage`) och skickas bara till `api.heigit.org`.
-- **Dela med vänner:** en länk med nyckeln som parameter, `https://<användare>.github.io/<repo>/?key=DIN_NYCKEL` (eller `#key=…`), sparar nyckeln i mottagarens telefon och tas sedan bort ur adressfältet. Knappen *Dela appen med nyckeln* under Inställningar skapar länken. Alla som använder länken delar på nyckelns dagskvot.
+- Första gången visas säkerhetsinformationen, och därefter kommer man direkt till startsidan. Inga frågor om samtycke ställs i förväg: efter en körning frågar sammanfattningen om man vill skicka den (se *Samtycke och integritet*). Säkerhetsinformationen finns sedan under Inställningar → Övrigt.
+- Sökning och rutter fungerar direkt, utan konto eller nyckel (se nedan).
+- **Dela med vänner:** *Inställningar → Dela appen* delar en länk till appen. Gamla länkar med `?key=…` eller `#key=…` fungerar fortfarande: nyckeln tas bort ur adressfältet och används inte.
 - Plats frågas första gången man söker ett mål eller startar en körning; rörelsesensorerna (iPhone) när körningen startar.
 - Det finns inget rullprov att göra: appen lär sig hur bilen rullar under körning.
+
+## Nyckeln till OpenRouteService
+
+Rutter och adressökning kommer från OpenRouteService, som drivs av HeiGIT. Nyckeln finns i utvecklarens server, samma Worker som The Driver använder ([apps-backend](https://github.com/paokarlsson/apps-backend), `src/ors.js`). Appen skickar sina anrop dit (`/ors/bromsfri/…`, se `js/api.js`), och servern lägger till nyckeln och skickar dem vidare till `api.heigit.org`.
+
+- **Vad som passerar servern:** söktexten, positionen som sökningen utgår från, och rutternas start och mål. Servern sparar inget av det. Det står också under *Inställningar → Integritet*.
+- **Kvoten** gäller nyckeln och delas av alla som använder appen. Är den slut, eller kommer det för många anrop från samma telefon (högst 60 i minuten), säger appen att rutttjänsten har för många anrop just nu.
+- **Äldre versioner** bad varje användare om en egen nyckel. Den tas bort ur telefonen när appen startar (`bromsfri.orsKey`).
+- **Servern måste ha nyckeln** innan den här versionen av appen publiceras: `npx wrangler secret put ORS_API_KEY` och `npx wrangler deploy` i apps-backend. Annars hittar appen ingen rutt.
 
 ## Profiler: bil eller lastbil, och din egen körvy
 
@@ -54,14 +63,17 @@ Instruktionen tar den höjd som blir över när de valda delarna fått plats: ri
 
 ## Samtycke och integritet
 
-Efter säkerhetsinformationen frågar appen två saker, var för sig:
+Appen frågar inget om delning när den startas första gången. Delning är frivillig och sker en körning i taget:
 
-1. **Anonym användardata** (steg 1 av 2): statistik om signaler, rullmodellens värden, sparat bränsle, valda delar i körvyn, fordonstyp och vikt, telefonmodell, appversion och krascher. Aldrig position, rutter, resmål, namn, e-post eller API-nyckel. *Dela anonym statistik* och *Dela inte* är lika stora knappar.
-2. **GPS-data** (steg 2 av 2): *Dela inte* (förvalt), *Bara vägdata* (kurvor, backar och släpp-punkter i kartrutor om 25 m, utan tider och hela spår) eller *Hela körspåret* (de första och sista 500 m av varje resa tas bort).
+- **Efter körningen** visar sammanfattningen ett kort, *Vill du skicka körningen till utvecklaren?*, med *Skicka med GPS*, *Skicka utan GPS* och *Fråga inte efter körningar*. Kortet säger vad som följer med i varje fall, så knappen är svaret och ingen extra fråga visas. Trycker man *Klar* skickas inget. Loggen skickas på samma sätt som från Exportera data (se *Skicka till utvecklaren* nedan).
+- **Fråga inte efter körningar** döljer kortet (`bromsfri.askShare`). Det slås på igen under *Inställningar → Integritet → Fråga efter körningen*.
+- **Under Exportera data** går varje sparad logg att skicka i efterhand, efter en fråga.
 
-Valen sparas i telefonen med tid och textversion (`bromsfri.consent`, se `js/consent.js`) tillsammans med ett slumpat ID (t.ex. `K7F3-92QX`). **Den automatiska delningen är inte inkopplad än**: servern kopplas på senare och ska bara läsa valen därifrån. Det som skickas i dag är körloggar som användaren själv skickar (se *Skicka till utvecklaren* nedan). Höjs `CONSENT_VERSION` när texterna ändras ställs frågorna igen. Användare som redan hade appen får frågorna en gång vid nästa start.
+Sökningar och rutter går via utvecklarens server, som skickar dem vidare till OpenRouteService utan att spara dem (se *Nyckeln till OpenRouteService*).
 
-**Inställningar → Integritet** visar och ändrar valen, byter ID och har *Hämta en kopia av det jag delat* (laddar ner valen, de skickade loggarna och serverns lista som JSON) och *Ta bort allt jag har delat* (tar bort alla skickade loggar från servern, från alla ID:n telefonen har använt). Platshållarna [LAGRINGSTID] och [PERSONUPPGIFTSANSVARIG] i GPS-texten ska fyllas i innan delningen kopplas på.
+Loggarna skickas under ett slumpat ID (t.ex. `K7F3-92QX`, se `js/anonid.js`), som sparas i telefonen (`bromsfri.consent`; namnet är kvar från en äldre version så att ID:t behålls). Någon automatisk delning finns inte: ingen körlogg skickas utan att användaren trycker på Skicka.
+
+**Inställningar → Integritet** har *Fråga efter körningen*, visar och byter ID, och har *Hämta en kopia av det jag delat* (laddar ner ID:t, de skickade loggarna och serverns lista som JSON) och *Ta bort allt jag har delat* (tar bort alla skickade loggar från servern, från alla ID:n telefonen har använt).
 
 ## Utseende
 
@@ -133,7 +145,7 @@ Varje körning sparas i telefonen (de 10 senaste). Exporten finns bara under Ins
 
 ### Skicka till utvecklaren
 
-Två knappar under varje logg skickar den, efter en fråga, till samma Worker som The Driver använder ([apps-backend](https://github.com/paokarlsson/apps-backend), `PUT /logs/bromsfri/…`). Loggen skickas med all rådata och gzippas i telefonen (`js/upload.js`).
+Kortet i sammanfattningen efter en körning, och två knappar under varje logg i Exportera data (efter en fråga), skickar loggen till samma Worker som The Driver använder ([apps-backend](https://github.com/paokarlsson/apps-backend), `PUT /logs/bromsfri/…`). Loggen skickas med all rådata och gzippas i telefonen (`js/upload.js`).
 
 - **Med GPS:** hela loggen som den är, med spåret från start till mål och resmålet.
 - **Utan GPS:** koordinater (`lat`, `lon`), kurs (`heading`), resmål, vägnamn (`name`), kompassen, API-svaren (rutt och vägdata) och höjdprofilens koordinater tas bort. Fart, höjd, sträcka längs rutten, tider, sensorer och OBD är kvar, eftersom kalibreringen behöver dem.
@@ -161,7 +173,7 @@ Varje riktig körning sparar också all rådata i telefonens databas (IndexedDB,
 
 ## Kör utan rutt
 
-*Kör utan rutt* på startsidan ger samma körvy som med rutt, utan resmål och utan OpenRouteService-nyckel. Allt loggas som vid en vanlig körning (logg och rådata), och rullmodellen, gyrot och bränslemodellen lär sig som vanligt.
+*Kör utan rutt* på startsidan ger samma körvy som med rutt, utan resmål och utan anrop till OpenRouteService. Allt loggas som vid en vanlig körning (logg och rådata), och rullmodellen, gyrot och bränslemodellen lär sig som vanligt.
 
 - **Vägnätet** runt bilen (alla körbara vägar, ca 1,3 km åt varje håll) hämtas från Overpass i samma rutor som vägdatan för rutter, närmast först, och sparas i telefonen i 30 dagar (eget förråd, `osmnet1.`). Vägnät längre bort än ca 2,6 km släpps under körningen.
 - **Vägen framåt** (`js/horizon.js`): bilen matchas mot närmaste väg som går åt färdriktningen (enkelriktat respekteras). Därifrån följer appen samma väg, annars samma vägnamn, annars den väg som går rakt fram (högst 45° sväng och minst 30° rakare än nästa). In- och utfarter (`service`, `track`) räknas inte som val. Vägen framåt slutar efter 1,5 km, i en T-korsning, där två vägar är lika raka, strax in i en rondell eller där vägen tar slut.
@@ -214,7 +226,8 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/osm.js` | Overpass-frågor, `maxspeed`, fartmål |
 | `js/calibration.js` | Rullprovets beräkning (används inte längre i appen) och beskrivning av modellen |
 | `js/drive.js` | Körmotorn: väljer styrande mål, signaler, pausning, statistik |
-| `js/api.js` | OpenRouteService (rutt, geokodning) och Open-Meteo (höjd) |
+| `js/api.js` | OpenRouteService (rutt, geokodning) via utvecklarens server, och Open-Meteo (höjd) |
+| `js/backend.js` | utvecklarens server (apps-backend) |
 | `js/sensors.js`, `js/audio.js`, `js/mapview.js` | Webbläsarens sensorer, ljud/röst, karta på canvas |
 | `js/app.js` | Vyer och flöden |
 | `js/rawstore.js` | Rådata (GPS, gyro, accelerometer, kompass, API-svar) i IndexedDB |
@@ -223,7 +236,7 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/lateral.js` | Gyro → sidokraft, kurvföljning och inlärning |
 | `js/demo.js`, `js/sim.js` | Testbana (även förhandsvisningen av körvyn) och simulerade bilar för testerna |
 | `js/profiles.js` | Profiler: fordon, lastbilens gränser och rullning, körvyns delar, tema och storlek på instruktionen |
-| `js/consent.js` | Samtycke till anonym data och GPS-data, anonymt ID |
+| `js/anonid.js` | anonymt ID för skickade körloggar |
 | `js/horizon.js` | Vägen framåt utan rutt ur OSM:s vägnät |
 | `js/fuelmodel.js` | Bränslemodellen och backen ur OBD |
 | `js/fuelsave.js` | Bränsle sparat genom rullning |

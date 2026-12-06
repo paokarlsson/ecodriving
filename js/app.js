@@ -1,7 +1,7 @@
 // Bromsfri körning – appens vyer och flöden.
 import { haversine, angleDiff, headingXY } from './geo.js';
-import { store, maskKey, DEFAULT_SETTINGS, osmCache, netCache } from './store.js';
-import { getRoute, geocode, testKey, elevations, ApiError } from './api.js';
+import { store, DEFAULT_SETTINGS, osmCache, netCache } from './store.js';
+import { getRoute, geocode, elevations, ApiError } from './api.js';
 import { buildRoute, headingAt, xyAt, curveTargets, gradeAt, gradeAvg, elevationAt, matchToRoute, latLonAt } from './route.js';
 import { fetchOsmAlongRoute, fetchOsmNetwork, cellsAround, assignLimits, buildTargets, countKinds, kindLabel } from './osm.js';
 import { buildNetwork, buildHorizon, HORIZON } from './horizon.js';
@@ -32,9 +32,7 @@ import {
   resolveTheme, describeVehicle, describeView, truckChip, instrSize, upcoming, timeline, isTruck,
   VIEW_OPTIONS, VIEW_LABELS, VEHICLE_DEFAULTS, DEFAULT_PROFILES, TRUCK,
 } from './profiles.js';
-import {
-  GPS_LEVELS, needsConsent, readConsent, setDataConsent, setGpsConsent, changeAnonId, dataSummary, gpsSummary,
-} from './consent.js';
+import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
 import { sendLog, keyFor, recordSent, sentLabel, readShared, listShared, deleteShared } from './upload.js';
 import {
@@ -99,12 +97,10 @@ function finishOnboarding() {
 }
 
 const screens = {
-  key: enterKey,
   home: enterHome,
   settings: enterSettings,
   profiles: enterProfiles,
   customize: enterCustomize,
-  'consent-gps': enterConsentGps,
   privacy: enterPrivacy,
 };
 
@@ -112,37 +108,9 @@ const screens = {
 $('welcome-ok').addEventListener('click', () => {
   store.safetyAck = true;
   unlockAudio();
-  if (onboarding && needsConsent(store.consent)) show('consent-data', { replace: true });
-  else if (onboarding) finishOnboarding(); else back();
+  if (onboarding) finishOnboarding(); else back();
 });
 
-// ---------- API-nyckel ----------
-function enterKey() {
-  $('key-input').value = store.key || '';
-  $('key-status').hidden = true;
-}
-function keyStatus(cls, html) {
-  const s = $('key-status');
-  s.className = 'status ' + cls;
-  s.innerHTML = html;
-  s.hidden = false;
-}
-$('key-save').addEventListener('click', async () => {
-  const k = $('key-input').value.trim();
-  if (!k) { keyStatus('err', 'Klistra in en nyckel först.'); return; }
-  $('key-save').disabled = true;
-  keyStatus('busy', '<span class="spinner"></span>Testar nyckeln…');
-  try {
-    await testKey(k);
-    store.key = k;
-    keyStatus('ok', '✓ Nyckeln fungerar och är sparad.');
-    setTimeout(() => { if (!$('key').hidden) back(); }, 700);
-  } catch (e) {
-    keyStatus('err', '✕ ' + esc(e.message || 'Något gick fel'));
-  } finally {
-    $('key-save').disabled = false;
-  }
-});
 // ---------- Hem ----------
 /** Typvärden, eller ett sparat rullprov från en äldre version av appen. */
 function baseModel() {
@@ -214,22 +182,12 @@ $('set-install-btn').addEventListener('click', doInstall);
 $('install-later').addEventListener('click', () => { store.installDismissed = Date.now(); renderInstall(); });
 
 function enterHome() {
-  if (store.key) locationGranted().then(ok => { if (ok) startPosition().catch(() => {}); });
-  $('home-nokey').hidden = true;
+  locationGranted().then(ok => { if (ok) startPosition().catch(() => {}); });
   renderProfileHome();
   renderFavorites();
   renderInstall();
 }
 
-$('home-addkey').addEventListener('click', () => show('settings'));
-
-/** Sökning kräver nyckel: visa hänvisningen till Inställningar i stället. */
-function needKey() {
-  if (store.key) return false;
-  $('search-results').innerHTML = '';
-  $('home-nokey').hidden = false;
-  return true;
-}
 $('open-settings').addEventListener('click', () => show('settings'));
 
 let lastFocus = null;
@@ -250,19 +208,19 @@ async function runSearch(q, partial) {
     const signal = searchCtrl.signal;
     let res;
     try {
-      res = await geocode(store.key, q, lastFocus, { partial: partial && !noAutocomplete, signal });
+      res = await geocode(q, lastFocus, { partial: partial && !noAutocomplete, signal });
     } catch (e) {
       // Finns inte autocomplete hos tjänsten: sök vanligt även medan man skriver
       if (!(partial && !noAutocomplete && e.code === 'route')) throw e;
       noAutocomplete = true;
-      res = await geocode(store.key, q, lastFocus, { signal });
+      res = await geocode(q, lastFocus, { signal });
     }
     if (seq !== searchSeq) return;   // en nyare sökning har startat
     renderSearchResults(res);
   } catch (err) {
     if (err.name === 'AbortError' || seq !== searchSeq) return;
     ul.innerHTML = '';
-    // Medan man skriver visas bara fel som gäller nyckel och kvot
+    // Medan man skriver visas bara fel som gäller åtkomst och kvot
     if (!partial || err.code === 'key' || err.code === 'quota') toast(err.message, true);
   }
 }
@@ -284,7 +242,7 @@ $('search-form').addEventListener('submit', e => {
   e.preventDefault();
   clearTimeout(searchTimer);
   const q = $('search-input').value.trim();
-  if (q && !needKey()) runSearch(q, false);
+  if (q) runSearch(q, false);
 });
 
 $('search-input').addEventListener('input', () => {
@@ -295,17 +253,15 @@ $('search-input').addEventListener('input', () => {
     if (!q) $('search-results').innerHTML = '';
     return;
   }
-  if (needKey()) return;
   searchTimer = setTimeout(() => runSearch(q, true), 350);
 });
 
 function renderFavorites() {
   renderRecents();
   const favs = store.favorites;
-  $('fav-title').hidden = !favs.length || !store.key;
+  $('fav-title').hidden = !favs.length;
   const ul = $('favorites');
   ul.innerHTML = '';
-  if (!store.key) return;
   favs.forEach((f, i) => {
     const li = document.createElement('li');
     li.innerHTML = `<button class="pick">${esc(f.name)}</button><button class="del" aria-label="Ta bort favorit">×</button>`;
@@ -440,7 +396,7 @@ function setTripStage(stage) {
 
 function renderRecents() {
   const favNames = new Set(store.favorites.map(f => f.name));
-  const list = store.key ? store.recents.filter(r => !favNames.has(r.name)) : [];
+  const list = store.recents.filter(r => !favNames.has(r.name));
   $('recent-title').hidden = !list.length;
   const ul = $('recents');
   ul.innerHTML = '';
@@ -466,7 +422,7 @@ async function planRoute(dest) {
   try {
     const here = await startPosition();
     step('Hämtar rutt…');
-    const r = await getRoute(store.key, here, dest);
+    const r = await getRoute(here, dest);
     bgProgress = null;
     const p = await prepare(r.coords, null, step, full => applyFullPlan(full.route, full));
     plan = { dest, ...p, duration: r.duration,
@@ -646,9 +602,12 @@ function saveDriveLog(stats = null) {
     const log = drive.log, raw = drive.raw;
     drive.raw = null;
     log.meta.raw = { ...raw.counts };
-    raw.close().then(c => { log.meta.raw = c; logStore.save(log); });
+    rawClosing.set(log.id, raw.close().then(c => { log.meta.raw = c; logStore.save(log); }).finally(() => rawClosing.delete(log.id)));
   }
 }
+
+/** Rådata som fortfarande skrivs klart efter körningen, per logg-ID. */
+const rawClosing = new Map();
 
 /** Svaren från API:erna (rutt och vägdata) till rådatan. */
 function recordApi() {
@@ -1350,7 +1309,7 @@ const REROUTE_MIN_V = 2;
 const ARRIVE_NEAR_M = 150;
 
 async function reroute(obs) {
-  if (plan.free || !store.key || drive.rerouting) return;
+  if (plan.free || drive.rerouting) return;
   // Nära målet: framme, även om sista biten inte följer rutten (parkering, infart)
   if (plan.dest && haversine(obs.lat, obs.lon, plan.dest.lat, plan.dest.lon) < ARRIVE_NEAR_M) {
     const stats = { ...drive.engine.stats, endT: obs.t };
@@ -1369,7 +1328,7 @@ async function reroute(obs) {
   setRing('paused', 'Ny rutt', 'beräknas…', 0);
   try {
     const heading = travelHeading(drive.trail, obs);
-    const r = await getRoute(store.key, { lat: obs.lat, lon: obs.lon, heading }, plan.dest);
+    const r = await getRoute({ lat: obs.lat, lon: obs.lon, heading }, plan.dest);
     if (drive.engine !== engine) return;   // körningen avslutades under tiden
     bgProgress = null;
     const p = await prepare(r.coords, null, () => {}, full => applyFullPlan(full.route, full));
@@ -1784,10 +1743,11 @@ function endDrive() {
   if (drive.preview) { endPreview(); return; }
   const arrived = drive.lastView?.mode === 'arrived' || (!!drive.engine && !plan?.free && drive.engine.s >= plan.route.length - 50);
   const stats = drive.engine ? { ...drive.engine.stats, endT: drive.lastObs?.t ?? null } : null;
+  const logId = stats ? drive.log?.id ?? null : null;
   if (stats) { drive.log?.event(drive.lastObs?.t ?? Date.now() / 1000, 'stopped', { s: drive.engine.s }); saveDriveLog(stats); }
   stopDrive();
   drive.engine = null;
-  if (stats && (plan?.free || stats.distance > 50 || stats.signals > 0)) showSummary(stats, arrived);
+  if (stats && (plan?.free || stats.distance > 50 || stats.signals > 0)) showSummary(stats, arrived, logId);
   else back();
 }
 
@@ -1822,7 +1782,7 @@ if ('ResizeObserver' in window) new ResizeObserver(() => sizeInstr()).observe($(
 
 // ---------- Sammanfattning ----------
 /** Kort sammanfattning efter körningen. Detaljerna finns i den exporterade loggen. */
-function showSummary(st, arrived = false) {
+function showSummary(st, arrived = false, logId = null) {
   const secs = st.endT != null && st.startT != null ? st.endT - st.startT : null;
   const mins = secs != null ? Math.max(0, Math.round(secs / 60)) : null;
   const free = !!plan?.free;
@@ -1839,6 +1799,10 @@ function showSummary(st, arrived = false) {
     else if (o.fuelL != null) rows.push([`${o.fuelL.toFixed(2).replace('.', ',')} l`, 'bränsle']);
   }
   $('sum-stats').innerHTML = rows.map(([b, t]) => `<div class="stat"><b>${esc(b)}</b><span>${esc(t)}</span></div>`).join('');
+  summaryLogId = logId;
+  $('sum-share').hidden = !logId || !store.askShare;
+  $('sum-share-btns').hidden = false;
+  $('sum-share-done').hidden = true;
   stack.length = 0;
   stack.push('home');
   show('summary');
@@ -1846,15 +1810,30 @@ function showSummary(st, arrived = false) {
 
 $('sum-done').addEventListener('click', () => { stack.length = 0; show('home'); });
 
+// Frivillig delning av körningen som just slutade. Kortet förklarar vad som
+// skickas, så knappen räcker som svar och ingen extra fråga visas.
+let summaryLogId = null;
+for (const [id, gps] of [['sum-send-gps', true], ['sum-send-nogps', false]]) {
+  $(id).addEventListener('click', async () => {
+    const log = summaryLogId && logStore.load(summaryLogId);
+    if (!log) { toast('Loggen gick inte att läsa.', true); return; }
+    const ok = await sendToDeveloper(log, gps, $(id), { ask: false });
+    if (!ok) return;
+    $('sum-share-btns').hidden = true;
+    $('sum-share-done').textContent = `Skickad ${gps ? 'med' : 'utan'} GPS. Tack!`;
+    $('sum-share-done').hidden = false;
+  });
+}
+$('sum-share-never').addEventListener('click', () => {
+  store.askShare = false;
+  $('sum-share').hidden = true;
+  toast('Appen frågar inte längre. Det går att ändra under Inställningar → Integritet.', false, 6000);
+});
+
 // ---------- Inställningar ----------
 function enterSettings() {
   renderInstall();
-  const k = store.key;
-  $('set-key-show').textContent = k ? `Nyckel: ${maskKey(k)}` : 'Ingen nyckel – rutter fungerar inte.';
-  $('set-share').hidden = !k;
   $('set-share-link').hidden = true;
-  $('set-key-delete').hidden = !k;
-  $('set-key-change').textContent = k ? 'Byt' : 'Lägg till';
   renderCoastShow();
   renderObdCard();
   const s = store.settings;
@@ -1865,7 +1844,7 @@ function enterSettings() {
   $('set-voice').checked = s.voice;
   const p = profile();
   $('set-prof-text').textContent = `${p.name} · ${describeVehicle(p)}`;
-  $('set-priv-text').textContent = `Statistik: ${dataSummary(store.consent).split(' ·')[0].toLowerCase()} · GPS: ${gpsSummary(store.consent).toLowerCase()}`;
+  $('set-priv-text').textContent = `Fråga efter körningen: ${store.askShare ? 'på' : 'av'} · ID ${store.anonId || '–'}`;
   $('set-coast-title').textContent = isTruck(p) ? 'Lastbilens rullning' : 'Bilens rullning';
 }
 $('set-profiles').addEventListener('click', () => show('profiles'));
@@ -1989,49 +1968,52 @@ const SEND_CONFIRM = {
     + 'Loggen används bara för att kalibrera appen. Du kan ta bort allt du skickat under Inställningar → Integritet.',
 };
 
-/** Skickar en logg med rådata till utvecklaren, efter en fråga. */
-async function sendToDeveloper(log, gps, btn) {
-  if (!confirm(gps ? SEND_CONFIRM.gps : SEND_CONFIRM.nogps)) return;
-  if (!readConsent(store.consent).anonId) store.consent = changeAnonId(store.consent);
-  const anonId = readConsent(store.consent).anonId;
+/** Skickar en logg med rådata till utvecklaren, efter en fråga om ask. Returnerar true när den är skickad. */
+async function sendToDeveloper(log, gps, btn, { ask = true } = {}) {
+  if (ask && !confirm(gps ? SEND_CONFIRM.gps : SEND_CONFIRM.nogps)) return false;
+  if (!store.anonId) store.anonId = newAnonId();
+  const anonId = store.anonId;
   const { shared, key } = keyFor(store.shared, anonId);
   store.shared = shared;
   const label = btn.textContent;
   btn.disabled = true;
   btn.textContent = 'Skickar…';
   try {
+    await rawClosing.get(log.id);
     const json = log.toJSON({ full: true });
     try { json.raw = await readRaw(log.id); } catch { json.raw = null; }
     const { bytes } = await sendLog({ json, gps, anonId, key, logId: log.id });
     store.shared = recordSent(store.shared, { logId: log.id, gps, at: Date.now(), bytes, anonId });
     toast(`Skickad ${gps ? 'med' : 'utan'} GPS (${fmtBytes(bytes)}). Tack!`);
-    enterLogs();
+    if (!$('logs').hidden) enterLogs();
+    btn.disabled = false;
+    btn.textContent = label;
+    return true;
   } catch (e) {
     toast(e.message || 'Loggen gick inte att skicka.', true, 6000);
     btn.disabled = false;
     btn.textContent = label;
+    return false;
   }
 }
 
 const fmtBytes = n => (n >= 1e6 ? `${(n / 1e6).toLocaleString('sv-SE', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1e3))} kB`);
 
-/** Länk till appen med nyckeln som parameter: ?key=… */
-function shareLinkWithKey() {
+/** Länk till appen, utan frågor och fragment. */
+function shareLink() {
   const url = new URL(location.href);
   url.hash = '';
   url.search = '';
-  url.searchParams.set('key', store.key);
   return url.toString();
 }
-$('set-key-share').addEventListener('click', async () => {
-  if (!store.key) return;
-  const link = shareLinkWithKey();
+$('set-app-share').addEventListener('click', async () => {
+  const link = shareLink();
   const field = $('set-share-link');
   field.value = link;
   field.hidden = false;
   try {
     if (navigator.share) {
-      await navigator.share({ title: 'Bromsfri körning', text: 'Appen som säger när du ska släppa gasen. Öppna länken så följer min nyckel med:', url: link });
+      await navigator.share({ title: 'Bromsfri körning', text: 'Appen som säger när du ska släppa gasen:', url: link });
       return;
     }
     await navigator.clipboard.writeText(link);
@@ -2044,12 +2026,6 @@ $('set-key-share').addEventListener('click', async () => {
   }
 });
 
-$('set-key-change').addEventListener('click', () => show('key'));
-$('set-key-delete').addEventListener('click', () => {
-  if (!confirm('Radera API-nyckeln från telefonen?')) return;
-  store.key = null;
-  enterSettings();
-});
 
 function renderCoastShow() {
   const m = model(), st = coastStats();
@@ -2652,63 +2628,23 @@ function endPreview(goBack = true) {
   if (goBack) back();
 }
 
-// ---------- Samtycke ----------
-$('cd-yes').addEventListener('click', () => { store.consent = setDataConsent(store.consent, true); show('consent-gps'); });
-$('cd-no').addEventListener('click', () => { store.consent = setDataConsent(store.consent, false); show('consent-gps'); });
-
-let gpsPick = 'nej';
-function enterConsentGps() {
-  gpsPick = readConsent(store.consent).gps?.level || 'nej';
-  $('cg-step').hidden = !onboarding;
-  $('cg-dots').hidden = !onboarding;
-  renderGpsLevels();
-}
-function renderGpsLevels() {
-  const fs = $('cg-levels');
-  fs.querySelectorAll('label').forEach(l => l.remove());
-  for (const [id, o] of Object.entries(GPS_LEVELS)) {
-    const on = id === gpsPick;
-    const label = document.createElement('label');
-    if (on) label.className = 'on';
-    label.innerHTML = `<input type="radio" name="gps" value="${id}"${on ? ' checked' : ''}><span><b>${esc(o.title)}</b><small>${esc(o.text)}</small></span>`;
-    label.querySelector('input').addEventListener('change', () => { gpsPick = id; renderGpsLevels(); fs.querySelector(`input[value="${id}"]`).focus(); });
-    fs.appendChild(label);
-  }
-  $('cg-save').textContent = onboarding
-    ? (gpsPick === 'nej' ? 'Fortsätt utan GPS-data' : 'Spara och fortsätt')
-    : 'Spara';
-}
-$('cg-save').addEventListener('click', () => {
-  store.consent = setGpsConsent(store.consent, gpsPick);
-  if (onboarding) finishOnboarding();
-  else { toast('Valet är sparat.'); back(); }
-});
-
 // ---------- Integritet ----------
 function enterPrivacy() {
-  const c = readConsent(store.consent);
-  $('pv-data').checked = !!c.data?.on;
-  $('pv-data-text').textContent = dataSummary(store.consent);
-  $('pv-gps-text').textContent = `${gpsSummary(store.consent)} · ändra nivå`;
-  $('pv-id').textContent = c.anonId || '–';
-  const at = [c.data?.at, c.gps?.at].filter(Boolean);
-  $('pv-when').textContent = at.length
-    ? `Senast ändrat ${new Date(Math.max(...at)).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short', year: 'numeric' })}.`
-    : '';
+  $('pv-ask').checked = store.askShare;
+  $('pv-id').textContent = store.anonId || '–';
 }
-$('pv-data').addEventListener('change', e => { store.consent = setDataConsent(store.consent, e.target.checked); enterPrivacy(); });
-$('pv-gps').addEventListener('click', () => show('consent-gps'));
+$('pv-ask').addEventListener('change', e => { store.askShare = e.target.checked; });
 $('pv-newid').addEventListener('click', () => {
-  store.consent = changeAnonId(store.consent);
+  store.anonId = newAnonId();
   enterPrivacy();
   toast('Nytt ID. Ny data kan inte kopplas till den gamla.');
 });
 $('pv-export').addEventListener('click', async () => {
-  const c = readConsent(store.consent);
   const s = readShared(store.shared);
   const data = {
-    consent: c,
-    note: 'Körloggar skickas bara när du trycker på Skicka under Exportera data. Den automatiska delningen är inte inkopplad än.',
+    anonId: store.anonId,
+    askAfterDrive: store.askShare,
+    note: 'Körloggar skickas bara när du trycker på Skicka, efter en körning eller under Exportera data.',
     sentFromThisPhone: s.sent.map(x => ({ ...x, at: new Date(x.at).toISOString() })),
     onServer: null,
   };
@@ -2731,31 +2667,23 @@ $('pv-delete').addEventListener('click', async () => {
 
 // ---------- Start ----------
 /**
- * Nyckel i länken (?key=… eller #key=…), t.ex. från en vän som delat appen.
- * Den sparas i telefonen och tas sedan bort ur adressfältet, så att den inte
- * ligger kvar i historiken eller syns om man delar skärmen.
+ * Äldre versioner delade appen med en API-nyckel i länken (?key=… eller
+ * #key=…) och sparade nyckeln i telefonen. Nyckeln finns nu på servern: en
+ * sådan nyckel tas bort ur adressfältet och ur telefonen och används inte.
  */
-function takeKeyFromUrl() {
-  let key = null;
+function dropOldKey() {
+  store.dropOldKey();
   try {
     const url = new URL(location.href);
-    const fromQuery = url.searchParams.get('key');
     const hash = new URLSearchParams(url.hash.replace(/^#/, ''));
-    const fromHash = hash.get('key');
-    key = (fromQuery || fromHash || '').trim() || null;
-    if (!key) return;
+    if (!url.searchParams.has('key') && !hash.has('key')) return;
     url.searchParams.delete('key');
     hash.delete('key');
     const rest = hash.toString();
     history.replaceState(null, '', url.pathname + url.search + (rest ? '#' + rest : ''));
-  } catch { return; }
-  if (key === store.key) return;
-  const had = !!store.key;
-  store.key = key;
-  // Toasten visas när första vyn är på plats
-  setTimeout(() => toast(had ? 'Nyckeln från länken har ersatt den tidigare.' : 'Nyckeln från länken är sparad i telefonen.'), 300);
+  } catch { /* adressen lämnas som den är */ }
 }
-takeKeyFromUrl();
+dropOldKey();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -2765,11 +2693,6 @@ applyTheme();
 if (!store.safetyAck) {
   onboarding = true;
   show('welcome');
-} else if (needsConsent(store.consent)) {
-  // Befintliga användare får frågan en gång när samtyckesskärmarna är nya
-  if (!store.onboarded) store.onboarded = true;
-  onboarding = true;
-  show('consent-data');
 } else {
   if (!store.onboarded) store.onboarded = true;
   // Resa som pågick när sidan laddades om: hämta samma rutt igen
@@ -2777,7 +2700,7 @@ if (!store.safetyAck) {
   show('home');
   if (trip && trip.stage && Date.now() - trip.at < TRIP_MAX_AGE) {
     const wasDriving = trip.stage === 'driving';
-    if (trip.dest && store.key) planRoute(trip.dest);
+    if (trip.dest) planRoute(trip.dest);
     if (wasDriving) toast('Sidan laddades om. Rutten är hämtad igen – tryck Starta för att fortsätta.', false, 7000);
   }
 }

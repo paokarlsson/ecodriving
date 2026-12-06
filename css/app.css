@@ -63,18 +63,16 @@ body {
 [hidden] { display: none !important; }
 a { color: var(--accent); }
 code { font-size: 0.9em; background: var(--surface); padding: 1px 5px; border-radius: var(--r-sm); }
-h1, h2, .display, .btn, .eyebrow, .brand, .step, output, b, strong { font-family: var(--display); }
+h1, h2, .display, .btn, .eyebrow, .brand, output, b, strong { font-family: var(--display); }
 h1 { font-size: 1.65rem; line-height: 1.2; font-weight: 600; margin: 0; }
 h1.display { font-size: 2.25rem; line-height: 1.1; letter-spacing: -0.015em; }
 h2 { font-size: 1.05rem; font-weight: 600; margin: 0 0 6px; }
 b, strong { font-weight: 600; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.eyebrow, .section-title, .step {
+.eyebrow, .section-title {
   display: block; font-family: var(--display); font-size: 13px; font-weight: 500;
   letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted);
 }
-.step { color: var(--teak); }
-:root[data-theme="dark"] .step { color: var(--approach); }
 .brand { font-size: 13px; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; color: var(--teak); flex: 1; }
 :root[data-theme="dark"] .brand { color: var(--approach); }
 .spacer { flex: 1; }
@@ -97,10 +95,10 @@ b, strong { font-weight: 600; }
 
 /* Vyer som ska rymmas på en skärm utan skroll (dimensionerat för 360×670).
    Blir det ändå för trångt skrollar bara texten, knapparna ligger kvar. */
-#welcome, #key, #overview, #drive, #summary, #consent-data, #consent-gps {
+#welcome, #overview, #drive, #summary {
   height: 100dvh; min-height: 0; overflow: hidden;
 }
-#welcome .content, #key .content, #overview .content, #summary .content, #consent-data .content, #consent-gps .content {
+#welcome .content, #overview .content, #summary .content {
   overflow-y: auto; min-height: 0;
 }
 
@@ -149,8 +147,6 @@ b, strong { font-weight: 600; }
 .card .btn + .btn { margin-left: 6px; }
 .card .eyebrow { margin-bottom: 8px; }
 ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; font-size: 15px; line-height: 22px; }
-.steps { padding-left: 1.3em; }
-.steps li { margin: 4px 0; }
 .hint { color: var(--muted); font-size: 14px; line-height: 22px; }
 .section-title { margin: 32px 0 8px; }
 
@@ -240,16 +236,6 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .anon-id { font-size: 20px; letter-spacing: .06em; }
 
 /* Samtycke */
-.dots { display: flex; gap: 4px; }
-.dots i { width: 24px; height: 4px; border-radius: var(--r-pill); background: var(--line); }
-.dots i.on { background: var(--accent); }
-.radio-cards { border: 0; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
-.radio-cards label { display: flex; gap: 16px; padding: 16px; border-radius: var(--r-md); border: 1px solid var(--line); cursor: pointer; }
-.radio-cards label.on { border: 2px solid var(--accent); background: var(--surface); padding: 15px; }
-.radio-cards input { flex: none; width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--accent); }
-.radio-cards span { display: flex; flex-direction: column; gap: 2px; }
-.radio-cards b { font-size: 17px; }
-.radio-cards small { font-size: 14px; line-height: 20px; color: var(--muted); }
 
 /* Listor */
 .list { list-style: none; padding: 0; margin: 4px 0; }
@@ -460,7 +446,7 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .rec-dot.small { display: inline-block; width: 9px; height: 9px; margin-right: 5px; vertical-align: 1px; }
 @keyframes recblink { 50% { opacity: 0.25; } }
 .share-link { width: 100%; margin-top: 8px; font: 13px/1.4 ui-monospace, Menlo, monospace; padding: 10px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
-#set-share { display: grid; gap: 6px; margin-top: 12px; }
+#set-share { display: grid; gap: 6px; }
 .json-box { width: 100%; min-height: 160px; font: 12px/1.4 ui-monospace, Menlo, monospace; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg); color: var(--fg); padding: 8px; }
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 .stat { background: var(--surface); border-radius: var(--r-md); padding: 16px; min-width: 0; }
@@ -483,10 +469,6 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 .list li > button.pick:disabled { opacity: 0.55; cursor: default; }
-
-#key .content:first-of-type { font-size: 16px; }
-#key .content:first-of-type > p { margin: 4px 0 6px; }
-#key .field { margin: 8px 0 0; }
 
 /* OBD-dosa i inställningar */
 .obd-card { display: grid; gap: 12px; }
@@ -536,3 +518,8 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
   .spinner { animation-duration: 2s; }
   #d-stop.holding { transition: none; }
 }
+
+/* Frivillig delning efter körningen */
+#sum-share { display: grid; gap: 10px; margin-top: 16px; }
+#sum-share p { margin: 0; }
+#sum-share-never { justify-self: start; }

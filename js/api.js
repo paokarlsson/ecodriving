@@ -1,7 +1,10 @@
 // Externa tjänster: OpenRouteService (HeiGIT) och Open-Meteo Elevation.
-// Nyckeln skickas bara till api.heigit.org.
+// OpenRouteService nås via utvecklarens server (apps-backend, src/ors.js),
+// som har nyckeln och skickar anropen vidare till api.heigit.org utan att
+// spara något. Ingen användare behöver en egen nyckel.
+import { BACKEND_URL } from './backend.js';
 
-export const ORS_BASE = 'https://api.heigit.org';
+export const ORS_BASE = `${BACKEND_URL}/ors/bromsfri`;
 const DIRECTIONS = '/openrouteservice/v2/directions/driving-car/geojson';
 const GEOCODE = '/pelias/v1/search';
 const AUTOCOMPLETE = '/pelias/v1/autocomplete';
@@ -12,8 +15,8 @@ export class ApiError extends Error {
 }
 
 function mapError(status) {
-  if (status === 401 || status === 403) return new ApiError('key', 'Ogiltig API-nyckel');
-  if (status === 429) return new ApiError('quota', 'Kvoten är slut (2 000 rutter/dag eller 40/min)');
+  if (status === 401 || status === 403) return new ApiError('key', 'Rutttjänsten tar inte emot anrop just nu');
+  if (status === 429) return new ApiError('quota', 'Rutttjänsten har för många anrop just nu. Vänta en stund, eller försök i morgon om dagens kvot är slut.');
   if (status === 404) return new ApiError('route', 'Ingen rutt hittades');
   return new ApiError('server', `Tjänsten svarade med fel ${status}`);
 }
@@ -42,7 +45,7 @@ async function call(url, opts) {
  * bilen; hittar tjänsten ingen sådan rutt görs ett nytt försök utan riktning.
  * Returnerar GeoJSON-featurens koordinater [[lon, lat, ele]] och sammanfattning.
  */
-export async function getRoute(key, from, to, { signal } = {}) {
+export async function getRoute(from, to, { signal } = {}) {
   const heading = from.heading != null && Number.isFinite(from.heading) ? from.heading : null;
   const body = {
     coordinates: [[from.lon, from.lat], [to.lon, to.lat]],
@@ -54,7 +57,6 @@ export async function getRoute(key, from, to, { signal } = {}) {
     method: 'POST',
     signal,
     headers: {
-      'Authorization': key,
       'Content-Type': 'application/json',
       'Accept': 'application/geo+json, application/json',
     },
@@ -91,11 +93,11 @@ const LAYER = {
  * [{name, lat, lon, kind, distance (m) | null}], närmast fokus först bland
  * lika bra träffar (Pelias egen ordning behålls annars).
  */
-export async function geocode(key, text, focus = null, { signal, partial = false, size = 10 } = {}) {
+export async function geocode(text, focus = null, { signal, partial = false, size = 10 } = {}) {
   const p = new URLSearchParams({ text, 'boundary.country': 'SE' });
   if (!partial) p.set('size', String(size));   // autocomplete tar inte size
   if (focus) { p.set('focus.point.lat', focus.lat.toFixed(4)); p.set('focus.point.lon', focus.lon.toFixed(4)); }
-  const json = await call(`${ORS_BASE}${partial ? AUTOCOMPLETE : GEOCODE}?${p}`, { signal, headers: { 'Authorization': key } });
+  const json = await call(`${ORS_BASE}${partial ? AUTOCOMPLETE : GEOCODE}?${p}`, { signal });
   return (json.features || []).slice(0, size).map(f => {
     const lat = f.geometry.coordinates[1], lon = f.geometry.coordinates[0];
     const label = f.properties?.label || f.properties?.name || 'Okänd plats';
@@ -106,12 +108,6 @@ export async function geocode(key, text, focus = null, { signal, partial = false
       distance: focus ? haversine(focus.lat, focus.lon, lat, lon) : null,
     };
   });
-}
-
-/** Testanrop: en kort rutt i Stockholm. */
-export async function testKey(key) {
-  await getRoute(key, { lat: 59.3326, lon: 18.0649 }, { lat: 59.3340, lon: 18.0700 });
-  return true;
 }
 
 /** Höjd för godtyckliga punkter (gratis, ingen nyckel). points = [[lat, lon]]. */

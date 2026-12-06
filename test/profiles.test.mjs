@@ -112,34 +112,17 @@ test('mål framåt och tidslinje', () => {
   assert.equal(tr.coast, null);
 });
 
-import { needsConsent, setDataConsent, setGpsConsent, changeAnonId, readConsent, newAnonId, CONSENT_VERSION, dataSummary, gpsSummary } from '../js/consent.js';
+import { newAnonId, readAnonId } from '../js/anonid.js';
 
-test('samtycke: frågas tills båda valen är gjorda', () => {
-  assert.equal(needsConsent(null), true);
-  let c = setDataConsent(null, true, 1000);
-  assert.equal(needsConsent(c), true);
-  assert.match(c.anonId, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
-  c = setGpsConsent(c, 'vag', 2000);
-  assert.equal(needsConsent(c), false);
-  assert.deepEqual(c.data, { on: true, at: 1000, version: CONSENT_VERSION });
-  assert.deepEqual(c.gps, { level: 'vag', at: 2000, version: CONSENT_VERSION });
-  assert.equal(dataSummary(c), 'Delas · statistik om signaler och körvyn');
-  assert.equal(gpsSummary(c), 'Bara vägdata');
-  // Äldre textversion → fråga igen
-  assert.equal(needsConsent({ ...c, gps: { ...c.gps, version: 0 } }), true);
-});
-
-test('samtycke: okänd GPS-nivå blir "Dela inte", byt ID', () => {
-  const c = setGpsConsent(null, 'allt', 1);
-  assert.equal(c.gps.level, 'nej');
-  assert.equal(gpsSummary(readConsent(null)), 'Dela inte');
-  assert.equal(dataSummary(null), 'Delas inte');
+test('anonymt ID: format och inläsning', () => {
   let i = 0;
   const seq = () => (i++ % 32) / 32;
   assert.equal(newAnonId(seq), 'ABCD-EFGH');
-  const d = changeAnonId(c);
-  assert.notEqual(d.anonId, c.anonId);
-  assert.deepEqual(d.gps, c.gps);
+  assert.match(newAnonId(), /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  assert.equal(readAnonId(null), null);
+  assert.equal(readAnonId({ anonId: '' }), null);
+  // Äldre versioner sparade också val för automatisk delning bredvid ID:t
+  assert.equal(readAnonId({ data: { on: true }, gps: { level: 'vag' }, anonId: 'K7F3-92QX' }), 'K7F3-92QX');
 });
 
 import { DriveEngine } from '../js/drive.js';

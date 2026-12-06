@@ -1,5 +1,7 @@
 // Lokal lagring i telefonens webbläsare. Allt är frivilligt: om lagringen
 // är blockerad fungerar appen ändå, men inget sparas.
+import { readAnonId } from './anonid.js';
+
 const P = 'bromsfri.';
 
 function get(k, fallback = null) {
@@ -26,8 +28,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
 });
 
 export const store = {
-  get key() { return get('orsKey'); },
-  set key(v) { set('orsKey', v || null); },
+  /** Äldre versioner sparade en egen OpenRouteService-nyckel här. Den behövs inte längre. */
+  dropOldKey() { set('orsKey', null); set('keySkipped', null); },
   get calibration() { return get('calibration'); },
   set calibration(v) { set('calibration', v); },
   get settings() { return { ...DEFAULT_SETTINGS, ...(get('settings') || {}) }; },
@@ -61,35 +63,30 @@ export const store = {
   set elevMap(v) { set('elevMap', v); },
   get favorites() { return get('favorites', []); },
   set favorites(v) { set('favorites', v); },
+  /** Fråga efter varje körning om den ska skickas till utvecklaren. */
+  get askShare() { return get('askShare', true); },
+  set askShare(v) { set('askShare', v ? null : false); },
   get onboarded() { return get('onboarded', false); },
   set onboarded(v) { set('onboarded', v); },
   get installDismissed() { return get('installDismissed', 0); },
   set installDismissed(v) { set('installDismissed', v); },
   get safetyAck() { return get('safetyAck', false); },
   set safetyAck(v) { set('safetyAck', v); },
-  get keySkipped() { return get('keySkipped', false); },
-  set keySkipped(v) { set('keySkipped', v); },
   /** Profiler (fordon och körvy), se profiles.js. null = standardprofilerna. */
   get profiles() { return get('profiles'); },
   set profiles(v) { set('profiles', v); },
   get activeProfile() { return get('activeProfile'); },
   set activeProfile(v) { set('activeProfile', v); },
   /**
-   * Samtycken, se consent.js: {data: {on, at, version}, gps: {level, at, version}, anonId}.
-   * Sparas bara i telefonen tills det finns en server att skicka till.
+   * Det anonyma ID:t för skickade körloggar (anonid.js). Det sparas under
+   * 'consent', där äldre versioner också sparade val för en automatisk delning.
    */
-  get consent() { return get('consent'); },
-  set consent(v) { set('consent', v); },
+  get anonId() { return readAnonId(get('consent')); },
+  set anonId(v) { set('consent', v ? { anonId: v } : null); },
   /** Körloggar skickade till utvecklaren, se upload.js: {ids: [{anonId, key}], sent: [{logId, gps, at, bytes, anonId}]}. */
   get shared() { return get('shared'); },
   set shared(v) { set('shared', v); },
 };
-
-export function maskKey(k) {
-  if (!k) return '';
-  if (k.length <= 8) return '••••';
-  return k.slice(0, 4) + '••••••' + k.slice(-4);
-}
 
 // Vägdata per kartcell, så att samma område inte hämtas igen.
 // OSM ändras sällan; 30 dagar räcker. Blir lagringen full rensas de äldsta.
