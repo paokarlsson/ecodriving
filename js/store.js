@@ -26,8 +26,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
 });
 
 export const store = {
-  get key() { return get('orsKey'); },
-  set key(v) { set('orsKey', v || null); },
+  /** Äldre versioner sparade en egen OpenRouteService-nyckel här. Den behövs inte längre. */
+  dropOldKey() { set('orsKey', null); set('keySkipped', null); },
   get calibration() { return get('calibration'); },
   set calibration(v) { set('calibration', v); },
   get settings() { return { ...DEFAULT_SETTINGS, ...(get('settings') || {}) }; },
@@ -67,8 +67,6 @@ export const store = {
   set installDismissed(v) { set('installDismissed', v); },
   get safetyAck() { return get('safetyAck', false); },
   set safetyAck(v) { set('safetyAck', v); },
-  get keySkipped() { return get('keySkipped', false); },
-  set keySkipped(v) { set('keySkipped', v); },
   /** Profiler (fordon och körvy), se profiles.js. null = standardprofilerna. */
   get profiles() { return get('profiles'); },
   set profiles(v) { set('profiles', v); },
@@ -84,12 +82,6 @@ export const store = {
   get shared() { return get('shared'); },
   set shared(v) { set('shared', v); },
 };
-
-export function maskKey(k) {
-  if (!k) return '';
-  if (k.length <= 8) return '••••';
-  return k.slice(0, 4) + '••••••' + k.slice(-4);
-}
 
 // Vägdata per kartcell, så att samma område inte hämtas igen.
 // OSM ändras sällan; 30 dagar räcker. Blir lagringen full rensas de äldsta.

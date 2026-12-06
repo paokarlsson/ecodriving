@@ -6,7 +6,7 @@
 // sparar ett hashvärde av den vid första loggen, och sedan kan bara samma
 // nyckel lägga till, lista eller ta bort det ID:ts loggar.
 
-export const BACKEND_URL = 'https://the-driver-voice.passanger-voice.workers.dev';
+import { BACKEND_URL } from './backend.js';
 const APP = 'bromsfri';
 
 // Kolumner och nycklar som pekar ut var bilen har varit. Kursen tas också

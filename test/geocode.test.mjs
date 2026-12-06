@@ -12,7 +12,7 @@ const F = (label, layer, lat, lon) => ({ geometry: { coordinates: [lon, lat] }, 
 
 test('sökningen begränsas till Sverige och ger typ och avstånd', async () => {
   const urls = stubFetch([F('Storgatan 12, Östersund, Sverige', 'address', 63.18, 14.64), F('Brunflo, JA, Sverige', 'locality', 63.08, 14.82)]);
-  const res = await geocode('k', 'Storgatan 12', { lat: 63.1758, lon: 14.605 });
+  const res = await geocode('Storgatan 12', { lat: 63.1758, lon: 14.605 });
   assert.match(urls[0], /\/pelias\/v1\/search\?/);
   assert.match(urls[0], /boundary\.country=SE/);
   assert.match(urls[0], /size=10/);
@@ -24,8 +24,17 @@ test('sökningen begränsas till Sverige och ger typ och avstånd', async () => 
 
 test('medan man skriver används autocomplete', async () => {
   const urls = stubFetch([F('Brunflo, JA, Sverige', 'locality', 63.08, 14.82)]);
-  const res = await geocode('k', 'Brunf', null, { partial: true });
+  const res = await geocode('Brunf', null, { partial: true });
   assert.match(urls[0], /\/pelias\/v1\/autocomplete\?/);
   assert.match(urls[0], /boundary\.country=SE/);
   assert.equal(res[0].distance, null);
+});
+
+test('anropen går till utvecklarens server, utan nyckel', async () => {
+  const urls = [];
+  const inits = [];
+  globalThis.fetch = async (url, init = {}) => { urls.push(url); inits.push(init); return { ok: true, json: async () => ({ features: [] }) }; };
+  await geocode('Kungsgatan');
+  assert.match(urls[0], /^https:\/\/the-driver-voice\.[^/]+\/ors\/bromsfri\/pelias\/v1\/search\?/);
+  assert.equal(inits[0].headers?.Authorization, undefined);
 });

@@ -102,28 +102,7 @@
         <button class="btn" id="pv-export">Hämta en kopia av det jag delat</button>
         <button class="btn danger-outline" id="pv-delete">Ta bort allt jag har delat</button>
       </div>
-      <p class="hint">Valen ovan sparas i telefonen och används när den automatiska delningen kopplas på. Körloggar skickas bara när du själv trycker på Skicka under Exportera data, och ”Ta bort allt” tar bort dem från servern. <span id="pv-when"></span></p>
-    </div>
-  </section>
-
-  <!-- Koppla OpenRouteService -->
-  <section class="screen" id="key" hidden>
-    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>API-nyckel</h1></header>
-    <div class="content">
-      <p>Rutt och höjddata kommer från OpenRouteService. Nyckeln är gratis, sparas bara i den här telefonen och skickas bara till <code>api.heigit.org</code>.</p>
-      <ol class="steps">
-        <li><strong>Skapa ett gratiskonto</strong> på <a href="https://account.heigit.org" target="_blank" rel="noopener">account.heigit.org</a>.</li>
-        <li><strong>Skapa en nyckel</strong> (Standard, gratis: 2 000 rutter/dag).</li>
-        <li><strong>Klistra in den här:</strong></li>
-      </ol>
-      <label class="field">
-        <span>API-nyckel</span>
-        <input id="key-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Klistra in nyckeln">
-      </label>
-      <div id="key-status" class="status" hidden></div>
-    </div>
-    <div class="actions">
-      <button class="btn primary" id="key-save">Testa och spara</button>
+      <p class="hint">Valen ovan sparas i telefonen och används när den automatiska delningen kopplas på. Körloggar skickas bara när du själv trycker på Skicka under Exportera data, och ”Ta bort allt” tar bort dem från servern. Sökningar och rutter (söktexten, din position och målet) går via utvecklarens server till OpenRouteService; servern skickar dem vidare och sparar inget. <span id="pv-when"></span></p>
     </div>
   </section>
 
@@ -162,10 +141,6 @@
           <button class="btn small primary" id="install-btn" hidden>Installera</button>
           <button class="btn small ghost" id="install-later">Inte nu</button>
         </div>
-      </div>
-      <div id="home-nokey" class="card" hidden>
-        <p>Sökning efter mål kräver en API-nyckel från OpenRouteService. Lägg till den under Inställningar.</p>
-        <button class="btn small" id="home-addkey">Öppna Inställningar</button>
       </div>
       <ul id="search-results" class="list"></ul>
       <h2 class="section-title" id="fav-title" hidden>Favoriter</h2>
@@ -378,17 +353,12 @@
         <button class="row-item" id="set-profiles"><span><b>Profiler och körvy</b><small id="set-prof-text"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
         <button class="row-item" id="set-privacy"><span><b>Integritet</b><small id="set-priv-text"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
-      <h2 class="section-title">API-nyckel</h2>
+      <h2 class="section-title">Dela appen</h2>
       <div class="card">
-        <p id="set-key-show">Ingen nyckel</p>
-        <div class="row">
-          <button class="btn small" id="set-key-change">Byt</button>
-          <button class="btn small ghost" id="set-key-delete">Radera</button>
-        </div>
-        <div id="set-share" hidden>
-          <button class="btn small" id="set-key-share">Dela appen med nyckeln</button>
-          <small class="hint">Länken innehåller nyckeln. Alla som öppnar den använder din nyckel och delar på din dagskvot (2 000 rutter per dag).</small>
-          <input id="set-share-link" class="share-link" type="text" readonly hidden aria-label="Länk med nyckel">
+        <div id="set-share">
+          <button class="btn small" id="set-app-share">Dela appen</button>
+          <small class="hint">Sökning och rutter fungerar direkt, utan konto eller nyckel.</small>
+          <input id="set-share-link" class="share-link" type="text" readonly hidden aria-label="Länk till appen">
         </div>
       </div>
 

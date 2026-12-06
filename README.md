@@ -6,7 +6,7 @@ Webbapp som säger till när du ska släppa gasen, så att bilen rullar ner till
 
 ## Så fungerar det
 
-1. **Rutt** hämtas med höjddata från OpenRouteService (`api.heigit.org/openrouteservice/v2/...`).
+1. **Rutt** hämtas med höjddata från OpenRouteService (HeiGIT), via utvecklarens server (se *Nyckeln till OpenRouteService* nedan).
 2. **Vägdata** längs rutten hämtas från OpenStreetMap via Overpass: `maxspeed`, trafikljus, stopp- och väjningsplikt och rondeller.
    - Rutten delas i rutor på ca 500 m som sparas i telefonen i 30 dagar. De första 3 km hämtas först i egna, små anrop; därefter går Starta att trycka på och resten hämtas i bakgrunden. När den kommer läggs trafikljus och gränser längre fram till i den pågående körningen (händelsen `osm-complete` i körloggen).
    - Har början inte kommit inom 15 s (t.ex. när alla servrar hänger) går det ändå att starta, med bara kurvor; vägdata läggs till om den kommer.
@@ -19,10 +19,19 @@ Webbapp som säger till när du ska släppa gasen, så att bilen rullar ner till
 
 - Öppna sidan i Chrome (Android) eller Safari (iPhone) och installera den. På Android och i Chrome/Edge på datorn visar startsidan en knapp *Installera*; på iPhone visar den hur man väljer *Dela → Lägg till på hemskärmen*. Samma ruta finns under Inställningar så länge appen inte är installerad. Installerad startar appen i helskärm och öppnas utan täckning.
 - Första gången visas säkerhetsinformationen och sedan två frågor om samtycke (se *Samtycke och integritet*). Därefter kommer man till startsidan. Säkerhetsinformationen finns sedan under Inställningar → Övrigt.
-- *Kör utan rutt* fungerar utan nyckel. För att söka mål behövs en API-nyckel: skapa en gratis nyckel på [account.heigit.org](https://account.heigit.org) och lägg till den under **Inställningar → API-nyckel**. Söker man utan nyckel hänvisar startsidan dit. Nyckeln sparas bara i telefonens webbläsare (`localStorage`) och skickas bara till `api.heigit.org`.
-- **Dela med vänner:** en länk med nyckeln som parameter, `https://<användare>.github.io/<repo>/?key=DIN_NYCKEL` (eller `#key=…`), sparar nyckeln i mottagarens telefon och tas sedan bort ur adressfältet. Knappen *Dela appen med nyckeln* under Inställningar skapar länken. Alla som använder länken delar på nyckelns dagskvot.
+- Sökning och rutter fungerar direkt, utan konto eller nyckel (se nedan).
+- **Dela med vänner:** *Inställningar → Dela appen* delar en länk till appen. Gamla länkar med `?key=…` eller `#key=…` fungerar fortfarande: nyckeln tas bort ur adressfältet och används inte.
 - Plats frågas första gången man söker ett mål eller startar en körning; rörelsesensorerna (iPhone) när körningen startar.
 - Det finns inget rullprov att göra: appen lär sig hur bilen rullar under körning.
+
+## Nyckeln till OpenRouteService
+
+Rutter och adressökning kommer från OpenRouteService, som drivs av HeiGIT. Nyckeln finns i utvecklarens server, samma Worker som The Driver använder ([apps-backend](https://github.com/paokarlsson/apps-backend), `src/ors.js`). Appen skickar sina anrop dit (`/ors/bromsfri/…`, se `js/api.js`), och servern lägger till nyckeln och skickar dem vidare till `api.heigit.org`.
+
+- **Vad som passerar servern:** söktexten, positionen som sökningen utgår från, och rutternas start och mål. Servern sparar inget av det. Det står också under *Inställningar → Integritet*.
+- **Kvoten** gäller nyckeln och delas av alla som använder appen. Är den slut, eller kommer det för många anrop från samma telefon (högst 60 i minuten), säger appen att rutttjänsten har för många anrop just nu.
+- **Äldre versioner** bad varje användare om en egen nyckel. Den tas bort ur telefonen när appen startar (`bromsfri.orsKey`).
+- **Servern måste ha nyckeln** innan den här versionen av appen publiceras: `npx wrangler secret put ORS_API_KEY` och `npx wrangler deploy` i apps-backend. Annars hittar appen ingen rutt.
 
 ## Profiler: bil eller lastbil, och din egen körvy
 
@@ -59,7 +68,7 @@ Efter säkerhetsinformationen frågar appen två saker, var för sig:
 1. **Anonym användardata** (steg 1 av 2): statistik om signaler, rullmodellens värden, sparat bränsle, valda delar i körvyn, fordonstyp och vikt, telefonmodell, appversion och krascher. Aldrig position, rutter, resmål, namn, e-post eller API-nyckel. *Dela anonym statistik* och *Dela inte* är lika stora knappar.
 2. **GPS-data** (steg 2 av 2): *Dela inte* (förvalt), *Bara vägdata* (kurvor, backar och släpp-punkter i kartrutor om 25 m, utan tider och hela spår) eller *Hela körspåret* (de första och sista 500 m av varje resa tas bort).
 
-Valen sparas i telefonen med tid och textversion (`bromsfri.consent`, se `js/consent.js`) tillsammans med ett slumpat ID (t.ex. `K7F3-92QX`). **Den automatiska delningen är inte inkopplad än**: servern kopplas på senare och ska bara läsa valen därifrån. Det som skickas i dag är körloggar som användaren själv skickar (se *Skicka till utvecklaren* nedan). Höjs `CONSENT_VERSION` när texterna ändras ställs frågorna igen. Användare som redan hade appen får frågorna en gång vid nästa start.
+Valen sparas i telefonen med tid och textversion (`bromsfri.consent`, se `js/consent.js`) tillsammans med ett slumpat ID (t.ex. `K7F3-92QX`). **Den automatiska delningen är inte inkopplad än**: servern kopplas på senare och ska bara läsa valen därifrån. Det som skickas i dag är körloggar som användaren själv skickar (se *Skicka till utvecklaren* nedan), och sökningar och rutter, som servern skickar vidare till OpenRouteService utan att spara dem (se *Nyckeln till OpenRouteService*). Höjs `CONSENT_VERSION` när texterna ändras ställs frågorna igen. Användare som redan hade appen får frågorna en gång vid nästa start.
 
 **Inställningar → Integritet** visar och ändrar valen, byter ID och har *Hämta en kopia av det jag delat* (laddar ner valen, de skickade loggarna och serverns lista som JSON) och *Ta bort allt jag har delat* (tar bort alla skickade loggar från servern, från alla ID:n telefonen har använt). Platshållarna [LAGRINGSTID] och [PERSONUPPGIFTSANSVARIG] i GPS-texten ska fyllas i innan delningen kopplas på.
 
@@ -161,7 +170,7 @@ Varje riktig körning sparar också all rådata i telefonens databas (IndexedDB,
 
 ## Kör utan rutt
 
-*Kör utan rutt* på startsidan ger samma körvy som med rutt, utan resmål och utan OpenRouteService-nyckel. Allt loggas som vid en vanlig körning (logg och rådata), och rullmodellen, gyrot och bränslemodellen lär sig som vanligt.
+*Kör utan rutt* på startsidan ger samma körvy som med rutt, utan resmål och utan anrop till OpenRouteService. Allt loggas som vid en vanlig körning (logg och rådata), och rullmodellen, gyrot och bränslemodellen lär sig som vanligt.
 
 - **Vägnätet** runt bilen (alla körbara vägar, ca 1,3 km åt varje håll) hämtas från Overpass i samma rutor som vägdatan för rutter, närmast först, och sparas i telefonen i 30 dagar (eget förråd, `osmnet1.`). Vägnät längre bort än ca 2,6 km släpps under körningen.
 - **Vägen framåt** (`js/horizon.js`): bilen matchas mot närmaste väg som går åt färdriktningen (enkelriktat respekteras). Därifrån följer appen samma väg, annars samma vägnamn, annars den väg som går rakt fram (högst 45° sväng och minst 30° rakare än nästa). In- och utfarter (`service`, `track`) räknas inte som val. Vägen framåt slutar efter 1,5 km, i en T-korsning, där två vägar är lika raka, strax in i en rondell eller där vägen tar slut.
@@ -214,7 +223,8 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/osm.js` | Overpass-frågor, `maxspeed`, fartmål |
 | `js/calibration.js` | Rullprovets beräkning (används inte längre i appen) och beskrivning av modellen |
 | `js/drive.js` | Körmotorn: väljer styrande mål, signaler, pausning, statistik |
-| `js/api.js` | OpenRouteService (rutt, geokodning) och Open-Meteo (höjd) |
+| `js/api.js` | OpenRouteService (rutt, geokodning) via utvecklarens server, och Open-Meteo (höjd) |
+| `js/backend.js` | utvecklarens server (apps-backend) |
 | `js/sensors.js`, `js/audio.js`, `js/mapview.js` | Webbläsarens sensorer, ljud/röst, karta på canvas |
 | `js/app.js` | Vyer och flöden |
 | `js/rawstore.js` | Rådata (GPS, gyro, accelerometer, kompass, API-svar) i IndexedDB |
