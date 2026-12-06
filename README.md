@@ -18,7 +18,7 @@ Webbapp som säger till när du ska släppa gasen, så att bilen rullar ner till
 ## Kom igång
 
 - Öppna sidan i Chrome (Android) eller Safari (iPhone) och installera den. På Android och i Chrome/Edge på datorn visar startsidan en knapp *Installera*; på iPhone visar den hur man väljer *Dela → Lägg till på hemskärmen*. Samma ruta finns under Inställningar så länge appen inte är installerad. Installerad startar appen i helskärm och öppnas utan täckning.
-- Första gången visas säkerhetsinformationen och sedan två frågor om samtycke (se *Samtycke och integritet*). Därefter kommer man till startsidan. Säkerhetsinformationen finns sedan under Inställningar → Övrigt.
+- Första gången visas säkerhetsinformationen, och därefter kommer man direkt till startsidan. Inga frågor om samtycke ställs i förväg: efter en körning frågar sammanfattningen om man vill skicka den (se *Samtycke och integritet*). Säkerhetsinformationen finns sedan under Inställningar → Övrigt.
 - Sökning och rutter fungerar direkt, utan konto eller nyckel (se nedan).
 - **Dela med vänner:** *Inställningar → Dela appen* delar en länk till appen. Gamla länkar med `?key=…` eller `#key=…` fungerar fortfarande: nyckeln tas bort ur adressfältet och används inte.
 - Plats frågas första gången man söker ett mål eller startar en körning; rörelsesensorerna (iPhone) när körningen startar.
@@ -63,12 +63,15 @@ Instruktionen tar den höjd som blir över när de valda delarna fått plats: ri
 
 ## Samtycke och integritet
 
-Efter säkerhetsinformationen frågar appen två saker, var för sig:
+Appen frågar inget om delning när den startas första gången. Delning är frivillig och sker en körning i taget:
 
-1. **Anonym användardata** (steg 1 av 2): statistik om signaler, rullmodellens värden, sparat bränsle, valda delar i körvyn, fordonstyp och vikt, telefonmodell, appversion och krascher. Aldrig position, rutter, resmål, namn, e-post eller API-nyckel. *Dela anonym statistik* och *Dela inte* är lika stora knappar.
-2. **GPS-data** (steg 2 av 2): *Dela inte* (förvalt), *Bara vägdata* (kurvor, backar och släpp-punkter i kartrutor om 25 m, utan tider och hela spår) eller *Hela körspåret* (de första och sista 500 m av varje resa tas bort).
+- **Efter körningen** visar sammanfattningen ett kort, *Vill du skicka körningen till utvecklaren?*, med *Skicka med GPS*, *Skicka utan GPS* och *Fråga inte efter körningar*. Kortet säger vad som följer med i varje fall, så knappen är svaret och ingen extra fråga visas. Trycker man *Klar* skickas inget. Loggen skickas på samma sätt som från Exportera data (se *Skicka till utvecklaren* nedan).
+- **Fråga inte efter körningar** döljer kortet (`bromsfri.askShare`). Det slås på igen under *Inställningar → Integritet → Fråga efter körningen*.
+- **Under Exportera data** går varje sparad logg att skicka i efterhand, efter en fråga.
 
-Valen sparas i telefonen med tid och textversion (`bromsfri.consent`, se `js/consent.js`) tillsammans med ett slumpat ID (t.ex. `K7F3-92QX`). **Den automatiska delningen är inte inkopplad än**: servern kopplas på senare och ska bara läsa valen därifrån. Det som skickas i dag är körloggar som användaren själv skickar (se *Skicka till utvecklaren* nedan), och sökningar och rutter, som servern skickar vidare till OpenRouteService utan att spara dem (se *Nyckeln till OpenRouteService*). Höjs `CONSENT_VERSION` när texterna ändras ställs frågorna igen. Användare som redan hade appen får frågorna en gång vid nästa start.
+Sökningar och rutter går via utvecklarens server, som skickar dem vidare till OpenRouteService utan att spara dem (se *Nyckeln till OpenRouteService*).
+
+Integritet har också valen för en **automatisk delning** som inte är inkopplad än: *Anonym användardata* (statistik om signaler, rullmodellens värden, sparat bränsle, valda delar i körvyn, fordonstyp och vikt, telefonmodell, appversion och krascher) och *GPS-data* (*Dela inte*, förvalt, *Bara vägdata* i kartrutor om 25 m, eller *Hela körspåret* utan de första och sista 500 m). Båda är av tills användaren slår på dem där. Valen sparas med tid och textversion (`bromsfri.consent`, se `js/consent.js`) tillsammans med ett slumpat ID (t.ex. `K7F3-92QX`), och servern ska bara läsa valen därifrån när delningen kopplas på.
 
 **Inställningar → Integritet** visar och ändrar valen, byter ID och har *Hämta en kopia av det jag delat* (laddar ner valen, de skickade loggarna och serverns lista som JSON) och *Ta bort allt jag har delat* (tar bort alla skickade loggar från servern, från alla ID:n telefonen har använt). Platshållarna [LAGRINGSTID] och [PERSONUPPGIFTSANSVARIG] i GPS-texten ska fyllas i innan delningen kopplas på.
 
@@ -142,7 +145,7 @@ Varje körning sparas i telefonen (de 10 senaste). Exporten finns bara under Ins
 
 ### Skicka till utvecklaren
 
-Två knappar under varje logg skickar den, efter en fråga, till samma Worker som The Driver använder ([apps-backend](https://github.com/paokarlsson/apps-backend), `PUT /logs/bromsfri/…`). Loggen skickas med all rådata och gzippas i telefonen (`js/upload.js`).
+Kortet i sammanfattningen efter en körning, och två knappar under varje logg i Exportera data (efter en fråga), skickar loggen till samma Worker som The Driver använder ([apps-backend](https://github.com/paokarlsson/apps-backend), `PUT /logs/bromsfri/…`). Loggen skickas med all rådata och gzippas i telefonen (`js/upload.js`).
 
 - **Med GPS:** hela loggen som den är, med spåret från start till mål och resmålet.
 - **Utan GPS:** koordinater (`lat`, `lon`), kurs (`heading`), resmål, vägnamn (`name`), kompassen, API-svaren (rutt och vägdata) och höjdprofilens koordinater tas bort. Fart, höjd, sträcka längs rutten, tider, sensorer och OBD är kvar, eftersom kalibreringen behöver dem.

@@ -61,6 +61,9 @@ export const store = {
   set elevMap(v) { set('elevMap', v); },
   get favorites() { return get('favorites', []); },
   set favorites(v) { set('favorites', v); },
+  /** Fråga efter varje körning om den ska skickas till utvecklaren. */
+  get askShare() { return get('askShare', true); },
+  set askShare(v) { set('askShare', v ? null : false); },
   get onboarded() { return get('onboarded', false); },
   set onboarded(v) { set('onboarded', v); },
   get installDismissed() { return get('installDismissed', 0); },

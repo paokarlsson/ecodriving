@@ -36,36 +36,9 @@
     </div>
   </section>
 
-  <!-- Samtycke 1 av 2: anonym användardata -->
-  <section class="screen" id="consent-data" hidden>
-    <header class="bar"><span class="step">Steg 1 av 2</span><span class="spacer"></span><span class="dots" aria-hidden="true"><i class="on"></i><i></i></span></header>
-    <div class="content">
-      <h1>Hjälp till att göra appen bättre</h1>
-      <p class="lead">Vill du dela anonym statistik? Den visar vilka signaler som fungerar och vilka delar av körvyn som används.</p>
-      <div class="card outline">
-        <span class="eyebrow">Det här delas</span>
-        <ul class="plain">
-          <li>Hur många signaler som följdes och hur snabbt</li>
-          <li>Hur fordonet rullar (rullmodellens värden) och sparat bränsle</li>
-          <li>Valda delar i körvyn, fordonstyp och vikt</li>
-          <li>Telefonmodell, appversion och krascher</li>
-        </ul>
-      </div>
-      <div class="card">
-        <span class="eyebrow">Det här delas aldrig</span>
-        <p>Position, rutter och resmål · namn, e-post och API-nyckel</p>
-      </div>
-      <p class="hint">Datan knyts bara till ett slumpat ID som du kan byta. Du kan ändra dig när som helst under Inställningar → Integritet.</p>
-    </div>
-    <div class="actions">
-      <button class="btn primary" id="cd-yes">Dela anonym statistik</button>
-      <button class="btn" id="cd-no">Dela inte</button>
-    </div>
-  </section>
-
-  <!-- Samtycke 2 av 2: GPS-data -->
+  <!-- GPS-data (för den automatiska delningen, från Integritet) -->
   <section class="screen" id="consent-gps" hidden>
-    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="step" id="cg-step">Steg 2 av 2</span><span class="spacer"></span><span class="dots" id="cg-dots" aria-hidden="true"><i class="on"></i><i class="on"></i></span></header>
+    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button></header>
     <div class="content">
       <h1>Dela GPS-data?</h1>
       <p class="lead">Med körspår kan vi rätta kartans kurvor och höjder, så att signalerna kommer i rätt tid för alla. Spår kan visa var du bor och arbetar, även utan namn. Därför frågar vi separat.</p>
@@ -75,7 +48,7 @@
       <p class="hint">Sparas i [LAGRINGSTID] hos [PERSONUPPGIFTSANSVARIG]. Du kan ta bort allt du har delat under Inställningar → Integritet.</p>
     </div>
     <div class="actions">
-      <button class="btn primary" id="cg-save">Fortsätt utan GPS-data</button>
+      <button class="btn primary" id="cg-save">Spara</button>
     </div>
   </section>
 
@@ -84,6 +57,10 @@
     <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Integritet</h1></header>
     <div class="content">
       <div class="rows">
+        <label class="row-item">
+          <span><b>Fråga efter körningen</b><small>Sammanfattningen frågar om du vill skicka körningen till utvecklaren.</small></span>
+          <input type="checkbox" id="pv-ask">
+        </label>
         <label class="row-item">
           <span><b>Anonym användardata</b><small id="pv-data-text"></small></span>
           <input type="checkbox" id="pv-data">
@@ -102,7 +79,7 @@
         <button class="btn" id="pv-export">Hämta en kopia av det jag delat</button>
         <button class="btn danger-outline" id="pv-delete">Ta bort allt jag har delat</button>
       </div>
-      <p class="hint">Valen ovan sparas i telefonen och används när den automatiska delningen kopplas på. Körloggar skickas bara när du själv trycker på Skicka under Exportera data, och ”Ta bort allt” tar bort dem från servern. Sökningar och rutter (söktexten, din position och målet) går via utvecklarens server till OpenRouteService; servern skickar dem vidare och sparar inget. <span id="pv-when"></span></p>
+      <p class="hint">Valen för användardata och GPS-data sparas i telefonen och används när den automatiska delningen kopplas på. Körloggar skickas bara när du själv trycker på Skicka, efter en körning eller under Exportera data, och ”Ta bort allt” tar bort dem från servern. Sökningar och rutter (söktexten, din position och målet) går via utvecklarens server till OpenRouteService; servern skickar dem vidare och sparar inget. <span id="pv-when"></span></p>
     </div>
   </section>
 
@@ -335,6 +312,17 @@
     <header class="bar"><h1 id="sum-title">Framme</h1></header>
     <div class="content">
       <div class="stats" id="sum-stats"></div>
+      <div class="card" id="sum-share" hidden>
+        <span class="eyebrow">Frivilligt</span>
+        <p><b>Vill du skicka körningen till utvecklaren?</b> Den används bara för att kalibrera appen.</p>
+        <small class="hint">Med GPS följer var du har kört med, även start och mål. Utan GPS tas koordinater, färdriktning, resmål, vägnamn och kartdata bort; fart, höjd, tider, sensordata och OBD-värden följer med. Du kan ta bort allt du skickat under Inställningar → Integritet.</small>
+        <div class="row" id="sum-share-btns">
+          <button class="btn small" id="sum-send-gps">Skicka med GPS</button>
+          <button class="btn small" id="sum-send-nogps">Skicka utan GPS</button>
+        </div>
+        <p id="sum-share-done" hidden></p>
+        <button class="btn small ghost" id="sum-share-never">Fråga inte efter körningar</button>
+      </div>
     </div>
     <div class="actions">
       <button class="btn primary" id="sum-done">Klar</button>

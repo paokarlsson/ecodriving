@@ -63,18 +63,16 @@ body {
 [hidden] { display: none !important; }
 a { color: var(--accent); }
 code { font-size: 0.9em; background: var(--surface); padding: 1px 5px; border-radius: var(--r-sm); }
-h1, h2, .display, .btn, .eyebrow, .brand, .step, output, b, strong { font-family: var(--display); }
+h1, h2, .display, .btn, .eyebrow, .brand, output, b, strong { font-family: var(--display); }
 h1 { font-size: 1.65rem; line-height: 1.2; font-weight: 600; margin: 0; }
 h1.display { font-size: 2.25rem; line-height: 1.1; letter-spacing: -0.015em; }
 h2 { font-size: 1.05rem; font-weight: 600; margin: 0 0 6px; }
 b, strong { font-weight: 600; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.eyebrow, .section-title, .step {
+.eyebrow, .section-title {
   display: block; font-family: var(--display); font-size: 13px; font-weight: 500;
   letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted);
 }
-.step { color: var(--teak); }
-:root[data-theme="dark"] .step { color: var(--approach); }
 .brand { font-size: 13px; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; color: var(--teak); flex: 1; }
 :root[data-theme="dark"] .brand { color: var(--approach); }
 .spacer { flex: 1; }
@@ -97,10 +95,10 @@ b, strong { font-weight: 600; }
 
 /* Vyer som ska rymmas på en skärm utan skroll (dimensionerat för 360×670).
    Blir det ändå för trångt skrollar bara texten, knapparna ligger kvar. */
-#welcome, #overview, #drive, #summary, #consent-data, #consent-gps {
+#welcome, #overview, #drive, #summary, #consent-gps {
   height: 100dvh; min-height: 0; overflow: hidden;
 }
-#welcome .content, #overview .content, #summary .content, #consent-data .content, #consent-gps .content {
+#welcome .content, #overview .content, #summary .content, #consent-gps .content {
   overflow-y: auto; min-height: 0;
 }
 
@@ -238,9 +236,6 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .anon-id { font-size: 20px; letter-spacing: .06em; }
 
 /* Samtycke */
-.dots { display: flex; gap: 4px; }
-.dots i { width: 24px; height: 4px; border-radius: var(--r-pill); background: var(--line); }
-.dots i.on { background: var(--accent); }
 .radio-cards { border: 0; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
 .radio-cards label { display: flex; gap: 16px; padding: 16px; border-radius: var(--r-md); border: 1px solid var(--line); cursor: pointer; }
 .radio-cards label.on { border: 2px solid var(--accent); background: var(--surface); padding: 15px; }
@@ -530,3 +525,8 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
   .spinner { animation-duration: 2s; }
   #d-stop.holding { transition: none; }
 }
+
+/* Frivillig delning efter körningen */
+#sum-share { display: grid; gap: 10px; margin-top: 16px; }
+#sum-share p { margin: 0; }
+#sum-share-never { justify-self: start; }

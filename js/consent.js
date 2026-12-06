@@ -1,7 +1,9 @@
-// Samtycke till att dela anonym användardata och GPS-data.
+// Val för en automatisk delning av anonym användardata och GPS-data, som
+// görs under Inställningar → Integritet (appen frågar inte vid start).
 // Varje val sparas med tid och textversion, så att det går att visa vad
 // användaren svarade på. Inget skickas ännu: servern kopplas på senare och
-// ska bara läsa valen härifrån.
+// ska bara läsa valen härifrån. Körloggar som användaren själv skickar
+// (efter en körning eller under Exportera data) går via upload.js.
 
 /** Höj när texterna i samtyckesskärmarna ändras, så att frågan ställs igen. */
 export const CONSENT_VERSION = 1;
