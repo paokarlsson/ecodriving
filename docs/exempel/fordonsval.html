@@ -100,35 +100,47 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <symbol id="v-bil" viewBox="0 0 160 84">
-      <path d="M12 60V50c0-6 4-9 12-10l26-3 15-14c3-3 7-4 11-4h32c6 0 10 2 13 6l11 13c12 1 16 5 16 12v10c0 3-2 5-5 5H17c-3 0-5-2-5-5z" fill="currentColor"/>
-      <path d="M68 38l9-11c1-2 3-3 6-3h9v14z" fill="var(--cut)"/>
-      <path d="M96 24h11c4 0 7 1 9 4l9 10H96z" fill="var(--cut)"/>
-      <g fill="currentColor" stroke="var(--cut)" stroke-width="3"><circle cx="40" cy="64" r="13"/><circle cx="122" cy="64" r="13"/></g>
-      <g fill="var(--cut)"><circle cx="40" cy="64" r="4.5"/><circle cx="122" cy="64" r="4.5"/></g>
+      <rect x="6" y="76" width="150" height="2" rx="1" fill="currentColor" opacity=".18"/>
+      <path d="M10 66C7 66 6 64 6 61V51c0-5 3-8 8-9l22-3c8-9 16-15 26-17 12-2 26-3 36-2 6 1 12 8 20 16l28 5c6 1 10 5 10 11v9c0 3-2 5-5 5h-9a18 18 0 0 0-36 0H56a18 18 0 0 0-36 0z" fill="currentColor"/>
+      <path d="M43 38.5c6-7 12-11.5 20-13 11-2 24-2.4 34-1.7 4 .4 9 5.4 15 13.2z" fill="var(--cut)"/>
+      <path d="M78 22h4.5v17H78zM107.5 37l5-4h3.5l-.5 5z" fill="currentColor"/>
+      <path d="M14 50.5h136M80 40v24M113 38v26" stroke="var(--cut)" stroke-width="1.2" opacity=".45" fill="none"/>
+      <path d="M88 43.5h7M53 43.5h7" stroke="var(--cut)" stroke-width="2" stroke-linecap="round"/>
+      <path d="M145 44.5l9 1.6-.6 3-8.6-1.4zM6 45h4v4H6z" fill="var(--cut)"/>
+      <circle cx="38" cy="63" r="13" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="38" cy="63" r="8.5" fill="var(--cut)"/><circle cx="38" cy="63" r="5.2" fill="currentColor"/><circle cx="38" cy="63" r="1.8" fill="var(--cut)"/><circle cx="126" cy="63" r="13" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="126" cy="63" r="8.5" fill="var(--cut)"/><circle cx="126" cy="63" r="5.2" fill="currentColor"/><circle cx="126" cy="63" r="1.8" fill="var(--cut)"/>
     </symbol>
-    <!-- Lastbil med släp, ca 24 m: släp ca 13 m, dragstång, lastbil med flak ca 10 m. -->
+    <!-- Lastbil med släp, ca 24 m: släp ca 12,5 m på dolly, dragstång, lastbil med skåp ca 10 m. -->
     <symbol id="v-lastbil" viewBox="0 0 360 84">
-      <rect x="4" y="8" width="194" height="48" rx="3" fill="currentColor"/>
-      <path d="M30 14v36M56 14v36M82 14v36M108 14v36M134 14v36M160 14v36" stroke="var(--cut)" stroke-opacity=".35" stroke-width="2"/>
-      <rect x="8" y="56" width="186" height="5" fill="currentColor"/>
-      <path d="M194 59h22" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
-      <rect x="214" y="8" width="106" height="48" rx="3" fill="currentColor"/>
-      <path d="M240 14v36M266 14v36M292 14v36" stroke="var(--cut)" stroke-opacity=".35" stroke-width="2"/>
-      <rect x="214" y="56" width="140" height="5" fill="currentColor"/>
-      <path d="M324 60V26c0-3 2-5 5-5h14c4 0 7 2 8 6l5 14v19z" fill="currentColor"/>
-      <path d="M341 26h2c2 0 4 1 5 3l4 11h-11z" fill="var(--cut)"/>
-      <rect x="328" y="26" width="9" height="12" rx="1.5" fill="var(--cut)"/>
-      <g fill="currentColor" stroke="var(--cut)" stroke-width="2.5">
-        <circle cx="28" cy="64" r="9.5"/><circle cx="48" cy="64" r="9.5"/><circle cx="154" cy="64" r="9.5"/><circle cx="174" cy="64" r="9.5"/>
-        <circle cx="268" cy="64" r="9.5"/><circle cx="288" cy="64" r="9.5"/><circle cx="340" cy="64" r="9.5"/>
-      </g>
-      <g fill="var(--cut)"><circle cx="28" cy="64" r="3"/><circle cx="48" cy="64" r="3"/><circle cx="154" cy="64" r="3"/><circle cx="174" cy="64" r="3"/><circle cx="268" cy="64" r="3"/><circle cx="288" cy="64" r="3"/><circle cx="340" cy="64" r="3"/></g>
+      <rect x="4" y="76" width="352" height="2" rx="1" fill="currentColor" opacity=".18"/>
+      <rect x="4" y="15" width="186" height="44" rx="2" fill="currentColor"/>
+      <rect x="8" y="58" width="178" height="4" fill="currentColor"/>
+      <rect x="60" y="60" width="86" height="5" rx="1" fill="currentColor" stroke="var(--cut)" stroke-width="1.5"/>
+      <path d="M188 61l22 2.5M188 66l22-2.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+      <rect x="210" y="15" width="106" height="44" rx="2" fill="currentColor"/>
+      <path d="M7 19h180M7 55h180M213 19h100M213 55h100" stroke="var(--cut)" stroke-width="1.2" opacity=".45"/>
+      <path d="M41 19v36M78 19v36M115 19v36M152 19v36M245 19v36M281 19v36" stroke="var(--cut)" stroke-width="1" opacity=".25"/>
+      <rect x="212" y="58" width="140" height="5" fill="currentColor"/>
+      <rect x="301" y="60" width="26" height="5" rx="1" fill="currentColor" stroke="var(--cut)" stroke-width="1.5"/>
+      <path d="M320 62V29c0-3 2-5 5-5h23.5c3 0 5 2 5.3 5l2.2 29c0 2.5-1.5 4-4 4z" fill="currentColor"/>
+      <path d="M319 25v-8c0-1.2.8-2 2-2h9c8 0 14.5 3 18.5 9.5z" fill="currentColor"/>
+      <circle cx="338" cy="66" r="13" fill="var(--cut)"/>
+      <path d="M325 30.5c0-1.5 1-2.5 2.5-2.5h20.3c1.4 0 2.4 1 2.5 2.4l.9 12.6H325z" fill="var(--cut)"/>
+      <path d="M352.5 28h4l1 13h-3.5z" fill="currentColor" stroke="var(--cut)" stroke-width="1"/>
+      <path d="M321 47h34M320 24.5h28" stroke="var(--cut)" stroke-width="1.2" opacity=".45"/>
+      <path d="M330 50h7" stroke="var(--cut)" stroke-width="2" stroke-linecap="round"/>
+      <path d="M350 50.5h5.5v3H350zM4.5 50h3v5h-3zM210.5 50h3v5h-3z" fill="var(--cut)"/>
+      <circle cx="28" cy="66" r="10" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="28" cy="66" r="6.2" fill="var(--cut)"/><circle cx="28" cy="66" r="3.8" fill="currentColor"/><circle cx="28" cy="66" r="1.4" fill="var(--cut)"/><circle cx="47" cy="66" r="10" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="47" cy="66" r="6.2" fill="var(--cut)"/><circle cx="47" cy="66" r="3.8" fill="currentColor"/><circle cx="47" cy="66" r="1.4" fill="var(--cut)"/><circle cx="158" cy="66" r="10" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="158" cy="66" r="6.2" fill="var(--cut)"/><circle cx="158" cy="66" r="3.8" fill="currentColor"/><circle cx="158" cy="66" r="1.4" fill="var(--cut)"/><circle cx="177" cy="66" r="10" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="177" cy="66" r="6.2" fill="var(--cut)"/><circle cx="177" cy="66" r="3.8" fill="currentColor"/><circle cx="177" cy="66" r="1.4" fill="var(--cut)"/><circle cx="272" cy="66" r="10" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="272" cy="66" r="6.2" fill="var(--cut)"/><circle cx="272" cy="66" r="3.8" fill="currentColor"/><circle cx="272" cy="66" r="1.4" fill="var(--cut)"/><circle cx="292" cy="66" r="10" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="292" cy="66" r="6.2" fill="var(--cut)"/><circle cx="292" cy="66" r="3.8" fill="currentColor"/><circle cx="292" cy="66" r="1.4" fill="var(--cut)"/><circle cx="338" cy="66" r="10" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="338" cy="66" r="6.2" fill="var(--cut)"/><circle cx="338" cy="66" r="3.8" fill="currentColor"/><circle cx="338" cy="66" r="1.4" fill="var(--cut)"/>
     </symbol>
     <symbol id="v-ovriga" viewBox="0 0 160 84">
-      <path d="M8 60V24c0-4 3-7 7-7h92c4 0 7 1 9 4l14 20c12 2 22 5 22 12v7c0 3-2 5-5 5H13c-3 0-5-2-5-5z" fill="currentColor"/>
-      <g fill="var(--cut)"><rect x="18" y="25" width="24" height="13" rx="2"/><rect x="48" y="25" width="24" height="13" rx="2"/><rect x="78" y="25" width="22" height="13" rx="2"/><path d="M107 23h3c2 0 3 1 4 2l11 16h-18z"/></g>
-      <g fill="currentColor" stroke="var(--cut)" stroke-width="3"><circle cx="34" cy="64" r="13"/><circle cx="124" cy="64" r="13"/></g>
-      <g fill="var(--cut)"><circle cx="34" cy="64" r="4.5"/><circle cx="124" cy="64" r="4.5"/></g>
+      <rect x="5" y="76" width="151" height="2" rx="1" fill="currentColor" opacity=".18"/>
+      <path d="M8 66c-2 0-3-2-3-4V16c0-3 2-5 5-5h102c6 0 9 2 12 6l12 17c2 2 5 3 10 4 6 1 9 4 9 9v14c0 3-2 5-5 5h-8a18 18 0 0 0-36 0H54a18 18 0 0 0-36 0z" fill="currentColor"/>
+      <path d="M113 16.5c3 0 5 1 7 3.5l11 16h-18z" fill="var(--cut)"/>
+      <g fill="var(--cut)"><rect x="11" y="17" width="25" height="16" rx="2.5"/><rect x="41" y="17" width="28" height="16" rx="2.5"/><rect x="74" y="17" width="33" height="16" rx="2.5"/></g>
+      <path d="M130.5 31.5l4.5-1v7h-3.5z" fill="currentColor"/>
+      <path d="M8 46h142M71 17v47M110 14v50" stroke="var(--cut)" stroke-width="1.2" opacity=".45" fill="none"/>
+      <path d="M97 41h7M61 41h7" stroke="var(--cut)" stroke-width="2" stroke-linecap="round"/>
+      <path d="M146 41.5l8 1.6v3l-8-1.4zM5 38h3v8H5z" fill="var(--cut)"/>
+      <circle cx="36" cy="63.5" r="12.5" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="36" cy="63.5" r="8.2" fill="var(--cut)"/><circle cx="36" cy="63.5" r="5" fill="currentColor"/><circle cx="36" cy="63.5" r="1.8" fill="var(--cut)"/><circle cx="124" cy="63.5" r="12.5" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="124" cy="63.5" r="8.2" fill="var(--cut)"/><circle cx="124" cy="63.5" r="5" fill="currentColor"/><circle cx="124" cy="63.5" r="1.8" fill="var(--cut)"/>
     </symbol>
   </defs>
 </svg>
