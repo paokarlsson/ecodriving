@@ -28,9 +28,9 @@ import { drawOverview, drawDrive, KIND_COLOR } from './mapview.js';
 import { GRAPH, coastProfile, releaseOnProfile, drawSpeedGraph } from './speedgraph.js';
 import { unlockAudio, sounds, speak } from './audio.js';
 import {
-  loadProfiles, activeProfile, normalizeProfile, newId, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
-  resolveTheme, describeVehicle, describeView, truckChip, instrSize, upcoming, timeline, isTruck,
-  VIEW_OPTIONS, VIEW_LABELS, VEHICLE_DEFAULTS, DEFAULT_PROFILES, TRUCK,
+  normalizeProfile, vehicleProfiles, migrateProfiles, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
+  resolveTheme, describeVehicle, describeView, truckChip, instrSize, upcoming, timeline, isTruck, isVehicleKind,
+  VIEW_OPTIONS, VIEW_LABELS, VEHICLE_KINDS, VEHICLE_NAMES, DEFAULT_PROFILES, THEMES, TRUCK,
 } from './profiles.js';
 import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
@@ -88,7 +88,7 @@ function toast(msg, isErr = false, ms = 4000) {
   toastTimer = setTimeout(() => { t.hidden = true; }, ms);
 }
 
-/** Efter säkerhetstexten vid första start: direkt till Hem. */
+/** Efter säkerhetstexten och fordonsvalet vid första start: till Hem. */
 function finishOnboarding() {
   onboarding = false;
   store.onboarded = true;
@@ -99,7 +99,7 @@ function finishOnboarding() {
 const screens = {
   home: enterHome,
   settings: enterSettings,
-  profiles: enterProfiles,
+  vehicle: enterVehicle,
   customize: enterCustomize,
   privacy: enterPrivacy,
 };
@@ -108,14 +108,43 @@ const screens = {
 $('welcome-ok').addEventListener('click', () => {
   store.safetyAck = true;
   unlockAudio();
-  if (onboarding) finishOnboarding(); else back();
+  if (!onboarding) back();
+  else if (store.vehicle) finishOnboarding();
+  else show('vehicle', { replace: true });
+});
+
+// ---------- Fordonsval (första gången) ----------
+// Ett tryck väljer fordonet och går vidare; det byts sedan under Inställningar.
+let choosing = false;
+function enterVehicle() {
+  choosing = false;
+  const box = $('veh-list');
+  box.innerHTML = VEHICLE_KINDS.map(k => `
+    <button class="veh" data-v="${k}">
+      <span class="top"><b>${VEHICLE_NAMES[k]}</b><svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      ${vehicleArt(k, 'art')}
+    </button>`).join('');
+}
+$('veh-list').addEventListener('click', e => {
+  const b = e.target.closest('[data-v]');
+  if (!b || choosing) return;
+  choosing = true;
+  b.classList.add('pressed');
+  setVehicle(b.dataset.v);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  setTimeout(() => {
+    finishOnboarding();
+    toast(`${VEHICLE_NAMES[b.dataset.v]} är valt. Du kan byta under Inställningar.`, false, 3500);
+  }, reduced ? 0 : 160);
 });
 
 // ---------- Hem ----------
 /** Typvärden, eller ett sparat rullprov från en äldre version av appen. */
 function baseModel() {
   const p = profile();
-  return isTruck(p) ? vehicleModel(DEFAULT_MODEL, p) : (store.calibration || DEFAULT_MODEL);
+  if (isTruck(p)) return vehicleModel(DEFAULT_MODEL, p);
+  // Ett gammalt rullprov gjordes med bilen, inte med övriga fordon
+  return p.vehicle.kind === 'ovriga' ? DEFAULT_MODEL : (store.calibration || DEFAULT_MODEL);
 }
 const coastKey = () => coastKeyFor(profile());
 function coastStats() { return new CoastStats((store.coastLearn || {})[coastKey()] || {}); }
@@ -183,7 +212,7 @@ $('install-later').addEventListener('click', () => { store.installDismissed = Da
 
 function enterHome() {
   locationGranted().then(ok => { if (ok) startPosition().catch(() => {}); });
-  renderProfileHome();
+  renderHomeVehicle();
   renderFavorites();
   renderInstall();
 }
@@ -1843,11 +1872,13 @@ function enterSettings() {
   bindRange('set-rb', 'roundaboutKmh', v => `${v} km/h`, s);
   $('set-voice').checked = s.voice;
   const p = profile();
-  $('set-prof-text').textContent = `${p.name} · ${describeVehicle(p)}`;
+  renderVehicleSettings();
+  renderThemeSettings();
+  $('set-view-text').textContent = describeView(p.view);
   $('set-priv-text').textContent = `Fråga efter körningen: ${store.askShare ? 'på' : 'av'} · ID ${store.anonId || '–'}`;
-  $('set-coast-title').textContent = isTruck(p) ? 'Lastbilens rullning' : 'Bilens rullning';
+  $('set-coast-title').textContent = isTruck(p) ? 'Lastbilens rullning' : p.vehicle.kind === 'ovriga' ? 'Fordonets rullning' : 'Bilens rullning';
 }
-$('set-profiles').addEventListener('click', () => show('profiles'));
+$('set-view').addEventListener('click', () => openCustomize(profile()));
 $('set-privacy').addEventListener('click', () => show('privacy'));
 /** Komfort i kurvor visas i g men sparas som m/s². */
 function bindGForce(s, id, key) {
@@ -2394,25 +2425,57 @@ function obdSummary() {
 
 /** Stapel per signal: tid till släppt gas, orange om sen eller inte släppt. */
 
-// ---------- Profiler och tema ----------
+// ---------- Fordon, körvy och tema ----------
+// Varje fordon har en profil (id = fordonet) med sin körvy. Valt fordon
+// sparas i store.vehicle; temat gäller hela appen (store.theme).
 let profCache = null;
-/** Profilerna (sparade eller standard). */
-function profiles() { return profCache || (profCache = loadProfiles(store.profiles)); }
-/** Aktiv profil; under förhandsvisning den som förhandsvisas. */
-function profile() { return (drive.preview && drive.previewProfile) || activeProfile(profiles(), store.activeProfile); }
-function saveProfiles(list) { store.profiles = list.map(normalizeProfile); profCache = null; }
-function setActiveProfile(id) { store.activeProfile = id; profCache = null; applyTheme(); }
+/** En profil per fordon (sparade eller standard). */
+function profiles() { return profCache || (profCache = vehicleProfiles(store.profiles)); }
+/** Valt fordons profil; under förhandsvisning den som förhandsvisas. */
+function profile() {
+  if (drive.preview && drive.previewProfile) return drive.previewProfile;
+  const kind = isVehicleKind(store.vehicle) ? store.vehicle : 'bil';
+  return profiles().find(p => p.id === kind);
+}
+function saveProfile(p) {
+  store.profiles = profiles().map(x => (x.id === p.id ? normalizeProfile(p) : x));
+  profCache = null;
+}
+function setVehicle(kind) { store.vehicle = kind; profCache = null; }
 
-/** Profilens tema på hela appen. "Efter klockan" kontrolleras varje minut. */
-function applyTheme(p = profile()) {
-  const t = resolveTheme(p.view.tema);
+/**
+ * Äldre versioner hade fria profiler och en vald profil. Den valda profilens
+ * fordon blir valt, så att fordonsvalet inte visas för den som redan kört.
+ */
+function migrateOldProfiles() {
+  if (store.vehicle || (!store.profiles && !store.activeProfile)) return;
+  const m = migrateProfiles(store.profiles, store.activeProfile);
+  store.profiles = m.profiles;
+  store.vehicle = m.vehicle;
+  store.activeProfile = null;
+  profCache = null;
+}
+
+/** Fordonet som bild (symbolerna i index.html). Lastbilen med släp är bredare. */
+function vehicleArt(kind, cls = '') {
+  const w = kind === 'lastbil' ? 360 : 160;
+  return `<svg class="${cls}" viewBox="0 0 ${w} 84" preserveAspectRatio="xMinYMax meet" aria-hidden="true"><use href="#v-${kind}"/></svg>`;
+}
+
+/** Temat på hela appen: valt, eller telefonens läge med "Matcha system". */
+const darkMq = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const t = resolveTheme(store.theme, darkMq.matches);
   if (document.documentElement.dataset.theme !== t) {
     document.documentElement.dataset.theme = t;
     document.querySelector('meta[name="theme-color"]').content = t === 'dark' ? '#241C14' : '#F4EDE1';
     drive.gfieldKey = null;
   }
 }
-setInterval(() => applyTheme(), 60000);
+darkMq.addEventListener?.('change', () => {
+  applyTheme();
+  if (!$('settings').hidden) renderThemeSettings();
+});
 
 /** Visar profilens delar i körvyn och flyttar kartan dit den ska. */
 function applyDriveView(p) {
@@ -2420,7 +2483,7 @@ function applyDriveView(p) {
   drive.view = v;
   drive.truck = isTruck(p);
   drive.blockSub = null;
-  applyTheme(p);
+  applyTheme();
   $('drive').classList.toggle('small-speed', v.fart === 'liten');
   $('d-truck').hidden = !drive.truck;
   $('d-truck').textContent = truckChip(p);
@@ -2441,61 +2504,75 @@ function applyDriveView(p) {
   $('d-dest').textContent = plan?.free ? 'Körning utan rutt' : (plan?.dest?.name || '');
 }
 
-/** Liten skiss av körvyn: instruktion, moduler och tema. */
+/** Liten skiss av körvyn i appens tema. */
 function renderThumb(el, view) {
-  el.classList.toggle('dark', resolveTheme(view.tema) === 'dark');
+  el.classList.toggle('dark', document.documentElement.dataset.theme === 'dark');
   const main = { ring: 't-ring', block: 't-block', tidslinje: 't-tl', karta: 't-map' }[view.instr];
   const mods = [view.nasta !== 'av', view.hojd === 'pa', view.bilvarden !== 'av', view.minikarta === 'pa' && view.instr !== 'karta', view.matdata !== 'av'].filter(Boolean).length;
   el.innerHTML = `<i class="t-top"></i><i class="t-main"><i class="${main}"></i></i>${'<i class="t-mod"></i>'.repeat(mods)}<i class="t-foot"></i>`;
 }
 
-function renderProfileHome() {
-  const cur = profile();
-  const box = $('home-chips');
-  box.innerHTML = '';
-  for (const p of profiles()) {
-    const b = document.createElement('button');
-    b.className = 'chip';
-    b.setAttribute('role', 'radio');
-    b.setAttribute('aria-checked', String(p.id === cur.id));
-    b.textContent = p.name;
-    b.addEventListener('click', () => { setActiveProfile(p.id); renderProfileHome(); });
-    box.appendChild(b);
-  }
-  renderThumb($('home-thumb'), cur.view);
-  $('home-vehicle').textContent = describeVehicle(cur);
-  $('home-parts').textContent = describeView(cur.view);
+/** Hem: valt fordon som en liten bild; ett tryck öppnar Inställningar. */
+function renderHomeVehicle() {
+  const p = profile();
+  const name = VEHICLE_NAMES[p.vehicle.kind];
+  $('home-veh').innerHTML = `${vehicleArt(p.vehicle.kind)}<span>${esc(name)}</span>`;
+  $('home-veh').setAttribute('aria-label', `Fordon: ${name}. Byt under Inställningar.`);
 }
-$('home-profiles').addEventListener('click', () => show('profiles'));
-$('home-customize').addEventListener('click', () => openCustomize(profile()));
+$('home-veh').addEventListener('click', () => show('settings'));
 
-function enterProfiles() {
-  const cur = profile();
-  const ul = $('prof-list');
-  ul.innerHTML = '';
-  for (const p of profiles()) {
-    const on = p.id === cur.id;
-    const li = document.createElement('li');
-    if (on) li.className = 'on';
-    li.innerHTML = `<div class="prof-thumb" aria-hidden="true"></div>
-      <div class="prof-info"><b>${esc(p.name)}</b><span>${esc(describeVehicle(p))}</span><span>${esc(describeView(p.view))}</span>
-      <div class="row">${on ? '<span class="eyebrow">Används</span>' : '<button class="btn small primary" data-a="use">Använd</button>'}
-      <button class="btn small ghost" data-a="edit">Ändra</button></div></div>`;
-    renderThumb(li.querySelector('.prof-thumb'), p.view);
-    li.querySelector('[data-a="edit"]').addEventListener('click', () => openCustomize(p));
-    li.querySelector('[data-a="use"]')?.addEventListener('click', () => { setActiveProfile(p.id); enterProfiles(); });
-    ul.appendChild(li);
-  }
+/** Inställningar: fordonet byts med ett tryck. Lastbilen har vikt, släp och högsta fart. */
+function renderVehicleSettings() {
+  const p = profile();
+  $('set-vehicle').innerHTML = VEHICLE_KINDS.map(k => `
+    <button class="vrow" role="radio" aria-checked="${k === p.vehicle.kind}" data-v="${k}">
+      <span>${VEHICLE_NAMES[k]}</span>${vehicleArt(k, 'art')}
+      <span class="dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>
+    </button>`).join('');
+  const truck = isTruck(p);
+  $('set-truck').hidden = !truck;
+  if (!truck) return;
+  $('set-weight').value = p.vehicle.weightT;
+  $('set-weight-out').textContent = `${String(p.vehicle.weightT).replace('.', ',')} t`;
+  $('set-trailer').checked = p.vehicle.trailer;
+  pillGroup($('set-maxkmh'), TRUCK.maxKmhChoices.map(k => [k, `${k} km/h`]), p.vehicle.maxKmh,
+    k => { saveProfile({ ...profile(), vehicle: { ...profile().vehicle, maxKmh: k } }); }, renderVehicleSettings);
 }
-$('prof-new').addEventListener('click', () => {
-  openCustomize(normalizeProfile({ id: newId(), name: 'Ny profil', vehicle: { ...VEHICLE_DEFAULTS.bil, name: 'Personbil' } }), true);
+$('set-vehicle').addEventListener('click', e => {
+  const b = e.target.closest('[data-v]');
+  if (!b || b.dataset.v === profile().vehicle.kind) return;
+  setVehicle(b.dataset.v);
+  enterSettings();
+  $('set-vehicle').querySelector(`[data-v="${b.dataset.v}"]`)?.focus();
+});
+$('set-weight').addEventListener('input', e => {
+  $('set-weight-out').textContent = `${String(Number(e.target.value)).replace('.', ',')} t`;
+});
+$('set-weight').addEventListener('change', e => {
+  saveProfile({ ...profile(), vehicle: { ...profile().vehicle, weightT: Number(e.target.value) } });
+});
+$('set-trailer').addEventListener('change', e => {
+  saveProfile({ ...profile(), vehicle: { ...profile().vehicle, trailer: e.target.checked } });
 });
 
-// ---------- Anpassa ----------
-let edit = null, editNew = false;
-function openCustomize(p, isNew = false) {
+function renderThemeSettings() {
+  const cur = store.theme;
+  $('set-theme').innerHTML = THEMES.map(([id, label]) =>
+    `<button type="button" role="radio" aria-checked="${id === cur}" data-t="${id}">${label}</button>`).join('');
+}
+$('set-theme').addEventListener('click', e => {
+  const b = e.target.closest('[data-t]');
+  if (!b) return;
+  store.theme = b.dataset.t;
+  applyTheme();
+  renderThemeSettings();
+  $('set-theme').querySelector(`[data-t="${b.dataset.t}"]`)?.focus();
+});
+
+// ---------- Körvyn ----------
+let edit = null;
+function openCustomize(p) {
   edit = normalizeProfile(JSON.parse(JSON.stringify(p)));
-  editNew = isNew;
   show('customize');
 }
 function enterCustomize() {
@@ -2504,7 +2581,7 @@ function enterCustomize() {
 }
 
 /** Grupp med valbara piller (radioknappar). */
-function pillGroup(box, options, current, onPick) {
+function pillGroup(box, options, current, onPick, rerender = renderCustomize) {
   box.setAttribute('role', 'radiogroup');
   box.innerHTML = '';
   for (const [value, label] of options) {
@@ -2514,30 +2591,17 @@ function pillGroup(box, options, current, onPick) {
     b.setAttribute('role', 'radio');
     b.setAttribute('aria-checked', String(value === current));
     b.textContent = label;
-    b.addEventListener('click', () => { onPick(value); renderCustomize(); });
+    b.addEventListener('click', () => { onPick(value); rerender(); });
     box.appendChild(b);
   }
 }
 
-const VIEW_ORDER = ['instr', 'tema', 'fart', 'nasta', 'hojd', 'bilvarden', 'minikarta', 'matdata'];
+const VIEW_ORDER = ['instr', 'fart', 'nasta', 'hojd', 'bilvarden', 'minikarta', 'matdata'];
 function renderCustomize() {
   const p = edit;
-  if (document.activeElement !== $('cu-name')) $('cu-name').value = p.name;
   renderThumb($('cu-thumb'), p.view);
   $('cu-vehicle').textContent = describeVehicle(p);
   $('cu-parts').textContent = describeView(p.view);
-  pillGroup($('cu-kind').querySelector('.pills'), [['bil', 'Bil'], ['lastbil', 'Lastbil']], p.vehicle.kind, kind => {
-    if (kind === p.vehicle.kind) return;
-    p.vehicle = { ...VEHICLE_DEFAULTS[kind], name: kind === 'lastbil' ? 'Lastbil' : 'Personbil' };
-  });
-  const truck = isTruck(p);
-  $('cu-truck').hidden = !truck;
-  if (truck) {
-    $('cu-weight').value = p.vehicle.weightT;
-    $('cu-weight-out').textContent = `${String(p.vehicle.weightT).replace('.', ',')} t`;
-    $('cu-trailer').checked = p.vehicle.trailer;
-    pillGroup($('cu-truck').querySelector('.pills'), TRUCK.maxKmhChoices.map(k => [k, `${k} km/h`]), p.vehicle.maxKmh, k => { p.vehicle.maxKmh = k; });
-  }
   const box = $('cu-view');
   box.innerHTML = '';
   for (const key of VIEW_ORDER) {
@@ -2547,39 +2611,18 @@ function renderCustomize() {
     pillGroup(fs.querySelector('.pills'), VIEW_OPTIONS[key].map(o => [o, VIEW_LABELS[key][o]]), p.view[key], val => { p.view[key] = val; });
     box.appendChild(fs);
   }
-  $('cu-delete').hidden = editNew || profiles().length <= 1;
 }
-$('cu-name').addEventListener('input', e => { edit.name = e.target.value; });
-$('cu-weight').addEventListener('input', e => {
-  edit.vehicle.weightT = Number(e.target.value);
-  $('cu-weight-out').textContent = `${String(edit.vehicle.weightT).replace('.', ',')} t`;
-  $('cu-vehicle').textContent = describeVehicle(edit);
-});
-$('cu-trailer').addEventListener('change', e => { edit.vehicle.trailer = e.target.checked; renderCustomize(); });
 $('cu-reset').addEventListener('click', () => {
-  const base = DEFAULT_PROFILES[isTruck(edit) ? 1 : 0];
+  const base = DEFAULT_PROFILES.find(x => x.id === edit.vehicle.kind) || DEFAULT_PROFILES[0];
   edit.view = { ...base.view };
   renderCustomize();
-  toast('Körvyn är återställd. Tryck Spara profil för att behålla den.');
+  toast('Körvyn är återställd. Tryck Spara körvyn för att behålla den.');
 });
 $('cu-save').addEventListener('click', () => {
-  const p = normalizeProfile(edit);
-  const list = profiles().slice();
-  const i = list.findIndex(x => x.id === p.id);
-  if (i >= 0) list[i] = p; else list.push(p);
-  saveProfiles(list);
-  setActiveProfile(p.id);
+  // Bara körvyn sparas: fordonets värden kan ha ändrats under Inställningar under tiden
+  saveProfile({ ...profile(), view: { ...edit.view } });
   edit = null;
-  toast(`${p.name} är sparad och vald.`);
-  back();
-});
-$('cu-delete').addEventListener('click', () => {
-  if (!confirm(`Ta bort profilen ${edit.name}?`)) return;
-  const list = profiles().filter(x => x.id !== edit.id);
-  if (!list.length) return;
-  saveProfiles(list);
-  if (store.activeProfile === edit.id) setActiveProfile(list[0].id);
-  edit = null;
+  toast('Körvyn är sparad.');
   back();
 });
 $('cu-preview').addEventListener('click', () => previewDrive(normalizeProfile(edit)));
@@ -2689,10 +2732,15 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
+migrateOldProfiles();
 applyTheme();
 if (!store.safetyAck) {
+  // Första gången: säkerhetsinformationen, sedan fordonsvalet
   onboarding = true;
   show('welcome');
+} else if (!store.vehicle) {
+  onboarding = true;
+  show('vehicle');
 } else {
   if (!store.onboarded) store.onboarded = true;
   // Resa som pågick när sidan laddades om: hämta samma rutt igen

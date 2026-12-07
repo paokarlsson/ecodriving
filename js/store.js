@@ -75,8 +75,15 @@ export const store = {
   /** Profiler (fordon och körvy), se profiles.js. null = standardprofilerna. */
   get profiles() { return get('profiles'); },
   set profiles(v) { set('profiles', v); },
+  /** Vald profil i äldre versioner; läses bara när profilerna flyttas till fordon. */
   get activeProfile() { return get('activeProfile'); },
   set activeProfile(v) { set('activeProfile', v); },
+  /** Valt fordon: 'bil' | 'lastbil' | 'ovriga'. null = inte valt än (fordonsvalet visas). */
+  get vehicle() { return get('vehicle'); },
+  set vehicle(v) { set('vehicle', v); },
+  /** Tema: 'system' (standard, följer telefonen) | 'ljust' | 'morkt'. */
+  get theme() { return get('theme', 'system'); },
+  set theme(v) { set('theme', v === 'system' ? null : v); },
   /**
    * Det anonyma ID:t för skickade körloggar (anonid.js). Det sparas under
    * 'consent', där äldre versioner också sparade val för en automatisk delning.

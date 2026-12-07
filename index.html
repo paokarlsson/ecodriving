@@ -15,6 +15,55 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+  <!-- Fordonen i fordonsvalet, på startsidan och under Inställningar. Enfärgade
+       i textfärgen; fönster och fälgar är urtag i bakgrundens färg (--cut). -->
+  <svg class="sprite" width="0" height="0" aria-hidden="true">
+    <defs>
+      <symbol id="v-bil" viewBox="0 0 160 84">
+        <rect x="6" y="76" width="150" height="2" rx="1" fill="currentColor" opacity=".18"/>
+        <path d="M10 66C7 66 6 64 6 61V51c0-5 3-8 8-9l22-3c8-9 16-15 26-17 12-2 26-3 36-2 6 1 12 8 20 16l28 5c6 1 10 5 10 11v9c0 3-2 5-5 5h-9a18 18 0 0 0-36 0H56a18 18 0 0 0-36 0z" fill="currentColor"/>
+        <path d="M43 38.5c6-7 12-11.5 20-13 11-2 24-2.4 34-1.7 4 .4 9 5.4 15 13.2z" fill="var(--cut)"/>
+        <path d="M78 22h4.5v17H78zM107.5 37l5-4h3.5l-.5 5z" fill="currentColor"/>
+        <path d="M14 50.5h136M80 40v24M113 38v26" stroke="var(--cut)" stroke-width="1.2" opacity=".45" fill="none"/>
+        <path d="M88 43.5h7M53 43.5h7" stroke="var(--cut)" stroke-width="2" stroke-linecap="round"/>
+        <path d="M145 44.5l9 1.6-.6 3-8.6-1.4zM6 45h4v4H6z" fill="var(--cut)"/>
+        <circle cx="38" cy="63" r="13" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="38" cy="63" r="8.5" fill="var(--cut)"/><circle cx="38" cy="63" r="5.2" fill="currentColor"/><circle cx="38" cy="63" r="1.8" fill="var(--cut)"/><circle cx="126" cy="63" r="13" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="126" cy="63" r="8.5" fill="var(--cut)"/><circle cx="126" cy="63" r="5.2" fill="currentColor"/><circle cx="126" cy="63" r="1.8" fill="var(--cut)"/>
+      </symbol>
+      <!-- Lastbil med släp, ca 24 m: släp ca 12,5 m på dolly, dragstång, lastbil med skåp ca 10 m. -->
+      <symbol id="v-lastbil" viewBox="0 0 360 84">
+        <rect x="4" y="76" width="352" height="2" rx="1" fill="currentColor" opacity=".18"/>
+        <rect x="4" y="15" width="186" height="44" rx="2" fill="currentColor"/>
+        <rect x="8" y="58" width="178" height="4" fill="currentColor"/>
+        <rect x="60" y="60" width="86" height="5" rx="1" fill="currentColor" stroke="var(--cut)" stroke-width="1.5"/>
+        <path d="M188 61l22 2.5M188 66l22-2.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+        <rect x="210" y="15" width="106" height="44" rx="2" fill="currentColor"/>
+        <path d="M7 19h180M7 55h180M213 19h100M213 55h100" stroke="var(--cut)" stroke-width="1.2" opacity=".45"/>
+        <path d="M41 19v36M78 19v36M115 19v36M152 19v36M245 19v36M281 19v36" stroke="var(--cut)" stroke-width="1" opacity=".25"/>
+        <rect x="212" y="58" width="140" height="5" fill="currentColor"/>
+        <rect x="301" y="60" width="26" height="5" rx="1" fill="currentColor" stroke="var(--cut)" stroke-width="1.5"/>
+        <path d="M320 62V29c0-3 2-5 5-5h23.5c3 0 5 2 5.3 5l2.2 29c0 2.5-1.5 4-4 4z" fill="currentColor"/>
+        <path d="M319 25v-8c0-1.2.8-2 2-2h9c8 0 14.5 3 18.5 9.5z" fill="currentColor"/>
+        <circle cx="338" cy="66" r="13" fill="var(--cut)"/>
+        <path d="M325 30.5c0-1.5 1-2.5 2.5-2.5h20.3c1.4 0 2.4 1 2.5 2.4l.9 12.6H325z" fill="var(--cut)"/>
+        <path d="M352.5 28h4l1 13h-3.5z" fill="currentColor" stroke="var(--cut)" stroke-width="1"/>
+        <path d="M321 47h34M320 24.5h28" stroke="var(--cut)" stroke-width="1.2" opacity=".45"/>
+        <path d="M330 50h7" stroke="var(--cut)" stroke-width="2" stroke-linecap="round"/>
+        <path d="M350 50.5h5.5v3H350zM4.5 50h3v5h-3zM210.5 50h3v5h-3z" fill="var(--cut)"/>
+        <circle cx="28" cy="66" r="10" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="28" cy="66" r="6.2" fill="var(--cut)"/><circle cx="28" cy="66" r="3.8" fill="currentColor"/><circle cx="28" cy="66" r="1.4" fill="var(--cut)"/><circle cx="47" cy="66" r="10" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="47" cy="66" r="6.2" fill="var(--cut)"/><circle cx="47" cy="66" r="3.8" fill="currentColor"/><circle cx="47" cy="66" r="1.4" fill="var(--cut)"/><circle cx="158" cy="66" r="10" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="158" cy="66" r="6.2" fill="var(--cut)"/><circle cx="158" cy="66" r="3.8" fill="currentColor"/><circle cx="158" cy="66" r="1.4" fill="var(--cut)"/><circle cx="177" cy="66" r="10" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="177" cy="66" r="6.2" fill="var(--cut)"/><circle cx="177" cy="66" r="3.8" fill="currentColor"/><circle cx="177" cy="66" r="1.4" fill="var(--cut)"/><circle cx="272" cy="66" r="10" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="272" cy="66" r="6.2" fill="var(--cut)"/><circle cx="272" cy="66" r="3.8" fill="currentColor"/><circle cx="272" cy="66" r="1.4" fill="var(--cut)"/><circle cx="292" cy="66" r="10" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="292" cy="66" r="6.2" fill="var(--cut)"/><circle cx="292" cy="66" r="3.8" fill="currentColor"/><circle cx="292" cy="66" r="1.4" fill="var(--cut)"/><circle cx="338" cy="66" r="10" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="338" cy="66" r="6.2" fill="var(--cut)"/><circle cx="338" cy="66" r="3.8" fill="currentColor"/><circle cx="338" cy="66" r="1.4" fill="var(--cut)"/>
+      </symbol>
+      <symbol id="v-ovriga" viewBox="0 0 160 84">
+        <rect x="5" y="76" width="151" height="2" rx="1" fill="currentColor" opacity=".18"/>
+        <path d="M8 66c-2 0-3-2-3-4V16c0-3 2-5 5-5h102c6 0 9 2 12 6l12 17c2 2 5 3 10 4 6 1 9 4 9 9v14c0 3-2 5-5 5h-8a18 18 0 0 0-36 0H54a18 18 0 0 0-36 0z" fill="currentColor"/>
+        <path d="M113 16.5c3 0 5 1 7 3.5l11 16h-18z" fill="var(--cut)"/>
+        <g fill="var(--cut)"><rect x="11" y="17" width="25" height="16" rx="2.5"/><rect x="41" y="17" width="28" height="16" rx="2.5"/><rect x="74" y="17" width="33" height="16" rx="2.5"/></g>
+        <path d="M130.5 31.5l4.5-1v7h-3.5z" fill="currentColor"/>
+        <path d="M8 46h142M71 17v47M110 14v50" stroke="var(--cut)" stroke-width="1.2" opacity=".45" fill="none"/>
+        <path d="M97 41h7M61 41h7" stroke="var(--cut)" stroke-width="2" stroke-linecap="round"/>
+        <path d="M146 41.5l8 1.6v3l-8-1.4zM5 38h3v8H5z" fill="var(--cut)"/>
+        <circle cx="36" cy="63.5" r="12.5" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="36" cy="63.5" r="8.2" fill="var(--cut)"/><circle cx="36" cy="63.5" r="5" fill="currentColor"/><circle cx="36" cy="63.5" r="1.8" fill="var(--cut)"/><circle cx="124" cy="63.5" r="12.5" fill="currentColor" stroke="var(--cut)" stroke-width="2"/><circle cx="124" cy="63.5" r="8.2" fill="var(--cut)"/><circle cx="124" cy="63.5" r="5" fill="currentColor"/><circle cx="124" cy="63.5" r="1.8" fill="var(--cut)"/>
+      </symbol>
+    </defs>
+  </svg>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <!-- Välkommen + säkerhet -->
@@ -33,6 +82,15 @@
     </div>
     <div class="actions">
       <button class="btn primary" id="welcome-ok">Jag förstår</button>
+    </div>
+  </section>
+
+  <!-- Fordonsval: bara första gången. Ett tryck väljer och går vidare. -->
+  <section class="screen" id="vehicle" hidden>
+    <header class="bar"><span class="brand">Bromsfri körning</span></header>
+    <div class="content">
+      <h1 class="display">Vad kör du?</h1>
+      <div class="vehs" id="veh-list"></div>
     </div>
   </section>
 
@@ -63,24 +121,13 @@
   <section class="screen" id="home" hidden>
     <header class="bar">
       <span class="brand">Bromsfri körning</span>
+      <button class="veh-pill" id="home-veh"></button>
       <button class="round-btn" id="open-settings" aria-label="Inställningar">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
       </button>
     </header>
     <div class="content">
       <h1 class="display">Vart ska du?</h1>
-      <div class="prof-pick">
-        <div class="row-between"><span class="eyebrow">Profil</span><button class="link-btn" id="home-profiles">Hantera</button></div>
-        <div class="chips" role="radiogroup" aria-label="Profil" id="home-chips"></div>
-      </div>
-      <div class="prof-card" id="home-prof">
-        <div class="prof-thumb" id="home-thumb" aria-hidden="true"></div>
-        <div class="prof-info">
-          <b id="home-vehicle"></b>
-          <span id="home-parts"></span>
-          <button class="link-btn" id="home-customize">Anpassa körvyn</button>
-        </div>
-      </div>
       <form id="search-form" class="search" autocomplete="off">
         <label class="sr-only" for="search-input">Sök resmål</label>
         <input id="search-input" type="search" placeholder="Adress eller plats" enterkeyhint="search">
@@ -106,26 +153,10 @@
     </div>
   </section>
 
-  <!-- Profiler -->
-  <section class="screen" id="profiles" hidden>
-    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Profiler</h1></header>
-    <div class="content">
-      <p class="hint">En profil är ett fordon och en körvy. Välj den som passar resan.</p>
-      <ul class="prof-list" id="prof-list"></ul>
-    </div>
-    <div class="actions">
-      <button class="btn" id="prof-new">Ny profil</button>
-    </div>
-  </section>
-
-  <!-- Anpassa profil och körvy -->
+  <!-- Körvyn för valt fordon -->
   <section class="screen" id="customize" hidden>
-    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Anpassa</h1></header>
+    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Körvyn</h1></header>
     <div class="content">
-      <label class="field">
-        <span>Profilens namn</span>
-        <input id="cu-name" type="text" maxlength="40" autocomplete="off">
-      </label>
       <div class="cu-preview">
         <div class="prof-thumb big" id="cu-thumb" aria-hidden="true"></div>
         <div class="prof-info">
@@ -134,27 +165,12 @@
           <button class="btn small" id="cu-preview">Förhandsvisa körvyn</button>
         </div>
       </div>
-      <fieldset class="opt" id="cu-kind">
-        <legend>Fordon</legend>
-        <div class="pills" data-opt="kind"></div>
-      </fieldset>
-      <div class="truck-box" id="cu-truck" hidden>
-        <label class="field range">
-          <span>Totalvikt <output id="cu-weight-out"></output></span>
-          <input type="range" id="cu-weight" min="3.5" max="64" step="0.5">
-          <small>Tyngre fordon rullar längre. Appen lär sig sedan hur just ditt fordon rullar.</small>
-        </label>
-        <label class="field check"><input type="checkbox" id="cu-trailer"> <span>Släp</span></label>
-        <fieldset class="opt"><legend>Högsta fart</legend><div class="pills" data-opt="maxKmh"></div></fieldset>
-        <p class="hint">Lastbil planerar med högst 0,15 g i kurvor, ser 8 km framåt och räknar aldrig med högre fart än fordonets.</p>
-      </div>
       <div id="cu-view"></div>
     </div>
     <div class="actions row2">
       <button class="btn ghost" id="cu-reset">Återställ</button>
-      <button class="btn primary" id="cu-save">Spara profil</button>
+      <button class="btn primary" id="cu-save">Spara körvyn</button>
     </div>
-    <button class="btn ghost danger small cu-del" id="cu-delete">Ta bort profilen</button>
   </section>
 
   <!-- Ruttöversikt -->
@@ -313,8 +329,22 @@
         <p id="set-install-text"></p>
         <button class="btn small primary" id="set-install-btn" hidden>Installera appen</button>
       </div>
-      <div class="rows">
-        <button class="row-item" id="set-profiles"><span><b>Profiler och körvy</b><small id="set-prof-text"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      <h2 class="section-title first">Fordon</h2>
+      <div class="vrows" role="radiogroup" aria-label="Fordon" id="set-vehicle"></div>
+      <div class="truck-box" id="set-truck" hidden>
+        <label class="field range">
+          <span>Totalvikt <output id="set-weight-out"></output></span>
+          <input type="range" id="set-weight" min="3.5" max="64" step="0.5">
+          <small>Tyngre fordon rullar längre. Appen lär sig sedan hur just ditt fordon rullar.</small>
+        </label>
+        <label class="field check"><input type="checkbox" id="set-trailer"> <span>Släp</span></label>
+        <fieldset class="opt"><legend>Högsta fart</legend><div class="pills" id="set-maxkmh"></div></fieldset>
+        <p class="hint">Lastbil planerar med högst 0,15 g i kurvor, ser 8 km framåt och räknar aldrig med högre fart än fordonets.</p>
+      </div>
+      <h2 class="section-title">Tema</h2>
+      <div class="seg" role="radiogroup" aria-label="Tema" id="set-theme"></div>
+      <div class="rows rows-gap">
+        <button class="row-item" id="set-view"><span><b>Körvyn</b><small id="set-view-text"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
         <button class="row-item" id="set-privacy"><span><b>Integritet</b><small id="set-priv-text"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
       <h2 class="section-title">Dela appen</h2>

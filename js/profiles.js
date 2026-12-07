@@ -1,4 +1,6 @@
-// Profiler: fordon (bil eller lastbil) och hur körvyn ser ut.
+// Profiler: fordon och hur körvyn ser ut. Varje fordon (personbil,
+// lastbil, övriga) har en profil med samma id som fordonet; vilket fordon
+// som används väljs första gången och byts under Inställningar.
 // Ren logik utan DOM, så att den går att testa i Node.
 import { G } from './physics.js';
 
@@ -11,13 +13,11 @@ export const VIEW_OPTIONS = Object.freeze({
   bilvarden: ['gas', 'allt', 'av'],
   minikarta: ['av', 'pa'],
   matdata: ['av', 'fartkurva', 'gplatta'],
-  tema: ['ljust', 'morkt', 'auto'],
 });
 
 /** Texter för valen, i den ordning de visas i Anpassa. */
 export const VIEW_LABELS = Object.freeze({
   instr: { title: 'Instruktion', ring: 'Ring', block: 'Block', tidslinje: 'Tidslinje', karta: 'Karta' },
-  tema: { title: 'Tema', ljust: 'Ljust', morkt: 'Mörkt', auto: 'Efter klockan' },
   fart: { title: 'Fart och gräns', stor: 'Stor', liten: 'Liten' },
   nasta: { title: 'Nästa mål', nasta: 'Bara nästa', lista: 'Lista', av: 'Av' },
   hojd: { title: 'Höjdprofil', av: 'Av', pa: 'På' },
@@ -29,10 +29,19 @@ export const VIEW_LABELS = Object.freeze({
 export const DEFAULT_VIEW = Object.freeze(Object.fromEntries(
   Object.entries(VIEW_OPTIONS).map(([k, v]) => [k, v[0]])));
 
-/** Fordon. Lastbilen planerar med lägre sidokraft, längre framförhållning och sin egen maxfart. */
+/** Fordonen som går att välja, i den ordning de visas. */
+export const VEHICLE_KINDS = Object.freeze(['bil', 'lastbil', 'ovriga']);
+export const VEHICLE_NAMES = Object.freeze({ bil: 'Personbil', lastbil: 'Lastbil', ovriga: 'Övriga' });
+
+/**
+ * Fordon. Lastbilen planerar med lägre sidokraft, längre framförhållning och
+ * sin egen maxfart. Övriga (skåpbil, husbil, buss …) planerar som en bil men
+ * lär sig sina rullningar för sig.
+ */
 export const VEHICLE_DEFAULTS = Object.freeze({
   bil: Object.freeze({ kind: 'bil', name: '', weightT: null, trailer: false, maxKmh: null }),
   lastbil: Object.freeze({ kind: 'lastbil', name: '', weightT: 38, trailer: true, maxKmh: 80 }),
+  ovriga: Object.freeze({ kind: 'ovriga', name: '', weightT: null, trailer: false, maxKmh: null }),
 });
 
 export const TRUCK = Object.freeze({
@@ -45,21 +54,24 @@ export const TRUCK = Object.freeze({
 });
 export const CAR = Object.freeze({ lookahead: 5000, approachDist: 800 });
 
+/** En profil per fordon. id = fordonet. */
 export const DEFAULT_PROFILES = Object.freeze([
-  { id: 'bil', name: 'Bil – vardag', vehicle: { ...VEHICLE_DEFAULTS.bil, name: 'Personbil' },
+  { id: 'bil', name: 'Personbil', vehicle: { ...VEHICLE_DEFAULTS.bil, name: 'Personbil' },
     view: { ...DEFAULT_VIEW } },
-  { id: 'lastbil', name: 'Lastbil – lång tur', vehicle: { ...VEHICLE_DEFAULTS.lastbil, name: 'Lastbil' },
-    view: { ...DEFAULT_VIEW, instr: 'tidslinje', fart: 'liten', nasta: 'av', hojd: 'pa', tema: 'auto' } },
-  { id: 'kvall', name: 'Kvällskörning', vehicle: { ...VEHICLE_DEFAULTS.bil, name: 'Personbil' },
-    view: { ...DEFAULT_VIEW, instr: 'block', bilvarden: 'allt', tema: 'morkt' } },
+  { id: 'lastbil', name: 'Lastbil', vehicle: { ...VEHICLE_DEFAULTS.lastbil, name: 'Lastbil' },
+    view: { ...DEFAULT_VIEW, instr: 'tidslinje', fart: 'liten', nasta: 'av', hojd: 'pa' } },
+  { id: 'ovriga', name: 'Övriga', vehicle: { ...VEHICLE_DEFAULTS.ovriga, name: 'Övrigt fordon' },
+    view: { ...DEFAULT_VIEW } },
 ]);
+
+export const isVehicleKind = k => VEHICLE_KINDS.includes(k);
 
 const pick = (v, list) => (list.includes(v) ? v : list[0]);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 /** Fyller i saknade eller ogiltiga värden. Används på allt som läses från lagringen. */
 export function normalizeProfile(p = {}) {
-  const kind = p.vehicle?.kind === 'lastbil' ? 'lastbil' : 'bil';
+  const kind = isVehicleKind(p.vehicle?.kind) ? p.vehicle.kind : 'bil';
   const vd = VEHICLE_DEFAULTS[kind];
   const v = { ...vd, ...(p.vehicle || {}), kind };
   if (kind === 'lastbil') {
@@ -73,7 +85,7 @@ export function normalizeProfile(p = {}) {
   v.name = String(v.name || '').slice(0, 40);
   const view = {};
   for (const [k, list] of Object.entries(VIEW_OPTIONS)) view[k] = pick(p.view?.[k], list);
-  const name = String(p.name || '').trim().slice(0, 40) || (kind === 'lastbil' ? 'Lastbil' : 'Bil');
+  const name = String(p.name || '').trim().slice(0, 40) || VEHICLE_NAMES[kind];
   return { id: String(p.id || newId()), name, vehicle: v, view };
 }
 
@@ -90,6 +102,36 @@ export function loadProfiles(saved) {
 
 export function activeProfile(profiles, id) {
   return profiles.find(p => p.id === id) || profiles[0];
+}
+
+const defaultFor = kind => normalizeProfile(DEFAULT_PROFILES.find(p => p.id === kind));
+
+/**
+ * Exakt en profil per fordon, i ordningen VEHICLE_KINDS. En sparad profil
+ * används för sitt fordon om den har fordonets id och rätt sorts fordon.
+ */
+export function vehicleProfiles(saved) {
+  const list = Array.isArray(saved) ? saved.map(normalizeProfile) : [];
+  return VEHICLE_KINDS.map(kind =>
+    list.find(p => p.id === kind && p.vehicle.kind === kind) || defaultFor(kind));
+}
+
+/**
+ * Äldre versioner hade fria profiler (t.ex. "Bil – vardag", "Kvällskörning")
+ * och en vald profil. Den valda profilen blir sitt fordons profil, och
+ * fordonet blir det valda. För övriga fordon behålls en profil med samma
+ * sorts fordon om det finns någon, annars standard.
+ */
+export function migrateProfiles(saved, activeId) {
+  const list = loadProfiles(saved);
+  const active = activeProfile(list, activeId);
+  const vehicle = active.vehicle.kind;
+  const profiles = VEHICLE_KINDS.map(kind => {
+    const src = kind === vehicle ? active
+      : list.find(p => p.id === kind && p.vehicle.kind === kind) || list.find(p => p.vehicle.kind === kind);
+    return src ? normalizeProfile({ ...src, id: kind, name: VEHICLE_NAMES[kind] }) : defaultFor(kind);
+  });
+  return { vehicle, profiles };
 }
 
 export const isTruck = p => p?.vehicle?.kind === 'lastbil';
@@ -126,27 +168,31 @@ export function vehicleModel(base, profile) {
   return { A: Math.round(A * 1000) / 1000, C: Math.round(C * 1e7) / 1e7 };
 }
 
-/** Nyckel för inlärda rullningar: bil och lastbil lär sig var för sig. */
+/** Nyckel för inlärda rullningar: varje sorts fordon lär sig för sig. */
 export function coastKeyFor(profile) {
-  return isTruck(profile) ? 'truck' : 'car';
+  const kind = profile?.vehicle?.kind;
+  return kind === 'lastbil' ? 'truck' : kind === 'ovriga' ? 'other' : 'car';
 }
 
-/** Ljust eller mörkt just nu. "Efter klockan": mörkt kl. 20–06. */
-export function resolveTheme(tema, date = new Date()) {
+/** Teman att välja under Inställningar. Första är standard. */
+export const THEMES = Object.freeze([['system', 'Matcha system'], ['ljust', 'Ljust'], ['morkt', 'Mörkt']]);
+
+/** Ljust eller mörkt: valt tema, eller telefonens läge med "Matcha system". */
+export function resolveTheme(tema, systemDark = false) {
   if (tema === 'morkt') return 'dark';
-  if (tema === 'auto') { const h = date.getHours(); return h >= 20 || h < 6 ? 'dark' : 'light'; }
-  return 'light';
+  if (tema === 'ljust') return 'light';
+  return systemDark ? 'dark' : 'light';
 }
 
 /** Kort beskrivning av fordonet: "Lastbil · 38 t · släp · 80 km/h". */
 export function describeVehicle(profile) {
   const v = profile.vehicle;
-  if (!isTruck(profile)) return v.name || 'Personbil';
+  if (!isTruck(profile)) return v.name || (v.kind === 'ovriga' ? 'Övrigt fordon' : 'Personbil');
   const w = String(v.weightT).replace('.', ',');
   return [v.name || 'Lastbil', `${w} t`, v.trailer ? 'släp' : null, `max ${v.maxKmh} km/h`].filter(Boolean).join(' · ');
 }
 
-/** Kort beskrivning av körvyn: "Ring · bara nästa mål · ljust". */
+/** Kort beskrivning av körvyn: "Ring · nästa mål · höjdprofil". */
 export function describeView(view) {
   const L = VIEW_LABELS;
   const parts = [L.instr[view.instr]];
@@ -155,7 +201,6 @@ export function describeView(view) {
   if (view.hojd === 'pa') parts.push('höjdprofil');
   if (view.minikarta === 'pa') parts.push('liten karta');
   if (view.matdata !== 'av') parts.push(L.matdata[view.matdata].toLowerCase());
-  parts.push(L.tema[view.tema].toLowerCase());
   return parts.join(' · ');
 }
 
