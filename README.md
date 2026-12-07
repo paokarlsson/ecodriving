@@ -18,7 +18,7 @@ Webbapp som säger till när du ska släppa gasen, så att bilen rullar ner till
 ## Kom igång
 
 - Öppna sidan i Chrome (Android) eller Safari (iPhone) och installera den. På Android och i Chrome/Edge på datorn visar startsidan en knapp *Installera*; på iPhone visar den hur man väljer *Dela → Lägg till på hemskärmen*. Samma ruta finns under Inställningar så länge appen inte är installerad. Installerad startar appen i helskärm och öppnas utan täckning.
-- Första gången visas säkerhetsinformationen, och därefter kommer man direkt till startsidan. Inga frågor om samtycke ställs i förväg: efter en körning frågar sammanfattningen om man vill skicka den (se *Samtycke och integritet*). Säkerhetsinformationen finns sedan under Inställningar → Övrigt.
+- Första gången visas säkerhetsinformationen och sedan fordonsvalet (se *Fordon, körvy och tema*); därefter kommer man direkt till startsidan. Inga frågor om samtycke ställs i förväg: efter en körning frågar sammanfattningen om man vill skicka den (se *Samtycke och integritet*). Säkerhetsinformationen finns sedan under Inställningar → Övrigt.
 - Sökning och rutter fungerar direkt, utan konto eller nyckel (se nedan).
 - **Dela med vänner:** *Inställningar → Dela appen* delar en länk till appen. Gamla länkar med `?key=…` eller `#key=…` fungerar fortfarande: nyckeln tas bort ur adressfältet och används inte.
 - Plats frågas första gången man söker ett mål eller startar en körning; rörelsesensorerna (iPhone) när körningen startar.
@@ -33,16 +33,20 @@ Rutter och adressökning kommer från OpenRouteService, som drivs av HeiGIT. Nyc
 - **Äldre versioner** bad varje användare om en egen nyckel. Den tas bort ur telefonen när appen startar (`bromsfri.orsKey`).
 - **Servern måste ha nyckeln** innan den här versionen av appen publiceras: `npx wrangler secret put ORS_API_KEY` och `npx wrangler deploy` i apps-backend. Annars hittar appen ingen rutt.
 
-## Profiler: bil eller lastbil, och din egen körvy
+## Fordon, körvy och tema
 
-En **profil** är ett fordon och en körvy. Startsidan visar profilerna som knappar; den valda gäller för nästa körning. *Hantera* öppnar listan, *Anpassa körvyn* ändrar den valda. Från början finns tre profiler: *Bil – vardag*, *Lastbil – lång tur* och *Kvällskörning*.
+**Fordonet** väljs första gången, direkt efter säkerhetsinformationen: *Vad kör du?* visar tre stora knappar med enfärgade bilder (*Personbil*, *Lastbil* med släp, *Övriga*), och ett tryck väljer och går vidare till startsidan. Därefter är fordonet förvalt (`bromsfri.vehicle`). Startsidan visar det som en liten bild uppe till höger; ett tryck där öppnar Inställningar, där fordonet byts med ett tryck under *Fordon*. Bilderna är SVG-symboler i `index.html` (`#v-bil`, `#v-lastbil`, `#v-ovriga`) i textfärgen, med fönster och fälgar som urtag i bakgrundens färg (`--cut`).
 
-**Körvyn** byggs av delar som väljs i *Anpassa* (*Förhandsvisa körvyn* visar resultatet på en testväg med appens riktiga rendering):
+- **Övriga** (skåpbil, husbil, buss …) planerar som en personbil men lär sig sina rullningar för sig (nyckeln `other` i `coastLearn`) och utgår från typvärdena, inte från ett gammalt rullprov med bilen.
+- **Körvyn** hör till fordonet: varje fordon har en egen (`bromsfri.profiles`, en profil per fordon med fordonets id). Den ändras under *Inställningar → Körvyn*.
+- **Tema** gäller hela appen och väljs under Inställningar: *Matcha system* (standard, följer telefonens ljusa eller mörka läge och byter direkt när telefonen byter), *Ljust* eller *Mörkt* (`bromsfri.theme`).
+- **Äldre versioner** hade fria profiler (*Bil – vardag*, *Lastbil – lång tur*, *Kvällskörning* och egna) och en vald profil. Vid start blir den valda profilens fordon valt och dess körvy fordonets körvy, så fordonsvalet visas inte för den som redan använt profiler (`migrateProfiles`). Profilernas tema (och *Efter klockan*) används inte längre.
+
+**Körvyn** byggs av delar som väljs under *Körvyn* (*Förhandsvisa körvyn* visar resultatet på en testväg med appens riktiga rendering):
 
 | Del | Val |
 | --- | --- |
 | Instruktion | Ring · Block · Tidslinje · Karta |
-| Tema | Ljust · Mörkt · Efter klockan (mörkt kl. 20–06) |
 | Fart och gräns | Stor · Liten |
 | Nästa mål | Bara nästa · Lista (tre mål med avstånd) · Av |
 | Höjdprofil | På (2 km framåt för bil, 5 km för lastbil, med släpp-punkt och mål) · Av |
@@ -52,7 +56,7 @@ En **profil** är ett fordon och en körvy. Startsidan visar profilerna som knap
 
 Instruktionen tar den höjd som blir över när de valda delarna fått plats: ringen blir 140–300 px, blockets siffra 40–96 px (`instrSize` i `js/profiles.js`). När gasen ska släppas nu blir blocket, tidslinjens kort och kartans kort fyllda.
 
-**Lastbil** (välj *Lastbil* under Fordon) ställer in totalvikt, släp och högsta fart (80 eller 90 km/h). Då gäller:
+**Lastbil** (välj *Lastbil* under Inställningar → Fordon) ställer in totalvikt, släp och högsta fart (80 eller 90 km/h) direkt under fordonen. Då gäller:
 
 - Kurvfarten räknas med högst 0,15 g sidokraft (eller lägre om det är inställt under Signaler).
 - Fartmål beaktas 8 km framåt i stället för 5 km, och nedräkningen börjar 1 500 m före släpp-punkten i stället för 800 m.
@@ -77,11 +81,11 @@ Loggarna skickas under ett slumpat ID (t.ex. `K7F3-92QX`, se `js/anonid.js`), so
 
 ## Utseende
 
-Stil A, *Teak & Terrakotta*: varm sandbakgrund (`#F4EDE1`), bläckbrun text, mörk lera för knappar, senap och oliv i grafiken. Rubriker, siffror och knappar i Jost, brödtext i Newsreader; båda typsnitten ligger i `fonts/` så att appen ser likadan ut utan täckning. Knapparna är piller, korten har tunna linjer eller en mörkare sandyta, och inget har skugga. Det mörka temat har bläck som bakgrund och senap som accent.
+Stil A, *Teak & Terrakotta*: varm sandbakgrund (`#F4EDE1`), bläckbrun text, mörk lera för knappar, senap och oliv i grafiken. Rubriker, siffror och knappar i Jost, brödtext i Newsreader; båda typsnitten ligger i `fonts/` så att appen ser likadan ut utan täckning. Knapparna är piller, korten har tunna linjer eller en mörkare sandyta, och inget har skugga. Det mörka temat har bläck som bakgrund och senap som accent; vilket som gäller väljs under Inställningar → Tema (standard: som telefonen).
 
 ## Körskärmen och sammanfattningen
 
-- Körskärmen visar vad du ska göra (*Fri väg*, *Släpp om*, *Släpp gasen*, *Rullar*), avståndet och varför, plus fart, skyltar och resmål med sträcka kvar längst ner. Resten bestäms av profilen (se ovan).
+- Körskärmen visar vad du ska göra (*Fri väg*, *Släpp om*, *Släpp gasen*, *Rullar*), avståndet och varför, plus fart, skyltar och resmål med sträcka kvar längst ner. Resten bestäms av fordonets körvy (se ovan).
 - **Avsluta**: håll in ✕ i knappt en sekund. Ett kort tryck avslutar inte, så ett feltryck under färd kostar inte resan.
 - **Sammanfattningen** visar sträcka, tid, följda släpp-signaler och, med OBD-dosa, sparat bränsle. Rubriken är *Framme* bara när rutten är körd till slut. Allt annat finns i den exporterade loggen.
 
@@ -99,7 +103,7 @@ Stil A, *Teak & Terrakotta*: varm sandbakgrund (`#F4EDE1`), bläckbrun text, mö
 ## Uppmätt kurvkraft (gyro)
 
 - Gyrot mäter bilens vridhastighet kring lodlinjen (oberoende av hur telefonen sitter); sidokraften är `a = v · ω` med farten från GPS.
-- Sidokraften syns på g-plattan (Mätdata → G-platta i profilen). Loggens händelse `curve` har varje kurva med kurvradie (R, från kartan) och, när kurvan är mätt, radien bilen faktiskt körde (fart delat med vridhastighet vid toppen). Appen ställer inga frågor och sidokraften ändras bara i Inställningar.
+- Sidokraften syns på g-plattan (Mätdata → G-platta i körvyn). Loggens händelse `curve` har varje kurva med kurvradie (R, från kartan) och, när kurvan är mätt, radien bilen faktiskt körde (fart delat med vridhastighet vid toppen). Appen ställer inga frågor och sidokraften ändras bara i Inställningar.
 - Telefoner anger gyrots axlar, enheter och tecken olika (en inspelning visade en webbläsare som lade x-rotationen i `alpha`). Appen lär sig därför vilken kombination av gyrots tre axlar som är "sväng": gyrots vridning summeras mellan två GPS-positioner och jämförs med GPS-kursens ändring (eller ruttens, om kursen saknas) över samma tid, med minsta kvadrat över intervallen. Det kräver ungefär en minuts körning med några svängar och sparas till nästa körning. Att jämföra mätvärde för mätvärde fungerar inte, eftersom GPS-kursen kommer en gång i sekunden och ligger efter. Stötar över ca 70°/s ignoreras.
 - Accelerometern (med tyngdkraft, tyngdkraften utjämnad över 20 s) ger en kontroll: i tydliga kurvor ska den visa ungefär samma sidokraft som gyrot. Skiljer de sig mer än en faktor 2–2,5 i fem kurvor varnar appen för lös hållare. Accelerometerns topp per kurva loggas (`accPeakG`).
 - Kurvor där gyrot och kartan inte stämmer (t.ex. lös hållare) räknas inte.
@@ -129,7 +133,7 @@ En ELM327-kompatibel dosa med Bluetooth 4.0/BLE (t.ex. Vgate iCar Pro BLE) kan a
 - **Gaspedalen** läses i första hand som relativ pedal (`5A`), annars pedal D (`49`), relativt gasspjäll (`45`) eller gasspjäll (`11`). Givarna visar sällan 0 utan fot, så viloläget lärs in som det lägsta värdet; gasen räknas som släppt under 3 % och nedtryckt över 8 %.
 - **Farthållare:** med farthållaren på visar pedalgivaren 0 fast motorn drar. Appen känner igen det på att pedalen är släppt men bränsleflödet ligger klart över tomgång (minst dubbla tomgången och 1 l/h över den, tomgången mäts när bilen står still) i 3 s, över 25 km/h och utan avstängt bränsle. Då räknas gasen som på: signalen räknas inte som följd, rullningen mäts inte förrän farthållaren slås av (bränslet går ner till tomgång eller stängs av).
 - **Momentan förbrukning** (l/100 km, under 10 km/h l/h) visas i körvyn bredvid varvtalet, ur bränsleflödet (`5E`) eller luftflödet (`10`), utjämnad över ca 3 s; 0 när bränslet är avstängt.
-- **I körvyn** visas pedalen som en båge i ringen (grön när gasen är släppt). Under instruktionen står, efter profilens val *Bilens värden*, gasen i % (eller *farthållare*) och varvtalet, eller tre rutor med gas, momentan förbrukning och varvtal, samt *Motorbroms* eller *Bränsle av* (bränslesystemets status `03` = 4 med släppt gas). Raden visas så länge dosan ger färska värden. Övriga värden (motorlast, kylvätska) finns under Inställningar → OBD-dosa. När gasen släpps efter en signal visas *Gas släppt efter 0,6 s*. Med pedalen avgör den, inte GPS-farten, om signalen följdes, och en rullning avbryts när gasen trycks ned igen.
+- **I körvyn** visas pedalen som en båge i ringen (grön när gasen är släppt). Under instruktionen står, efter körvyns val *Bilens värden*, gasen i % (eller *farthållare*) och varvtalet, eller tre rutor med gas, momentan förbrukning och varvtal, samt *Motorbroms* eller *Bränsle av* (bränslesystemets status `03` = 4 med släppt gas). Raden visas så länge dosan ger färska värden. Övriga värden (motorlast, kylvätska) finns under Inställningar → OBD-dosa. När gasen släpps efter en signal visas *Gas släppt efter 0,6 s*. Med pedalen avgör den, inte GPS-farten, om signalen följdes, och en rullning avbryts när gasen trycks ned igen.
 - **Rullmodellen:** rullningar där pedalen visar att gasen var helt släppt hela tiden räknas även om de inte började vid en släpp-signal, och gas under rullningen avbryter mätningen.
 - **Loggen** (`stats.obd`) har reaktionstid (median), bränsle (bränsleflöde `5E`, annars beräknat ur luftflödet `10` för bensin), sträcka med motorbroms eller avstängt bränsle och tiden till släppt gas per signal. Sammanfattningen visar sparat bränsle.
 - Tappas anslutningen fortsätter appen med GPS och ansluter igen av sig själv (efter 2, 4, 8 och sedan var 10:e s; dosan får ofta ström först när tändningen slås på). Med *Anslut automatiskt när körningen startar* ansluter appen till den sparade dosan vid Starta om webbläsaren minns den (`getDevices`); annars ansluter man med OBD-knappen i körvyn.
@@ -235,7 +239,7 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/coastlearn.js` | Rullningar under körning: hitta, rensa och väga ihop till A och C |
 | `js/lateral.js` | Gyro → sidokraft, kurvföljning och inlärning |
 | `js/demo.js`, `js/sim.js` | Testbana (även förhandsvisningen av körvyn) och simulerade bilar för testerna |
-| `js/profiles.js` | Profiler: fordon, lastbilens gränser och rullning, körvyns delar, tema och storlek på instruktionen |
+| `js/profiles.js` | Fordon och deras körvy (en profil per fordon), flytt av äldre profiler, lastbilens gränser och rullning, tema och storlek på instruktionen |
 | `js/anonid.js` | anonymt ID för skickade körloggar |
 | `js/horizon.js` | Vägen framåt utan rutt ur OSM:s vägnät |
 | `js/fuelmodel.js` | Bränslemodellen och backen ur OBD |

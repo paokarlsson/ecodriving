@@ -3,18 +3,55 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_PROFILES, DEFAULT_VIEW, normalizeProfile, loadProfiles, activeProfile, vehicleSettings,
   capLimits, vehicleModel, coastKeyFor, resolveTheme, describeVehicle, describeView, truckChip,
-  instrSize, upcoming, timeline, TRUCK,
+  instrSize, upcoming, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS,
 } from '../js/profiles.js';
 import { DEFAULT_MODEL, coastDistance } from '../js/physics.js';
 import { DEFAULT_SETTINGS } from '../js/store.js';
 
-test('standardprofiler: bil, lastbil och kväll', () => {
+test('standardprofiler: en per fordon', () => {
   const list = loadProfiles(null);
-  assert.equal(list.length, 3);
-  assert.deepEqual(list.map(p => p.vehicle.kind), ['bil', 'lastbil', 'bil']);
+  assert.deepEqual(list.map(p => p.id), ['bil', 'lastbil', 'ovriga']);
+  assert.deepEqual(list.map(p => p.vehicle.kind), ['bil', 'lastbil', 'ovriga']);
   assert.equal(list[1].view.instr, 'tidslinje');
   assert.equal(list[1].view.hojd, 'pa');
-  assert.equal(list[2].view.tema, 'morkt');
+  assert.equal(list[0].view.tema, undefined);
+});
+
+test('vehicleProfiles: exakt en profil per fordon', () => {
+  assert.deepEqual(vehicleProfiles(null).map(p => p.id), VEHICLE_KINDS);
+  const saved = [
+    { id: 'lastbil', vehicle: { kind: 'lastbil', weightT: 60 }, view: { instr: 'block' } },
+    { id: 'bil', vehicle: { kind: 'lastbil' } },        // fel sorts fordon: standard används
+    { id: 'p123', vehicle: { kind: 'bil' } },           // okänt id räknas inte
+  ];
+  const list = vehicleProfiles(saved);
+  assert.deepEqual(list.map(p => p.vehicle.kind), ['bil', 'lastbil', 'ovriga']);
+  assert.equal(list[1].vehicle.weightT, 60);
+  assert.equal(list[1].view.instr, 'block');
+  assert.equal(list[0].view.instr, 'ring');
+});
+
+test('äldre profiler flyttas till fordon', () => {
+  // Standardprofilerna från förr, med Kvällskörning vald
+  const old = [
+    { id: 'bil', name: 'Bil – vardag', vehicle: { kind: 'bil' }, view: { instr: 'ring', tema: 'ljust' } },
+    { id: 'lastbil', name: 'Lastbil – lång tur', vehicle: { kind: 'lastbil', weightT: 44 }, view: { instr: 'tidslinje' } },
+    { id: 'kvall', name: 'Kvällskörning', vehicle: { kind: 'bil' }, view: { instr: 'block', bilvarden: 'allt', tema: 'morkt' } },
+  ];
+  const m = migrateProfiles(old, 'kvall');
+  assert.equal(m.vehicle, 'bil');
+  assert.deepEqual(m.profiles.map(p => p.id), ['bil', 'lastbil', 'ovriga']);
+  assert.equal(m.profiles[0].view.instr, 'block');      // den valda profilens körvy
+  assert.equal(m.profiles[0].view.bilvarden, 'allt');
+  assert.equal(m.profiles[1].vehicle.weightT, 44);
+  assert.equal(m.profiles[2].vehicle.kind, 'ovriga');
+  // En egen lastbilsprofil som var vald
+  const m2 = migrateProfiles([{ id: 'p9', name: 'Min bil', vehicle: { kind: 'lastbil', weightT: 26, trailer: false } }], 'p9');
+  assert.equal(m2.vehicle, 'lastbil');
+  assert.equal(m2.profiles[1].vehicle.weightT, 26);
+  assert.equal(m2.profiles[1].name, 'Lastbil');
+  // Inget sparat: personbil
+  assert.equal(migrateProfiles(null, null).vehicle, 'bil');
 });
 
 test('normalizeProfile rättar ogiltiga värden', () => {
@@ -68,15 +105,19 @@ test('tung lastbil rullar längre än typbilen', () => {
   assert.equal(vehicleModel(DEFAULT_MODEL, loadProfiles(null)[0]), DEFAULT_MODEL);
   assert.equal(coastKeyFor(truck), 'truck');
   assert.equal(coastKeyFor(loadProfiles(null)[0]), 'car');
+  // Övriga planerar som en bil men lär sig för sig
+  const other = loadProfiles(null)[2];
+  assert.equal(coastKeyFor(other), 'other');
+  assert.equal(vehicleModel(DEFAULT_MODEL, other), DEFAULT_MODEL);
+  assert.equal(vehicleSettings(other, DEFAULT_SETTINGS).lookahead, 5000);
 });
 
-test('tema efter klockan', () => {
-  const at = h => new Date(2026, 11, 6, h, 0);
-  assert.equal(resolveTheme('auto', at(12)), 'light');
-  assert.equal(resolveTheme('auto', at(21)), 'dark');
-  assert.equal(resolveTheme('auto', at(5)), 'dark');
-  assert.equal(resolveTheme('morkt', at(12)), 'dark');
-  assert.equal(resolveTheme('ljust', at(23)), 'light');
+test('tema: matcha system är standard', () => {
+  assert.equal(resolveTheme('system', false), 'light');
+  assert.equal(resolveTheme('system', true), 'dark');
+  assert.equal(resolveTheme(undefined, true), 'dark');
+  assert.equal(resolveTheme('morkt', false), 'dark');
+  assert.equal(resolveTheme('ljust', true), 'light');
 });
 
 test('beskrivningar', () => {
@@ -84,8 +125,9 @@ test('beskrivningar', () => {
   assert.equal(describeVehicle(truck), 'Lastbil · 38 t · släp · max 80 km/h');
   assert.equal(truckChip(truck), '38 t · släp');
   assert.equal(truckChip(car), '');
-  assert.equal(describeView(car.view), 'Ring · nästa mål · ljust');
-  assert.equal(describeView(truck.view), 'Tidslinje · höjdprofil · efter klockan');
+  assert.equal(describeView(car.view), 'Ring · nästa mål');
+  assert.equal(describeView(truck.view), 'Tidslinje · höjdprofil');
+  assert.equal(describeVehicle(loadProfiles(null)[2]), 'Övrigt fordon');
 });
 
 test('instruktionen anpassar sig till utrymmet', () => {
