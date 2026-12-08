@@ -139,6 +139,11 @@ test('instruktionen anpassar sig till utrymmet', () => {
   assert.equal(instrSize('block', 500, { truck: true }).num, 80);
   assert.equal(instrSize('block', 200).num, 40);
   assert.equal(instrSize('block', 200).sub, false);
+  assert.equal(instrSize('block', 200).compact, false);
+  // Lite plats kvar: rubrik och siffra på en rad
+  assert.equal(instrSize('block', 150).compact, true);
+  assert.equal(instrSize('block', 150).num, 36);
+  assert.equal(instrSize('block', 84).num, 28);
 });
 
 test('mål framåt och tidslinje', () => {
