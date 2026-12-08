@@ -89,8 +89,8 @@ function gauss(rand) {
  *   (svagare i hög fart) och begränsat ryck
  * - tar kurvor nära rekommenderad fart och bromsar bekvämt när det behövs
  * - följer "släpp gasen" efter 0,8–1,6 s, men inte alltid (obeyProb)
- * - trafikljus är rött eller grönt slumpvis; stannar 5–30 s vid rött,
- *   2 s vid stopplikt och ibland vid väjningsplikt
+ * - trafikljus är alltid gröna, väjningsplikt kräver inget stopp (bara
+ *   lägre fart) och stopplikt är alltid stopp i 2 s
  * - rullar med något andra värden än appens modell (som en riktig bil)
  * - GPS med brus i position och fart, gyro med brus
  */
@@ -111,10 +111,9 @@ export class RealCar {
     for (let i = 0; i < route.n; i++) this.vCurve[i] = Math.min(DEMO_MAX_KMH / 3.6, 0.97 * Math.sqrt(DEMO_MAX_G * 9.81 * R[i]));
     this.s = 0; this.v = 0; this.t = 0; this.a = 0;
     this.stoppedUntil = null;
-    this.decided = new Map();   // trafikljus → 'red' | 'green'
     this.passed = new Set();
     this.coast = null;          // {target, at}
-    this.stats = { stops: 0, redLights: 0, greenLights: 0, brakes: 0, ignored: 0 };
+    this.stats = { stops: 0, brakes: 0, ignored: 0 };
     this.braking = false;
     this.hold = null;           // håller farten efter rullning: {v, until}
   }
@@ -147,20 +146,10 @@ export class RealCar {
     for (const tg of this.targets) {
       if (tg.s <= this.s + 1 || this.passed.has(tg.id)) continue;
       if (tg.s - this.s > 500) break;
-      if (tg.kind === 'traffic_signals') {
-        if (!this.decided.has(tg.id) && tg.s - this.s < 300) {
-          const red = this.rand() < 0.55;
-          this.decided.set(tg.id, red ? 'red' : 'green');
-          red ? this.stats.redLights++ : this.stats.greenLights++;
-        }
-        if (this.decided.get(tg.id) !== 'red') continue;
-        out.push({ s: tg.s, v: 0, stop: true, id: tg.id, wait: 5 + 25 * this.rand() });
-      } else if (tg.kind === 'stop') {
+      if (tg.kind === 'stop') {
         out.push({ s: tg.s, v: 0, stop: true, id: tg.id, wait: 2 });
       } else if (tg.kind === 'give_way') {
-        if (!this.decided.has(tg.id)) this.decided.set(tg.id, this.rand() < 0.3 ? 'stop' : 'go');
-        const stop = this.decided.get(tg.id) === 'stop';
-        out.push({ s: tg.s, v: stop ? 0 : tg.v, stop, id: tg.id, wait: 2 + 4 * this.rand() });
+        out.push({ s: tg.s, v: tg.v, stop: false, id: tg.id });
       } else if (tg.kind === 'end') {
         out.push({ s: tg.s, v: 0, stop: true, id: tg.id, wait: 1e9 });
       } else {
@@ -211,12 +200,11 @@ export class RealCar {
     // Rullar föraren mot ett mål efter signal?
     if (this.coast) {
       const tg = this.coast.target;
-      const greenNear = tg.kind === 'traffic_signals' && this.decided.get(tg.id) === 'green' && tg.s - this.s < 80;
       // Har bilen redan rullat ner till målets fart slutar föraren rulla och
       // håller farten (annars skulle den rulla till stopp långt före målet)
       const slowEnough = this.t >= this.coast.at && this.v <= Math.max(tg.v ?? 0, 4);
-      if (slowEnough && !greenNear) this.hold = { v: this.v, until: tg.sEnd ?? tg.s };
-      if (this.s >= tg.s - 5 || greenNear || slowEnough || this.passed.has(tg.id)) this.coast = null;
+      if (slowEnough) this.hold = { v: this.v, until: tg.sEnd ?? tg.s };
+      if (this.s >= tg.s - 5 || slowEnough || this.passed.has(tg.id)) this.coast = null;
     }
     if (this.hold && this.s > this.hold.until) this.hold = null;
     const coasting = this.coast && this.t >= this.coast.at;

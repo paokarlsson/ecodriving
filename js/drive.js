@@ -292,7 +292,6 @@ export function releaseMessage(ev) {
   const t = ev.target;
   let what;
   switch (t.kind) {
-    case 'traffic_signals': what = 'rulla mot ljuset'; break;
     case 'roundabout': what = 'rondell'; break;
     case 'curve': what = 'kurva'; break;
     case 'limit': what = `sänkt hastighet, ${t.kmh ?? Math.round(t.v * 3.6)}`; break;

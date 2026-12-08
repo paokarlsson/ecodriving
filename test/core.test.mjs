@@ -149,14 +149,27 @@ test('gränser och fartmål ur OSM-data', () => {
   assert.equal(L[r.n - 1], 40);
   const t = buildTargets(r, elements, L, { aLat: 2.5, giveWayKmh: 20, roundaboutKmh: 25 });
   const kinds = countKinds(t);
-  assert.equal(kinds.traffic_signals, 1, JSON.stringify(t));
+  assert.equal(kinds.traffic_signals, undefined, 'trafikljus räknas som gröna');
   assert.equal(kinds.roundabout, 1);
   assert.equal(kinds.give_way, 1);
   assert.equal(kinds.curve, 1);
   assert.ok(kinds.limit >= 2);
   assert.equal(t[t.length - 1].kind, 'end');
-  const tl = t.find(x => x.kind === 'traffic_signals');
-  assert.ok(Math.abs(tl.s - 900) < 2);
+  assert.ok(!t.some(x => x.s > 850 && x.s < 950), 'inget fartmål vid ljuset (900 m)');
+  const gw = t.find(x => x.kind === 'give_way');
+  assert.ok(gw.v > 0, 'väjningsplikt: lägre fart, inget stopp');
+});
+
+test('stopplikt är stopp, väjningsplikt är det inte', () => {
+  const { coords, elements } = demoData();
+  const r = buildRoute(coords);
+  const L = assignLimits(r, elements);
+  const els = elements.map(e => e.id === 13 ? { ...e, tags: { highway: 'stop' } } : e);
+  const t = buildTargets(r, els, L, { aLat: 2.5, giveWayKmh: 20 });
+  const st = t.find(x => x.kind === 'stop');
+  assert.ok(st, 'stopplikt finns');
+  assert.equal(st.v, 0);
+  assert.equal(countKinds(t).give_way, undefined);
 });
 
 test('mergeTargets behåller tidigaste läge och lägsta fart', () => {
