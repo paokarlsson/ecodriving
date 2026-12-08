@@ -499,7 +499,9 @@ export function buildTargets(route, elements, limits, settings) {
     const kind = el.tags.highway;
     const m = matchToRoute(route, el.lat, el.lon);
     if (!m || m.dist > 10) continue;
-    if (kind === 'traffic_signals' || kind === 'stop') t.push({ s: m.s, v: 0, kind });
+    // Trafikljus räknas som gröna och ger inget fartmål. Väjningsplikt ger
+    // bara en lägre fart (ingen stopp); stopplikt är alltid stopp.
+    if (kind === 'stop') t.push({ s: m.s, v: 0, kind });
     else if (kind === 'give_way') t.push({ s: m.s, v: giveWay, kind });
     else if (kind === 'mini_roundabout') t.push({ s: m.s, v: rb, kind: 'roundabout' });
   }

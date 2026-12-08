@@ -37,8 +37,9 @@ test('realistisk bil kommer fram med rimlig fart och acceleration', () => {
     assert.ok(maxA < 2.1, `acceleration ${maxA}`);
     assert.ok(releases >= 3);
     const st = car.stats;
-    assert.equal(st.redLights + st.greenLights, 1, 'ett trafikljus');
-    if (st.redLights) assert.ok(st.stops >= 1, 'stannar vid rött');
+    // Trafikljuset är grönt och väjningsplikten kräver inget stopp:
+    // bilen stannar inte förrän vid målet
+    assert.equal(st.stops, 0, 'inga stopp på vägen');
   }
 });
 

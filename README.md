@@ -1,17 +1,17 @@
 # Bromsfri körning
 
-Webbapp som säger till när du ska släppa gasen, så att bilen rullar ner till rätt fart före trafikljus, kurvor, rondeller och sänkta hastighetsgränser – utan att bromsen behövs.
+Webbapp som säger till när du ska släppa gasen, så att bilen rullar ner till rätt fart före stopplikt, väjningsplikt, kurvor, rondeller och sänkta hastighetsgränser – utan att bromsen behövs.
 
-> **Bromsen används alltid vid behov.** Appen planerar bara för det som finns på kartan, inte för bilen framför, fotgängare, köer eller ljus som byter.
+> **Bromsen används alltid vid behov.** Appen planerar bara för det som finns på kartan, inte för bilen framför, fotgängare, köer eller rött ljus: trafikljus räknas som gröna.
 
 ## Så fungerar det
 
 1. **Rutt** hämtas med höjddata från OpenRouteService (HeiGIT), via utvecklarens server (se *Nyckeln till OpenRouteService* nedan).
 2. **Vägdata** längs rutten hämtas från OpenStreetMap via Overpass: `maxspeed`, trafikljus, stopp- och väjningsplikt och rondeller.
-   - Rutten delas i rutor på ca 500 m som sparas i telefonen i 30 dagar. De första 3 km hämtas först i egna, små anrop; därefter går Starta att trycka på och resten hämtas i bakgrunden. När den kommer läggs trafikljus och gränser längre fram till i den pågående körningen (händelsen `osm-complete` i körloggen).
+   - Rutten delas i rutor på ca 500 m som sparas i telefonen i 30 dagar. De första 3 km hämtas först i egna, små anrop; därefter går Starta att trycka på och resten hämtas i bakgrunden. När den kommer läggs stopp, väjning och gränser längre fram till i den pågående körningen (händelsen `osm-complete` i körloggen).
    - Har början inte kommit inom 15 s (t.ex. när alla servrar hänger) går det ändå att starta, med bara kurvor; vägdata läggs till om den kommer.
    - Anropen sprids över tre Overpass-servrar, upp till tre samtidigt. Svarar en server inte inom 5 s (2,5 s för början av rutten), eller svarar med fel, skickas samma fråga till nästa server och första svaret används.
-3. **Fartmål** byggs: trafikljus/stopplikt = 0, väjningsplikt ≈ 20 km/h, rondell ≈ 25 km/h, kurva = √(a_lat · R), ny lägre gräns = gränsen.
+3. **Fartmål** byggs: stopplikt = 0 (stopp), väjningsplikt ≈ 20 km/h (inget stopp), trafikljus = inget mål (räknas som grönt), rondell ≈ 25 km/h, kurva = √(a_lat · R), ny lägre gräns = gränsen.
 4. **Fysikmodell** för rullning med släppt gas: `a(v, s) = A + C·v² + g·θ(s)`, där θ är lutningen ur ruttens höjddata. A och C lärs in under körning (se nedan). Från början används typvärden från en verklig bil (A = 0,15 m/s², C = 0,00025 1/m: ca 0,2 m/s² vid 70 km/h och 0,3 m/s² vid 110 km/h på plan väg).
 5. **Släpp-punkt**: appen räknar baklänges från varje fartmål. Det mål som kräver tidigast släpp styr, och signalen ges 1–2 s (reaktionsmarginal) före släpp-punkten.
 
@@ -181,7 +181,7 @@ Varje riktig körning sparar också all rådata i telefonens databas (IndexedDB,
 
 - **Vägnätet** runt bilen (alla körbara vägar, ca 1,3 km åt varje håll) hämtas från Overpass i samma rutor som vägdatan för rutter, närmast först, och sparas i telefonen i 30 dagar (eget förråd, `osmnet1.`). Vägnät längre bort än ca 2,6 km släpps under körningen.
 - **Vägen framåt** (`js/horizon.js`): bilen matchas mot närmaste väg som går åt färdriktningen (enkelriktat respekteras). Därifrån följer appen samma väg, annars samma vägnamn, annars den väg som går rakt fram (högst 45° sväng och minst 30° rakare än nästa). In- och utfarter (`service`, `track`) räknas inte som val. Vägen framåt slutar efter 1,5 km, i en T-korsning, där två vägar är lika raka, strax in i en rondell eller där vägen tar slut.
-- Vägen framåt blir en vanlig rutt för körmotorn: trafikljus, stopp, väjning, rondeller, kurvor och sänkta gränser ger släpp-signaler som med rutt. När bilen lämnar vägen framåt (mer än 20 m + GPS-noggrannheten, eller kursen skiljer mer än 50°) räknas en ny fram direkt; den förlängs när mindre än 700 m återstår. Ett mål som redan har gett signal känns igen på platsen och signaleras inte igen, och en pågående rullning fortsätter.
+- Vägen framåt blir en vanlig rutt för körmotorn: stopplikt, väjningsplikt, rondeller, kurvor och sänkta gränser ger släpp-signaler som med rutt. När bilen lämnar vägen framåt (mer än 20 m + GPS-noggrannheten, eller kursen skiljer mer än 50°) räknas en ny fram direkt; den förlängs när mindre än 700 m återstår. Ett mål som redan har gett signal känns igen på platsen och signaleras inte igen, och en pågående rullning fortsätter.
 - Utan känd väg (vägnätet saknas, eller bilen står still) visas hastighetsgränsen om den är känd men inga mål.
 - **Körvyn**: tid och sträcka i stället för kvar, ringen säger *Utan rutt*, raden under ringen visar vägens namn och gräns, och kartan visar vägarna runt bilen, ditt spår (blått, ca 3 km) och vägen framåt streckad.
 - **Sammanfattningen** visas alltid: sträcka, tid och signaler (och sparat bränsle med OBD).
@@ -189,7 +189,7 @@ Varje riktig körning sparar också all rådata i telefonens databas (IndexedDB,
 
 ## Bränslemodell och backen ur bilen (OBD)
 
-Appen ger inga råd om gasnivå: det enda rådet är när gasen ska släppas, före sänkta gränser, snäva kurvor och korsningar/rondeller/trafikljus. Med OBD-dosan lär den sig ändå bilens bränsleflöde, som behövs för att räkna vad rullningarna sparar och för backen som bilen känner den (`js/fuelmodel.js`).
+Appen ger inga råd om gasnivå: det enda rådet är när gasen ska släppas, före sänkta gränser, snäva kurvor och korsningar/rondeller. Med OBD-dosan lär den sig ändå bilens bränsleflöde, som behövs för att räkna vad rullningarna sparar och för backen som bilen känner den (`js/fuelmodel.js`).
 
 - **Bränslemodellen** (`FuelModel`) lär sig flödet som håller farten per 10 km/h på plan väg (bara där höjddatan säger under 2 % lutning, omräknat till plan väg), hur mycket extra flöde accelerationen kräver (l/h per m/s² · m/s, typvärde 0,5) och tomgången. Typvärdet innan dess: tomgång + 0,5 l/h + 0,5 · (rullmotstånd ur rullmodellen) · fart, ca 4 l/h vid 60 och 4,5 l/h vid 70 km/h. Den sparas efter varje körning (`store.fuelModel`).
 - **Backen** ur bilen: med gas ur flödet mot accelerationen, med släppt gas ur inbromsningen utöver rullmodellen. Den används i höjdprofilen nedan.
@@ -253,7 +253,8 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 ## Kända begränsningar (version 1)
 
 - Bilar som rullar i växel med motorbroms. Friläge och elbilar/hybrider med regenerering ingår inte.
-- Trafikljusens fas är okänd, så appen räknar alltid som om det är rött.
+- Trafikljusens fas är okänd, så appen räknar alltid som om det är grönt och ger ingen signal före ljuset. Slår det om till rött får föraren bromsa.
+- Väjningsplikt planeras som en lägre fart (*Målfart väjningsplikt*, standard 20 km/h), inte som stopp. Stopplikt är alltid stopp.
 - Stopp- och väjningsplikt-noder på korsande vägar kan ibland hamna på rutten om de ligger inom 10 m från den.
 - Följda signaler i sammanfattningen mäts med GPS-farten (fartminskning efter signalen), inte med accelerometern.
 
