@@ -16,7 +16,7 @@ Webbapp som säger till när du ska släppa gasen, så att bilen rullar ner till
 5. **Släpp-punkt**: appen räknar baklänges från varje fartmål. Det mål som kräver tidigast släpp styr, och signalen ges 1–2 s (reaktionsmarginal) före släpp-punkten.
 6. **Fart utan broms** (`buildEnvelope` i `js/physics.js`): en fartkurva för hela rutten, räknad i ett pass baklänges. Vid varje punkt är den den högsta farten från vilken bilen når alla fartmål framåt bara genom att släppa gasen, och den ligger aldrig över gränsen + 4 km/h. Den som håller sig under kurvan och släpper gasen när kurvan nås behöver i teorin aldrig bromsa.
    - Sänkta gränser behöver inga egna mål: taket sjunker och kurvan rullar ner dit. Där gränsen är okänd är taket 120 km/h (för lastbil fordonets högsta fart).
-   - I nedförsbackar där rullningen ökar farten ligger kurvan kvar på taket, eller sjunker högst 10 km/h före backen (släpp lite tidigare). Räcker inte det, till exempel vid en stopplikt nedanför en brant backe, blir kurvan en mjuk inbromsning (0,7 m/s²), och sträckan visas röd: där kan bromsen behövas.
+   - Kurvan är teoretisk (ett experiment) och följer rullmodellen också i nedförsbackar: där rullningen ökar farten måste bilen vara långsammare före backen, och före en lång, brant backe kan kurvan gå nästan ner till noll. Där även en stillastående bil rullar fortare (brantare än ca 1,5 %) är kurvan noll och sträckan visas röd: där går det inte utan broms.
    - Kurvan visas under kartan i ruttöversikten och som en bred, ljusblå linje (*bromsfri*) bakom rullkurvan i fartgrafen. Den räknas om när vägdata kommer in eller rullmodellen lär sig nya värden. Signalerna under körning styrs än så länge av släpp-punkterna ovan.
 
 ## Kom igång

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildRoute } from '../js/route.js';
-import { buildEnvelope, envelopeAt, releasePoint, coastDistance, decel, ENVELOPE } from '../js/physics.js';
+import { buildEnvelope, envelopeAt, releasePoint, coastDistance, decel } from '../js/physics.js';
 import { coastProfile, profileAt, envelopeColumns } from '../js/speedgraph.js';
 import { makeProjector } from '../js/geo.js';
 
@@ -103,41 +103,45 @@ test('Den som rullar från kurvan stannar under den (ingen broms behövs)', () =
   }
 });
 
-test('Lång nedförsbacke på taket: kurvan ligger kvar på taket och backen markeras', () => {
+test('Lång nedförsbacke: kurvan går nästan ner till noll före backen', () => {
   const route = straight(5000);
   const limits = limitsOf(route, () => 70);
-  const grade = s => (s > 2000 && s < 3500 ? -0.05 : 0);
+  // 1 500 m med 3,5 %: från 74 km/h nedanför backen räknat baklänges
+  const grade = s => (s > 2000 && s < 3500 ? -0.035 : 0);
   const env = buildEnvelope(route, [], limits, grade, model);
-  for (let i = 0; i < env.n; i++) assert.ok(Math.abs(kmh(env.V[i]) - 74) < 1e-6, `i=${i}: ${kmh(env.V[i])}`);
-  assert.ok(env.brake[Math.round(2500 / env.step)] === 1);
-  assert.ok(env.brake[Math.round(1000 / env.step)] === 0);
+  const top = envelopeAt(env, 2000);
+  assert.ok(kmh(top) < 25, `krönet: ${kmh(top)}`);
+  assert.ok(kmh(top) > 0, 'inte noll: backen är för kort för det');
+  assert.ok(Math.abs(kmh(envelopeAt(env, 3500)) - 74) < 1e-6, 'taket vid backens slut');
+  assert.equal(env.brake.reduce((x, y) => x + y, 0), 0);
+  // Rullar man från krönet med kurvans fart stannar man under kurvan hela backen
+  coastForward(env, 2000, top, grade, 3500, (s, v) => {
+    assert.ok(v <= envelopeAt(env, s) + 0.3, `s=${s.toFixed(0)} ${kmh(v).toFixed(1)} > ${kmh(envelopeAt(env, s)).toFixed(1)}`);
+  });
 });
 
-test('Kort nedförsbacke före ett ljus: kurvan sjunker före backen, högst 10 km/h', () => {
+test('Kort nedförsbacke före ett ljus: kurvan sjunker före backen', () => {
   const route = straight(5000);
   const limits = limitsOf(route, () => 90);
   const light = [{ s: 4000, v: 0, kind: 'traffic_signals' }];
   const hill = s => (s > 2800 && s < 3000 ? -0.04 : 0);
   const e0 = buildEnvelope(route, light, limits, flat, model);
   const e1 = buildEnvelope(route, light, limits, hill, model);
-  const vb = envelopeAt(e0, 3000);
   assert.ok(envelopeAt(e1, 2800) < envelopeAt(e0, 2800), 'lägre före backen');
-  assert.ok(envelopeAt(e1, 2800) >= vb - ENVELOPE.hillDropKmh / 3.6 - 0.2);
   // Lägre kurva före backen betyder tidigare släpp
   const cross = env => { for (let s = 0; s < 4000; s++) if (envelopeAt(env, s) < 80 / 3.6) return s; return null; };
   assert.ok(cross(e1) < cross(e0));
 });
 
-test('Stopplikt nedanför en brant backe: mjuk inbromsning i stället för 0 vid krönet', () => {
+test('Brant backe där även stillastående rullar fortare: kurvan är noll och markeras', () => {
   const route = straight(4000);
   const limits = limitsOf(route, () => 70);
-  const grade = s => (s > 2500 && s < 3000 ? -0.06 : 0);
-  const env = buildEnvelope(route, [{ s: 3000, v: 0, kind: 'stop' }], limits, grade, model);
-  assert.ok(envelopeAt(env, 3000) < 0.01);
-  // Vid krönet är farten inte noll: inbromsningen tar 0,7 m/s² över 500 m
-  const top = envelopeAt(env, 2500);
-  assert.ok(kmh(top) > 50, `${kmh(top)}`);
-  assert.ok(env.brake[Math.round(2800 / env.step)] === 1);
+  const grade = s => (s > 1500 && s < 3000 ? -0.06 : 0);
+  const env = buildEnvelope(route, [], limits, grade, model);
+  assert.ok(envelopeAt(env, 1510) < 0.01);
+  assert.ok(env.brake[Math.round(1600 / env.step)] === 1);
+  assert.ok(env.brake[Math.round(1000 / env.step)] === 0);
+  assert.ok(Math.abs(kmh(envelopeAt(env, 3000)) - 74) < 1e-6);
 });
 
 test('Okänd gräns: taket är 120 km/h, för lastbil fordonets högsta fart', () => {

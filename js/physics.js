@@ -105,11 +105,12 @@ export function fitAC(points) {
  * från det lägsta. Sänkta gränser behöver därför inga egna mål: taket sjunker
  * och kurvan räknas baklänges därifrån.
  *
- * Där rullningen ökar farten (nedför) kan bromsen behövas:
- * - Ligger kurvan på taket hålls den där, och sträckan markeras.
- * - Annars får kurvan sjunka högst hillDropKmh före backen (släpp lite
- *   tidigare). Mer än så, eller en stopplikt nedanför en backe, blir en
- *   mjuk inbromsning (brakeDecel) i stället, och sträckan markeras.
+ * Kurvan är teoretisk (ett experiment): den följer rullmodellen fullt ut,
+ * också i nedförsbackar. Där rullningen ökar farten måste bilen vara
+ * långsammare före backen, och före en lång, brant backe kan kurvan gå
+ * nästan ner till noll. Där inte ens stillastående räcker (rullningen ökar
+ * farten från noll) ligger kurvan på noll och sträckan markeras: där går
+ * det inte utan broms.
  *
  * Ger {step, n, S, V (m/s), cap (m/s), brake (1 = broms kan behövas), overKmh}
  * med ett värde per sampel i rutten.
@@ -117,9 +118,6 @@ export function fitAC(points) {
 export const ENVELOPE = Object.freeze({
   overKmh: 4,         // km/h över gränsen som kurvan får ligga
   unknownKmh: 120,    // tak där gränsen är okänd
-  hillDropKmh: 10,    // så mycket får kurvan sjunka före en nedförsbacke
-  brakeDecel: 0.7,    // m/s²: mjuk inbromsning där rullningen inte räcker
-  brakeMark: 0.02,    // m/s²: så mycket ska rullningen öka farten för att markeras
   step: 5,            // m mellan beräkningssteg
 });
 
@@ -139,38 +137,20 @@ export function buildEnvelope(route, targets, limits, gradeAt, model, opts = {})
   const pts = (targets || []).filter(t => t.kind !== 'limit' && Number.isFinite(t.s) && t.s >= 0)
     .slice().sort((a, b) => b.s - a.s);
   const capIdx = s => Math.min(n - 1, Math.max(0, Math.floor(s / step)));
-  const drop = o.hillDropKmh / 3.6;
 
   let pos = Math.max(route.length, S[n - 1], pts.length ? pts[0].s : 0);
   let v = cap[n - 1];
-  let hill = null;   // {floor, braking}: nedförsbacke där kurvan sjunker baklänges
   let k = 0;         // nästa punktmål
 
   const integrate = to => {
     while (pos > to + 1e-9) {
       const ds = Math.min(o.step, pos - to);
       const mid = pos - ds / 2;
-      const c = cap[capIdx(mid)];
       const a = decel(v, gradeAt(mid), model);
-      let nv;
-      if (a >= 0) {
-        hill = null;
-        nv = Math.sqrt(v * v + 2 * a * ds);
-      } else if (v >= c - 1e-6) {
-        // På taket i en nedförsbacke: kurvan ligger kvar på taket
-        nv = v;
-        if (a < -o.brakeMark) brake[capIdx(mid)] = 1;
-      } else {
-        if (!hill) hill = { floor: Math.max(0, v - drop), braking: false };
-        const v2 = v * v + 2 * a * ds;
-        // Har inbromsningen börjat gäller den resten av backen uppåt
-        if (!hill.braking && v2 >= hill.floor * hill.floor) nv = Math.sqrt(v2);
-        else {
-          hill.braking = true;
-          nv = Math.sqrt(v * v + 2 * o.brakeDecel * ds);
-          brake[capIdx(mid)] = 1;
-        }
-      }
+      const v2 = v * v + 2 * a * ds;
+      let nv = 0;
+      if (v2 > 0) nv = Math.sqrt(v2);
+      else if (a < 0) brake[capIdx(mid)] = 1;   // rullar fortare även från stillastående
       v = nv;
       pos -= ds;
     }
@@ -179,11 +159,11 @@ export function buildEnvelope(route, targets, limits, gradeAt, model, opts = {})
   for (let i = n - 1; i >= 0; i--) {
     while (k < pts.length && pts[k].s >= S[i]) {
       integrate(Math.min(pos, pts[k].s));
-      if (pts[k].v < v) { v = pts[k].v; hill = null; }
+      if (pts[k].v < v) v = pts[k].v;
       k++;
     }
     integrate(S[i]);
-    if (cap[i] < v) { v = cap[i]; hill = null; }
+    if (cap[i] < v) v = cap[i];
     V[i] = v;
   }
   return { step, n, S, V, cap, brake, overKmh: o.overKmh };
