@@ -370,6 +370,15 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .pedal-fg { stroke: var(--approach); transition: stroke-dasharray .15s linear; }
 .pedal-arc.released .pedal-fg { stroke: var(--zone-green); }
 .pedal-dot { fill: var(--paused); }
+/* Kompakt ring: lite utrymme kvar. Liten ring till vänster, texten bredvid */
+.ring-wrap.compact { align-self: stretch; width: auto; height: var(--d); display: flex; align-items: center; gap: 16px; }
+.ring-wrap.compact .ring { position: static; flex: none; width: var(--d); height: var(--d); }
+.ring-wrap.compact .ring-text { position: static; inset: auto; flex: 1; min-width: 0; align-items: flex-start; text-align: left; gap: 2px; }
+.ring-wrap.compact .ring-main { font-size: var(--ring-head); line-height: 18px; }
+.ring-wrap.compact .ring-sub { font-size: var(--ring-dist); line-height: 1; }
+.ring-wrap.compact .ring-note { font-size: var(--ring-note); line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ring-wrap.compact .ring-badge { font-size: 12px; line-height: 16px; }
+.ring-wrap.compact.no-note .ring-note { display: none; }
 .pedal-arc.released .pedal-dot { fill: var(--zone-green); }
 
 /* Block */
