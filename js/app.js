@@ -1640,7 +1640,17 @@ function sizeInstr() {
   if (!box || $('drive').hidden) return;
   const kind = drive.view?.instr || 'ring';
   const sz = instrSize(kind, box.clientHeight, { truck: !!drive.truck, width: box.clientWidth });
-  if (kind === 'ring') box.style.setProperty('--ring-d', `${sz.d}px`);
+  if (kind === 'ring') {
+    box.style.setProperty('--ring-d', `${sz.d}px`);
+    const wrap = $('d-ringwrap');
+    wrap.classList.toggle('compact', sz.compact);
+    wrap.classList.toggle('no-note', !sz.note);
+    if (sz.compact) {
+      wrap.style.setProperty('--ring-dist', `${sz.dist}px`);
+      wrap.style.setProperty('--ring-head', `${sz.head}px`);
+      wrap.style.setProperty('--ring-note', `${sz.sub}px`);
+    }
+  }
   if (kind === 'block') {
     box.style.setProperty('--blk-num', `${sz.num}px`);
     box.style.setProperty('--blk-head', `${sz.head}px`);
