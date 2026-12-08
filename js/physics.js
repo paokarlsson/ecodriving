@@ -105,6 +105,9 @@ export function fitAC(points) {
  * från det lägsta. Sänkta gränser behöver därför inga egna mål: taket sjunker
  * och kurvan räknas baklänges därifrån.
  *
+ * Ett kurvmål med sEnd gäller hela kurvan: kurvan ligger på kurvfarten från
+ * insläppet till kurvans slut.
+ *
  * Kurvan är teoretisk (ett experiment): den följer rullmodellen fullt ut,
  * också i nedförsbackar. Där rullningen ökar farten måste bilen vara
  * långsammare före backen, och före en lång, brant backe kan kurvan gå
@@ -137,6 +140,13 @@ export function buildEnvelope(route, targets, limits, gradeAt, model, opts = {})
   const pts = (targets || []).filter(t => t.kind !== 'limit' && Number.isFinite(t.s) && t.s >= 0)
     .slice().sort((a, b) => b.s - a.s);
   const capIdx = s => Math.min(n - 1, Math.max(0, Math.floor(s / step)));
+  // Kurvor gäller hela vägen genom kurvan (s till sEnd), inte bara vid insläppet.
+  // Sammanslagna kurvor (mergeCurves) håller den lägsta farten hela sträckan.
+  const hold = new Float64Array(n).fill(Infinity);
+  for (const t of pts) {
+    if (!(t.sEnd > t.s)) continue;
+    for (let i = Math.max(0, Math.ceil(t.s / step)); i <= Math.min(n - 1, Math.floor(t.sEnd / step)); i++) hold[i] = Math.min(hold[i], t.v);
+  }
 
   let pos = Math.max(route.length, S[n - 1], pts.length ? pts[0].s : 0);
   let v = cap[n - 1];
@@ -164,6 +174,7 @@ export function buildEnvelope(route, targets, limits, gradeAt, model, opts = {})
     }
     integrate(S[i]);
     if (cap[i] < v) v = cap[i];
+    if (hold[i] < v) v = hold[i];
     V[i] = v;
   }
   return { step, n, S, V, cap, brake, overKmh: o.overKmh };

@@ -154,6 +154,18 @@ test('Okänd gräns: taket är 120 km/h, för lastbil fordonets högsta fart', (
   assert.ok(Math.abs(kmh(zero.V[5]) - 50) < 1e-6);
 });
 
+test('Kurvans fart gäller hela kurvan, inte bara vid insläppet', () => {
+  const route = straight(3000);
+  const curve = { s: 1500, sEnd: 1700, v: 40 / 3.6, kind: 'curve' };
+  const env = buildEnvelope(route, [curve], limitsOf(route, () => 80), flat, model);
+  for (let s = 1500; s <= 1700; s += 10) assert.ok(Math.abs(kmh(envelopeAt(env, s)) - 40) < 1e-6, `s=${s}: ${kmh(envelopeAt(env, s))}`);
+  assert.ok(kmh(envelopeAt(env, 1720)) > 40, 'efter kurvan stiger den');
+  assert.ok(kmh(envelopeAt(env, 1450)) > 40 && kmh(envelopeAt(env, 1450)) < 84, 'före kurvan rullar den ner');
+  // Utan sEnd: bara en punkt
+  const point = buildEnvelope(route, [{ s: 1500, v: 40 / 3.6, kind: 'curve' }], limitsOf(route, () => 80), flat, model);
+  assert.ok(kmh(envelopeAt(point, 1600)) > 40);
+});
+
 test('Mål precis på ett sampel räknas in i det samplet', () => {
   const route = straight(2000);
   const env = buildEnvelope(route, [{ s: route.S[100], v: 20 / 3.6, kind: 'curve' }], limitsOf(route, () => 70), flat, model);
