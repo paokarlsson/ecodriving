@@ -8,7 +8,7 @@ import { buildNetwork, buildHorizon, HORIZON } from './horizon.js';
 import { FuelModel } from './fuelmodel.js';
 import { CoastSaving } from './fuelsave.js';
 import { ElevationFuser, ElevationMap, ELEV, thinProfile, compareProfile } from './elevation.js';
-import { DEFAULT_MODEL, decel } from './physics.js';
+import { DEFAULT_MODEL, decel, buildEnvelope } from './physics.js';
 import { describeModel } from './calibration.js';
 import { DriveEngine, releaseMessage, travelHeading } from './drive.js';
 import { LateralMeter, CurveTracker, isStraightAt } from './lateral.js';
@@ -25,7 +25,7 @@ const safeStorage = {
 };
 const logStore = makeLogStore(safeStorage, { onRemove: id => deleteRaw(id) });
 import { drawOverview, drawDrive, KIND_COLOR } from './mapview.js';
-import { GRAPH, coastProfile, releaseOnProfile, drawSpeedGraph } from './speedgraph.js';
+import { GRAPH, coastProfile, releaseOnProfile, drawSpeedGraph, drawEnvelope } from './speedgraph.js';
 import { unlockAudio, sounds, speak } from './audio.js';
 import {
   normalizeProfile, vehicleProfiles, migrateProfiles, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
@@ -156,6 +156,21 @@ function model() {
 }
 /** Inställningar som påverkar fartmålen, med fordonets gränser (lastbil: sidokraft, maxfart). */
 function planSettings() { return vehicleSettings(profile(), store.settings); }
+/**
+ * Bromsfria fartkurvan för planens rutt (physics.js). Räknas om när
+ * målen, gränserna eller rullmodellen ändras.
+ */
+let envCache = null;
+function routeEnvelope(m = drive.engine?.model || model()) {
+  if (!plan?.route) return null;
+  const { route, targets, limits } = plan;
+  const c = envCache;
+  if (c && c.route === route && c.targets === targets && c.limits === limits && c.A === m.A && c.C === m.C) return c.env;
+  const grade = route.hasEle ? x => gradeAt(route, x) : () => 0;
+  const env = buildEnvelope(route, targets, limits, grade, m, { maxKmh: planSettings().maxKmh });
+  envCache = { route, targets, limits, A: m.A, C: m.C, env };
+  return env;
+}
 /** Fartmål ur vägdata för aktuellt läge. Kan räknas om utan ny hämtning. */
 function computeTargets(p) {
   const s = planSettings();
@@ -483,7 +498,15 @@ function renderOverview() {
   $('ov-start').disabled = false;
   $('ov-fav').hidden = store.favorites.some(f => f.name === dest.name);
   renderBackgroundStatus();
-  requestAnimationFrame(() => drawOverview($('ov-map'), route, targets, plan.curves));
+  requestAnimationFrame(() => { drawOverview($('ov-map'), route, targets, plan.curves); renderOverviewEnvelope(); });
+}
+function renderOverviewEnvelope() {
+  const env = routeEnvelope(model());
+  $('ov-envwrap').hidden = !env;
+  if (!env) return;
+  const braking = env.brake.some(Boolean);
+  $('ov-envnote').textContent = `· gränsen + ${env.overKmh} km/h` + (braking ? ' · rött: broms kan behövas' : '');
+  drawEnvelope($('ov-env'), env, plan.route.length);
 }
 function legendExtra(k) {
   if (k === 'curve' && plan.curves && plan.curves.length) {
@@ -1714,7 +1737,7 @@ function speedGraphData(view) {
   }
   const li = Math.min(plan.route.n - 1, Math.max(0, Math.round(s / plan.route.step)));
   const limit = plan.limits?.[li] != null ? plan.limits[li] / 3.6 : null;
-  return { s, v, hist: drive.speedHist || [], target, profile: gr.profile, releaseS: gr.release.s, limit, adjusted: !!drive.liveAdj };
+  return { s, v, hist: drive.speedHist || [], target, profile: gr.profile, releaseS: gr.release.s, limit, adjusted: !!drive.liveAdj, envelope: routeEnvelope(m) };
 }
 
 
@@ -1804,7 +1827,7 @@ for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) {
 $('d-stop').addEventListener('contextmenu', e => e.preventDefault());
 $('d-stop').addEventListener('click', e => { if (e.detail === 0) endDrive(); });
 window.addEventListener('resize', () => {
-  if (!$('overview').hidden && plan) drawOverview($('ov-map'), plan.route, plan.targets, plan.curves);
+  if (!$('overview').hidden && plan) { drawOverview($('ov-map'), plan.route, plan.targets, plan.curves); renderOverviewEnvelope(); }
 });
 // Instruktionen får det som blir över när modulerna fått sitt
 if ('ResizeObserver' in window) new ResizeObserver(() => sizeInstr()).observe($('d-instr'));

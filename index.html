@@ -178,6 +178,10 @@
     <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="ov-title">Rutt</h1></header>
     <div class="content">
       <canvas id="ov-map" class="map" aria-label="Karta över rutten"></canvas>
+      <div class="ov-env" id="ov-envwrap" hidden>
+        <p class="ov-envlabel"><b>Fart utan broms</b> <span id="ov-envnote"></span></p>
+        <canvas id="ov-env" aria-label="Bromsfri fart längs rutten"></canvas>
+      </div>
       <div class="ov-summary" id="ov-summary"></div>
       <p class="hint" id="ov-bg" hidden></p>
       <ul class="legend" id="ov-counts"></ul>

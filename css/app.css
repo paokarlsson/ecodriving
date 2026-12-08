@@ -298,6 +298,10 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 #overview .content { display: flex; flex-direction: column; padding-bottom: 0; }
 #overview .map { flex: 1; height: auto; min-height: 150px; }
 #overview .hint { font-size: 14px; margin: 2px 0; line-height: 1.35; }
+.ov-env { margin-top: 10px; }
+.ov-envlabel { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
+.ov-envlabel b { color: var(--fg); font-weight: 600; }
+#ov-env { width: 100%; height: 110px; display: block; background: var(--surface); border-radius: var(--r-md); }
 #overview .legend { font-size: 14px; gap: 2px 12px; margin: 4px 0; }
 #overview .actions { flex-direction: row; }
 #overview .actions .btn { flex: 1; }
