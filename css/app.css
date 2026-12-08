@@ -393,6 +393,13 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .instr-block.urgent .blk-bar { background: color-mix(in srgb, var(--on-fill) 25%, transparent); }
 .instr-block.urgent .blk-bar div { background: var(--on-fill); }
 .instr-block[data-mode="free"], .instr-block[data-mode="paused"] { border-color: var(--line); }
+/* Kompakt: lite utrymme kvar. Rubrik och siffra på en rad, stapeln längs kortets nederkant */
+.instr-block { overflow: hidden; position: relative; }
+.instr-block.compact { padding: 10px 20px 16px; justify-content: center; gap: 2px; }
+.instr-block.compact .eyebrow { font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.instr-block.compact .blk-body { flex-direction: row; flex-wrap: nowrap; align-items: baseline; gap: 10px; }
+.instr-block.compact .blk-head { white-space: nowrap; }
+.instr-block.compact .blk-bar { position: absolute; left: 20px; right: 20px; bottom: 8px; height: 4px; margin: 0; }
 
 /* Tidslinje */
 .instr-tl { align-self: stretch; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
@@ -442,6 +449,11 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .mod-list li small { font-size: 14px; line-height: 20px; color: var(--muted); }
 .mod-grade canvas, .mod-curve canvas { display: block; width: 100%; height: 88px; margin-top: 8px; }
 .mod-curve canvas { height: 100px; }
+.graph-key { display: flex; gap: 12px; }
+.graph-key > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.graph-key i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+.graph-key .key-coast { background: var(--release); }
+.graph-key .key-you { background: var(--fg); }
 .mod-hint { margin: 8px 0 0; height: 100px; display: flex; align-items: center; justify-content: center; border-radius: var(--r-md); border: 1px dashed var(--line); color: var(--muted); font-size: 14px; }
 .mod-mini { position: relative; height: 116px; border-radius: var(--r-md); overflow: hidden; background: var(--surface); }
 .drive-map { display: block; width: 100%; height: 100%; }
@@ -455,6 +467,7 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .obd-row.all .obd-cell + .obd-cell { border-left: 1px solid var(--line); }
 .obd-row.all .obd-cell span { font: 500 12px var(--display); letter-spacing: .16em; text-transform: uppercase; }
 .obd-row.all .obd-cell b { font-size: 22px; white-space: nowrap; color: var(--fg); }
+.obd-row.all .obd-cell b.txt { font-size: 16px; line-height: 28px; overflow: hidden; text-overflow: ellipsis; }
 .obd-row.all .obd-cell b small { font-size: 12px; font-weight: 500; color: var(--muted); }
 .obd-row.all #d-obdline:empty { display: none; }
 .obd-row.all .obd-state { grid-column: span 3; justify-self: start; margin: 8px 16px 0; }

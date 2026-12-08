@@ -222,9 +222,15 @@ export function instrSize(kind, avail, { truck = false, width = 342 } = {}) {
     return { d, dist: Math.round(d * 0.2), head: Math.round(d * 0.09), sub: Math.max(14, Math.round(d * 0.055)) };
   }
   if (kind === 'block') {
+    // Litet utrymme (många moduler på): rubrik och siffra på en rad, så att
+    // blocket inte växer ut över modulerna under
+    if (a < 170) {
+      const n = a >= 130 ? 36 : 28;
+      return { num: n, head: n, unit: Math.round(n * 0.55), sub: false, compact: true };
+    }
     let num = a >= 420 ? 96 : a >= 330 ? 72 : a >= 250 ? 56 : 40;
     if (truck) num = Math.min(num, 80);
-    return { num, head: num >= 72 ? 40 : num >= 56 ? 32 : 26, unit: Math.round(num * 0.4), sub: a >= 300 };
+    return { num, head: num >= 72 ? 40 : num >= 56 ? 32 : 26, unit: Math.round(num * 0.4), sub: a >= 300, compact: false };
   }
   return {};
 }
