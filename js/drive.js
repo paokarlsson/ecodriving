@@ -161,8 +161,12 @@ export class DriveEngine {
       return { view: this.view('coasting', { target: best.target, distToTarget: best.target.s - s, brakeNeeded }), events };
     }
     const mode = dist <= this.approachDist ? 'approach' : 'free';
+    // Långt till släppet (fri väg): visa närmaste mål framför bilen. Det som
+    // kräver tidigast släpp kan ligga längre bort (i låg fart till exempel
+    // målet i slutet av rutten) och finns kvar som target.
+    const next = mode === 'free' ? (this.targets.find(tg => tg.s > s + 2) || best.target) : best.target;
     return {
-      view: this.view(mode, { target: best.target, distToRelease: dist, brakeNeeded: best.rp.brakeNeeded, next: best.target, distToNext: best.target.s - s }),
+      view: this.view(mode, { target: best.target, distToRelease: dist, brakeNeeded: best.rp.brakeNeeded, next, distToNext: next.s - s }),
       events,
     };
   }

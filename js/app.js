@@ -1657,7 +1657,9 @@ function renderUpcoming(view) {
   const look = drive.engine?.lookahead ?? (drive.truck ? TRUCK.lookahead : 5000);
   const ups = upcoming(plan.targets, s, { n: 4, within: look });
   if (v.nasta === 'nasta') {
-    const after = ups.find(u => !view.target || u.target.s > view.target.s + 1);
+    // Målet efter det som instruktionen visar: i fri väg närmaste målet, annars målet som styr
+    const shown = view.mode === 'free' ? view.next : view.target;
+    const after = ups.find(u => !shown || u.target.s > shown.s + 1);
     $('d-nextt').textContent = after ? describeTarget(after.target) : `Inga fler mål inom ${fmtDist(look)}`;
     $('d-nextd').textContent = after ? fmtDist(after.dist) : '';
   } else {
