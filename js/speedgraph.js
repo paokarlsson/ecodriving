@@ -179,22 +179,8 @@ export function drawSpeedGraph(canvas, d) {
     g.stroke();
   }
   g.restore();
-  // Teckenförklaring uppe till höger, på egen bakgrund så att linjerna inte syns igenom
-  g.textAlign = 'right'; g.textBaseline = 'middle';
-  const items = [['din fart', fg, 2.5, 1], [d.adjusted ? 'rullkurva · justerad' : 'rullkurva', blue, 2.5, 1]];
-  if (d.envelope) items.push(['bromsfri', blue, 7, 0.25]);
-  const legW = items.reduce((sum, [txt]) => sum + g.measureText(txt).width + 5 + 14 + 10, 0) + 8;
-  g.fillStyle = css('--surface', '#fff');
-  g.fillRect(w - R - legW, T - 2, legW + 2, 16);
-  let lx = w - R - 2;
-  for (const [txt, col, lw, alpha] of items) {
-    g.fillStyle = muted; g.fillText(txt, lx, T + 6);
-    lx -= g.measureText(txt).width + 5;
-    g.strokeStyle = col; g.lineWidth = lw; g.globalAlpha = alpha;
-    g.beginPath(); g.moveTo(lx - 14, T + 6); g.lineTo(lx, T + 6); g.stroke();
-    g.globalAlpha = 1;
-    lx -= 24;
-  }
+  // Teckenförklaringen står i modulens rubrik (index.html), inte i grafen,
+  // så att den aldrig skymmer rullkurvan
   // Bilen nu
   g.fillStyle = fg; g.strokeStyle = css('--surface', '#fff'); g.lineWidth = 2;
   g.beginPath(); g.arc(X(s), Y(v), 5, 0, Math.PI * 2); g.fill(); g.stroke();

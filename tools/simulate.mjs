@@ -45,7 +45,7 @@ if (json) {
   console.log(JSON.stringify({ seeds, results }, null, 1));
 } else {
   const pad = (s, n) => String(s).padEnd(n), lpad = (s, n) => String(s).padStart(n);
-  console.log(`Medel av ${seeds} körningar per rutt och sätt. Förare: RealCar (följer ca 85 % av signalerna, slumpade rödljus).`);
+  console.log(`Medel av ${seeds} körningar per rutt och sätt. Förare: RealCar (följer ca 85 % av signalerna, grönt vid trafikljusen).`);
   console.log(`Bromsenergi = rörelseenergi bromsarna tar, kJ per ton bil. Över kurvan = andel av sträckan över bromsfria kurvan.\n`);
   console.log(pad('Rutt', 34) + pad('Sätt', 8) + lpad('km', 6) + lpad('tid', 8) + lpad('km/h', 7) + lpad('signaler', 10) + lpad('broms', 7) + lpad('kJ/t', 7) + lpad('rullar', 8) + lpad('över', 7));
   for (const r of results) {

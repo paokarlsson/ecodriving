@@ -12,7 +12,6 @@
   ],
   "targets": {
    "curve": 4,
-   "traffic_signals": 1,
    "roundabout": 2
   }
  },
@@ -30,9 +29,8 @@
    70
   ],
   "targets": {
-   "curve": 6,
+   "curve": 8,
    "limit": 2,
-   "traffic_signals": 3,
    "roundabout": 1
   }
  },
@@ -89,7 +87,6 @@
   ],
   "targets": {
    "curve": 7,
-   "traffic_signals": 1,
    "roundabout": 5,
    "limit": 4
   }

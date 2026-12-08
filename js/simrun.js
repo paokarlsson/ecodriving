@@ -135,7 +135,6 @@ export class SimRun {
       brakeKJperT: Math.round(this.brakeJ),     // J/kg = kJ/ton
       overEnvelopePct: +(this.overM / len * 100).toFixed(1),
       rollPct: +(this.rollM / len * 100).toFixed(1),
-      redLights: c.stats.redLights,
       stops: c.stats.stops,
     };
   }

@@ -86,7 +86,7 @@ test('"för många anrop" ger nytt försök, och en trasig del stoppar inte rest
   const got = await fetchOsmAlongRoute(r, { fetchImpl: fetch429, cellsPerRequest: 4, waits: [0, 0] });
   assert.equal(got.stats.failed, 0);
   assert.ok(calls > got.stats.batches);
-  assert.equal(countKinds(buildTargets(r, got, assignLimits(r, got), { aLat: 2.5 })).traffic_signals, 1);
+  assert.equal(countKinds(buildTargets(r, got, assignLimits(r, got), { aLat: 2.5 })).give_way, 1);
 
   // En del misslyckas alltid: resten kommer ändå, och statistiken säger det
   let first = null;

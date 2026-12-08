@@ -73,10 +73,10 @@
         <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="6" stroke-dasharray="120 50" stroke-linecap="round" transform="rotate(-90 32 32)"/><path d="M24 40l8-16 8 16" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </div>
       <h1>Bromsfri körning</h1>
-      <p class="lead">Appen säger till när du ska släppa gasen, så att bilen rullar ner till rätt fart före trafikljus, kurvor, rondeller och sänkta hastighetsgränser – utan att du behöver bromsa.</p>
+      <p class="lead">Appen säger till när du ska släppa gasen, så att bilen rullar ner till rätt fart före stopplikt, väjningsplikt, kurvor, rondeller och sänkta hastighetsgränser – utan att du behöver bromsa.</p>
       <div class="card warn">
         <h2>Bromsen används alltid vid behov</h2>
-        <p>Appen planerar bara för det som finns på kartan. Den ser inte bilen framför, fotgängare, köer eller ljus som byter. Du ansvarar alltid för körningen.</p>
+        <p>Appen planerar bara för det som finns på kartan. Den ser inte bilen framför, fotgängare, köer eller rött ljus: trafikljus räknas som gröna. Du ansvarar alltid för körningen.</p>
         <p>Ställ in rutten <strong>före</strong> start och rör inte telefonen under körning.</p>
       </div>
     </div>
@@ -280,7 +280,7 @@
       <canvas id="d-map" class="drive-map" aria-hidden="true"></canvas>
     </div>
     <div class="mod mod-curve" id="d-curvewrap" hidden>
-      <div class="eyebrow mod-row"><span>Fart mot mål</span><span>rullkurva · din fart</span></div>
+      <div class="eyebrow mod-row"><span>Fart mot mål</span><span class="graph-key"><span><i class="key-coast"></i><span id="d-keycoast">rullkurva</span></span><span><i class="key-you"></i>din fart</span><span><i class="key-env"></i>bromsfri</span></span></div>
       <canvas id="d-graph" class="drive-graph" role="img" aria-label="Fartkurva: beräknad rullning mot målet och din fart." hidden></canvas>
       <p class="mod-hint" id="d-graphhint">Fartkurvan visas när ett mål närmar sig.</p>
     </div>
@@ -453,7 +453,7 @@
   <section class="screen" id="sim" hidden>
     <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Simulera körning</h1></header>
     <div class="content">
-      <p class="hint">En simulerad förare kör vald rutt i den vanliga körvyn och släpper gasen vid appens signaler (inte alltid, som en riktig förare). Trafikljusen slumpas röda eller gröna. Ingenting sparas och appen lär sig inget av simuleringen.</p>
+      <p class="hint">En simulerad förare kör vald rutt i den vanliga körvyn och släpper gasen vid appens signaler (inte alltid, som en riktig förare). Trafikljusen är gröna, som appen räknar med. Ingenting sparas och appen lär sig inget av simuleringen.</p>
       <fieldset class="opt"><legend>Takt</legend><div class="pills" id="sim-speed"></div></fieldset>
       <h2 class="section-title">Rutter i och kring Östersund</h2>
       <ul class="list" id="sim-list"></ul>
