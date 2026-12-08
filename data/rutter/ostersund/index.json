@@ -1,0 +1,113 @@
+[
+ {
+  "id": "stortorget-sjukhuset",
+  "name": "Stortorget → Östersunds sjukhus",
+  "km": 2.7,
+  "min": 6,
+  "limitCoverage": 1,
+  "signals": 1,
+  "limits": [
+   30,
+   40
+  ],
+  "targets": {
+   "curve": 4,
+   "roundabout": 2
+  }
+ },
+ {
+  "id": "stortorget-lugnvik",
+  "name": "Stortorget → Lugnvik",
+  "km": 4.4,
+  "min": 12,
+  "limitCoverage": 0.74,
+  "signals": 5,
+  "limits": [
+   30,
+   40,
+   50,
+   70
+  ],
+  "targets": {
+   "curve": 8,
+   "limit": 2,
+   "roundabout": 1
+  }
+ },
+ {
+  "id": "odenskog-torvalla",
+  "name": "Odenskog → Torvalla",
+  "km": 2.9,
+  "min": 6,
+  "limitCoverage": 0.97,
+  "signals": 0,
+  "limits": [
+   40,
+   50,
+   60
+  ],
+  "targets": {
+   "curve": 5,
+   "limit": 2
+  }
+ },
+ {
+  "id": "stortorget-froso-kyrka",
+  "name": "Stortorget → Frösö kyrka",
+  "km": 9.5,
+  "min": 20,
+  "limitCoverage": 0.82,
+  "signals": 0,
+  "limits": [
+   30,
+   40,
+   60,
+   70,
+   80
+  ],
+  "targets": {
+   "curve": 10,
+   "limit": 1
+  }
+ },
+ {
+  "id": "stortorget-brunflo",
+  "name": "Stortorget → Brunflo",
+  "km": 18.5,
+  "min": 19,
+  "limitCoverage": 0.98,
+  "signals": 1,
+  "limits": [
+   30,
+   40,
+   60,
+   70,
+   80,
+   100
+  ],
+  "targets": {
+   "curve": 7,
+   "roundabout": 5,
+   "limit": 4
+  }
+ },
+ {
+  "id": "froso-kyrka-orrviken",
+  "name": "Frösö kyrka → Orrviken",
+  "km": 22.8,
+  "min": 33,
+  "limitCoverage": 0.9,
+  "signals": 0,
+  "limits": [
+   40,
+   60,
+   70,
+   80
+  ],
+  "targets": {
+   "curve": 10,
+   "limit": 8,
+   "roundabout": 1
+  }
+ }
+]

@@ -178,6 +178,10 @@
     <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="ov-title">Rutt</h1></header>
     <div class="content">
       <canvas id="ov-map" class="map" aria-label="Karta över rutten"></canvas>
+      <div class="ov-env" id="ov-envwrap" hidden>
+        <p class="ov-envlabel"><b>Fart utan broms</b> <span id="ov-envnote"></span></p>
+        <canvas id="ov-env" aria-label="Bromsfri fart längs rutten"></canvas>
+      </div>
       <div class="ov-summary" id="ov-summary"></div>
       <p class="hint" id="ov-bg" hidden></p>
       <ul class="legend" id="ov-counts"></ul>
@@ -276,7 +280,7 @@
       <canvas id="d-map" class="drive-map" aria-hidden="true"></canvas>
     </div>
     <div class="mod mod-curve" id="d-curvewrap" hidden>
-      <div class="eyebrow mod-row"><span>Fart mot mål</span><span class="graph-key"><span><i class="key-coast"></i><span id="d-keycoast">rullkurva</span></span><span><i class="key-you"></i>din fart</span></span></div>
+      <div class="eyebrow mod-row"><span>Fart mot mål</span><span class="graph-key"><span><i class="key-coast"></i><span id="d-keycoast">rullkurva</span></span><span><i class="key-you"></i>din fart</span><span><i class="key-env"></i>bromsfri</span></span></div>
       <canvas id="d-graph" class="drive-graph" role="img" aria-label="Fartkurva: beräknad rullning mot målet och din fart." hidden></canvas>
       <p class="mod-hint" id="d-graphhint">Fartkurvan visas när ett mål närmar sig.</p>
     </div>
@@ -437,10 +441,23 @@
 
       <h2 class="section-title">Övrigt</h2>
       <div class="card">
+        <button class="btn small" id="set-sim">Simulera körning</button>
         <button class="btn small ghost" id="set-safety">Visa säkerhetsinformation</button>
         <button class="btn small ghost danger" id="set-reset">Radera allt i telefonen</button>
       </div>
       <p class="hint">Vägdata © OpenStreetMap-bidragsgivare. Rutter: openrouteservice (HeiGIT). Höjd: Open-Meteo.</p>
+    </div>
+  </section>
+
+  <!-- Simulerade körningar på sparade rutter (data/rutter) -->
+  <section class="screen" id="sim" hidden>
+    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Simulera körning</h1></header>
+    <div class="content">
+      <p class="hint">En simulerad förare kör vald rutt i den vanliga körvyn och släpper gasen vid appens signaler (inte alltid, som en riktig förare). Trafikljusen är gröna, som appen räknar med. Ingenting sparas och appen lär sig inget av simuleringen.</p>
+      <fieldset class="opt"><legend>Takt</legend><div class="pills" id="sim-speed"></div></fieldset>
+      <h2 class="section-title">Rutter i och kring Östersund</h2>
+      <ul class="list" id="sim-list"></ul>
+      <p class="hint">Rutter, höjd, hastighetsgränser, rondeller och trafikljus: © OpenStreetMap-bidragsgivare, via Valhalla (FOSSGIS). Stopp- och väjningsplikt saknas.</p>
     </div>
   </section>
 

@@ -8,7 +8,7 @@ import { buildNetwork, buildHorizon, HORIZON } from './horizon.js';
 import { FuelModel } from './fuelmodel.js';
 import { CoastSaving } from './fuelsave.js';
 import { ElevationFuser, ElevationMap, ELEV, thinProfile, compareProfile } from './elevation.js';
-import { DEFAULT_MODEL, decel } from './physics.js';
+import { DEFAULT_MODEL, decel, buildEnvelope } from './physics.js';
 import { describeModel } from './calibration.js';
 import { DriveEngine, releaseMessage, travelHeading } from './drive.js';
 import { LateralMeter, CurveTracker, isStraightAt } from './lateral.js';
@@ -25,7 +25,7 @@ const safeStorage = {
 };
 const logStore = makeLogStore(safeStorage, { onRemove: id => deleteRaw(id) });
 import { drawOverview, drawDrive, KIND_COLOR } from './mapview.js';
-import { GRAPH, coastProfile, releaseOnProfile, drawSpeedGraph } from './speedgraph.js';
+import { GRAPH, coastProfile, releaseOnProfile, drawSpeedGraph, drawEnvelope } from './speedgraph.js';
 import { unlockAudio, sounds, speak } from './audio.js';
 import {
   normalizeProfile, vehicleProfiles, migrateProfiles, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
@@ -34,6 +34,7 @@ import {
 } from './profiles.js';
 import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
+import { RealCar, seededRandom } from './sim.js';
 import { sendLog, keyFor, recordSent, sentLabel, readShared, listShared, deleteShared } from './upload.js';
 import {
   isIOS, needsMotionPermission, requestMotionPermission, startPosition, locationGranted,
@@ -156,6 +157,21 @@ function model() {
 }
 /** Inställningar som påverkar fartmålen, med fordonets gränser (lastbil: sidokraft, maxfart). */
 function planSettings() { return vehicleSettings(profile(), store.settings); }
+/**
+ * Bromsfria fartkurvan för planens rutt (physics.js). Räknas om när
+ * målen, gränserna eller rullmodellen ändras.
+ */
+let envCache = null;
+function routeEnvelope(m = drive.engine?.model || model()) {
+  if (!plan?.route) return null;
+  const { route, targets, limits } = plan;
+  const c = envCache;
+  if (c && c.route === route && c.targets === targets && c.limits === limits && c.A === m.A && c.C === m.C) return c.env;
+  const grade = route.hasEle ? x => gradeAt(route, x) : () => 0;
+  const env = buildEnvelope(route, targets, limits, grade, m, { maxKmh: planSettings().maxKmh });
+  envCache = { route, targets, limits, A: m.A, C: m.C, env };
+  return env;
+}
 /** Fartmål ur vägdata för aktuellt läge. Kan räknas om utan ny hämtning. */
 function computeTargets(p) {
   const s = planSettings();
@@ -481,9 +497,18 @@ function renderOverview() {
   $('ov-warn').innerHTML = w.map(esc).join('<br>');
   $('ov-warn').hidden = !w.length;
   $('ov-start').disabled = false;
-  $('ov-fav').hidden = store.favorites.some(f => f.name === dest.name);
+  $('ov-start').textContent = plan.sim ? `Starta simulering (${plan.sim.speed}×)` : 'Starta';
+  $('ov-fav').hidden = !!plan.sim || store.favorites.some(f => f.name === dest.name);
   renderBackgroundStatus();
-  requestAnimationFrame(() => drawOverview($('ov-map'), route, targets, plan.curves));
+  requestAnimationFrame(() => { drawOverview($('ov-map'), route, targets, plan.curves); renderOverviewEnvelope(); });
+}
+function renderOverviewEnvelope() {
+  const env = routeEnvelope(model());
+  $('ov-envwrap').hidden = !env;
+  if (!env) return;
+  const braking = env.brake.some(Boolean);
+  $('ov-envnote').textContent = `· gränsen + ${env.overKmh} km/h` + (braking ? ' · rött: broms kan behövas' : '');
+  drawEnvelope($('ov-env'), env, plan.route.length);
 }
 function legendExtra(k) {
   if (k === 'curve' && plan.curves && plan.curves.length) {
@@ -521,7 +546,7 @@ $('ov-start').addEventListener('click', () => startDrive());
 
 function startDrive() {
   if (!plan) return;
-  if (!plan.free) setTripStage('driving');
+  if (!plan.free && !plan.sim) setTripStage('driving');
   unlockAudio();
   if (needsMotionPermission()) requestMotionPermission();
   const s = planSettings();
@@ -552,16 +577,17 @@ function startDrive() {
   useAccAxis(drive.meter);
   drive.gtrail = [];
   drive.gfieldKey = null;
-  drive.tracker = new CurveTracker(plan.route, plan.curves, planSettings().aLat);
+  // Simulering: inga sensorer, ingen inlärning och ingen logg
+  drive.tracker = plan.sim ? null : new CurveTracker(plan.route, plan.curves, planSettings().aLat);
   drive.curveLog = [];
-  drive.coast = new CoastLearner(model());
+  drive.coast = plan.sim ? null : new CoastLearner(model());
   drive.coastFound = 0;
   drive.coastUsed = 0;
   drive.lastReleaseT = null;
   drive.accRatios = [];
   drive.accWarned = false;
   resetDriveObd();
-  drive.log = new DriveLog({
+  drive.log = plan.sim ? null : new DriveLog({
     kind: plan.free ? 'free' : 'drive',
     dest: plan.dest ? { name: plan.dest.name, lat: plan.dest.lat, lon: plan.dest.lon } : null,
     settings: { ...planSettings(), vehicle: profile().vehicle, view: profile().view },
@@ -569,12 +595,14 @@ function startDrive() {
     route: routeMeta(plan),
   });
   drive.logSavedAt = Date.now();
-  drive.raw = new RawRecorder(drive.log.id);
+  drive.raw = drive.log ? new RawRecorder(drive.log.id) : null;
   if (drive.raw) { persistStorage(); recordApi(); }
   show('drive');
   renderDrive(drive.engine.view('free', { next: plan.targets[0], distToNext: plan.targets[0]?.s }));
   drive.stops.push(keepAwake());
   renderObdChip();
+  $('d-preview').hidden = !plan.sim;
+  if (plan.sim) { $('d-preview').textContent = `Simulering ${plan.sim.speed}× · håll in ✕ för att avsluta`; startSimFeed(); return; }
   autoConnectObd();
   drive.stops.push(watchGps(onDriveObs, e => toast(e.message, true)));
   drive.stops.push(watchCompass(h => { drive.compass = h; drive.raw?.addCompass(Date.now() / 1000, h); }));
@@ -680,6 +708,63 @@ function stopDrive() {
   drive.stops.forEach(f => f());
   drive.stops = [];
 }
+
+// ---------- Simulerad körning ----------
+// En simulerad förare (RealCar i sim.js) kör en sparad rutt i den vanliga
+// körvyn. Den ger GPS-observationer en gång per simulerad sekund, i vald
+// takt, och släpper gasen vid appens signaler. Sensorer, OBD, inlärning och
+// logg är avstängda (startDrive), så simuleringen påverkar inte bilens värden.
+const SIM_DIR = 'data/rutter/ostersund/';
+const SIM_SPEEDS = [1, 2, 4, 10];
+let simSpeed = 4;
+let simIndex = null;
+
+async function enterSim() {
+  show('sim');
+  pillGroup($('sim-speed'), SIM_SPEEDS.map(k => [k, `${k}×`]), simSpeed, k => { simSpeed = k; }, () => enterSimSpeeds());
+  const ul = $('sim-list');
+  if (!simIndex) {
+    ul.innerHTML = '<li><span class="spinner"></span> Hämtar rutter…</li>';
+    try { simIndex = await (await fetch(SIM_DIR + 'index.json')).json(); }
+    catch { ul.innerHTML = ''; toast('Kunde inte hämta rutterna', true); return; }
+  }
+  ul.innerHTML = '';
+  for (const r of simIndex) {
+    const li = document.createElement('li');
+    const lims = (r.limits || []).join(', ');
+    li.innerHTML = `<button class="pick">${esc(r.name)}<span class="meta">${esc(String(r.km).replace('.', ','))} km · ca ${r.min} min${lims ? ` · ${esc(lims)} km/h` : ''}</span></button>`;
+    li.querySelector('.pick').addEventListener('click', () => loadSimRoute(r));
+    ul.appendChild(li);
+  }
+}
+function enterSimSpeeds() {
+  pillGroup($('sim-speed'), SIM_SPEEDS.map(k => [k, `${k}×`]), simSpeed, k => { simSpeed = k; }, () => enterSimSpeeds());
+}
+
+async function loadSimRoute(r) {
+  let d;
+  try { d = await (await fetch(`${SIM_DIR}${r.id}.json`)).json(); }
+  catch { toast('Kunde inte hämta rutten', true); return; }
+  const p = planFromElements(buildRoute(d.coords), d.osm || [], [], null);
+  plan = { dest: { name: d.name }, ...p, duration: d.duration, sim: { speed: simSpeed, seed: Math.floor(Math.random() * 1e6) } };
+  show('overview');
+  renderOverview();
+}
+
+function startSimFeed() {
+  const car = new RealCar(plan.route, plan.targets, plan.limits, plan.curves, drive.baseModel, { rand: seededRandom(plan.sim.seed) });
+  const t0 = Date.now() / 1000;
+  drive.sim = { car };
+  const timer = setInterval(() => {
+    if (!drive.engine) return;
+    const obs = car.step(1);
+    obs.t += t0;
+    onDriveObs(obs);
+    if (car.s >= plan.route.length - 2 && car.v < 0.5) clearInterval(timer);
+  }, 1000 / plan.sim.speed);
+  drive.stops.push(() => { clearInterval(timer); drive.sim = null; $('d-preview').textContent = 'Förhandsvisning på testväg · ✕ stänger'; $('d-preview').hidden = true; });
+}
+$('set-sim').addEventListener('click', enterSim);
 
 // ---------- Körning utan rutt ----------
 // Vägen framåt räknas fram ur OSM:s vägnät runt bilen (horizon.js) och blir
@@ -1206,12 +1291,12 @@ function onDriveObs(obs) {
   if (drive.meter) {
     const onRoute = !view.paused && view.mode !== 'paused';
     const rt = onRoute && prevObs ? routeTurnBetween(plan.route, prevS, drive.engine.s) : null;
-    if (learnGyroFromGps(drive.meter, prevObs, obs, rt)) {
+    if (!drive.sim && learnGyroFromGps(drive.meter, prevObs, obs, rt)) {
       store.gyroAxis = { axis: drive.meter.axis, r2: drive.meter.axisR2, method: 'interval', date: new Date().toISOString() };
       drive.log?.event(obs.t, 'gyroAxis', { axis: drive.meter.axis.map(x => Math.round(x * 1e5) / 1e5).join(','), r2: drive.meter.axisR2 });
     }
   }
-  if (drive.meter) learnAccFromGps(drive.meter, prevObs, obs, drive.log, true);
+  if (drive.meter && !drive.sim) learnAccFromGps(drive.meter, prevObs, obs, drive.log, true);
   const arrived = events.some(e => e.type === 'arrived');
   if (!arrived) trackCurves(view, obs);
   logDrive(view, obs, events);
@@ -1287,6 +1372,7 @@ function say(text) {
 function handleDriveEvent(ev, obs) {
   switch (ev.type) {
     case 'release':
+      drive.sim?.car.onRelease(ev.target);
       if (!drive.muted) { ev.brakeNeeded ? sounds.warn() : sounds.release(); }
       setTimeout(() => say(releaseMessage(ev)), 550);
       drive.flashUntil = Date.now() + 2500;
@@ -1571,7 +1657,9 @@ function renderUpcoming(view) {
   const look = drive.engine?.lookahead ?? (drive.truck ? TRUCK.lookahead : 5000);
   const ups = upcoming(plan.targets, s, { n: 4, within: look });
   if (v.nasta === 'nasta') {
-    const after = ups.find(u => !view.target || u.target.s > view.target.s + 1);
+    // Målet efter det som instruktionen visar: i fri väg närmaste målet, annars målet som styr
+    const shown = view.mode === 'free' ? view.next : view.target;
+    const after = ups.find(u => !shown || u.target.s > shown.s + 1);
     $('d-nextt').textContent = after ? describeTarget(after.target) : `Inga fler mål inom ${fmtDist(look)}`;
     $('d-nextd').textContent = after ? fmtDist(after.dist) : '';
   } else {
@@ -1726,7 +1814,7 @@ function speedGraphData(view) {
   }
   const li = Math.min(plan.route.n - 1, Math.max(0, Math.round(s / plan.route.step)));
   const limit = plan.limits?.[li] != null ? plan.limits[li] / 3.6 : null;
-  return { s, v, hist: drive.speedHist || [], target, profile: gr.profile, releaseS: gr.release.s, limit, adjusted: !!drive.liveAdj };
+  return { s, v, hist: drive.speedHist || [], target, profile: gr.profile, releaseS: gr.release.s, limit, adjusted: !!drive.liveAdj, envelope: routeEnvelope(m) };
 }
 
 
@@ -1816,7 +1904,7 @@ for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) {
 $('d-stop').addEventListener('contextmenu', e => e.preventDefault());
 $('d-stop').addEventListener('click', e => { if (e.detail === 0) endDrive(); });
 window.addEventListener('resize', () => {
-  if (!$('overview').hidden && plan) drawOverview($('ov-map'), plan.route, plan.targets, plan.curves);
+  if (!$('overview').hidden && plan) { drawOverview($('ov-map'), plan.route, plan.targets, plan.curves); renderOverviewEnvelope(); }
 });
 // Instruktionen får det som blir över när modulerna fått sitt
 if ('ResizeObserver' in window) new ResizeObserver(() => sizeInstr()).observe($('d-instr'));
@@ -1827,7 +1915,7 @@ function showSummary(st, arrived = false, logId = null) {
   const secs = st.endT != null && st.startT != null ? st.endT - st.startT : null;
   const mins = secs != null ? Math.max(0, Math.round(secs / 60)) : null;
   const free = !!plan?.free;
-  $('sum-title').textContent = free ? 'Körning utan rutt' : arrived ? 'Framme' : 'Körning avslutad';
+  $('sum-title').textContent = free ? 'Körning utan rutt' : plan?.sim ? (arrived ? 'Simulering: framme' : 'Simulering avslutad') : arrived ? 'Framme' : 'Körning avslutad';
   const rows = [
     [fmtDist(st.distance) || '0 m', 'körd sträcka'],
     [mins != null ? `${mins} min` : '–', 'tid'],

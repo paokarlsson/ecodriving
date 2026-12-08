@@ -251,6 +251,24 @@ test('körmotor pausar vid dålig GPS och utanför rutten', () => {
   assert.equal(out.view.paused, 'offroute');
 });
 
+test('fri väg i låg fart: nästa mål är det närmaste, inte målet i slutet', () => {
+  const { coords } = demoData();
+  const r = buildRoute(coords);
+  const targets = [
+    { id: 0, s: 600, v: 40 / 3.6, kind: 'curve' },
+    { id: 1, s: 1200, v: 30 / 3.6, kind: 'curve' },
+    { id: 2, s: r.length, v: 0, kind: 'end' },
+  ];
+  const eng = new DriveEngine(r, targets, DEFAULT_MODEL);
+  const [lat, lon] = r.proj.toLL(0, 100);
+  // 5 m/s: under båda kurvornas fart, så bara slutet kräver ett släpp
+  const out = eng.update({ t: 0, lat, lon, speed: 5, accuracy: 5 });
+  assert.equal(out.view.mode, 'free');
+  assert.equal(out.view.target.kind, 'end', 'slutet styr släppet');
+  assert.equal(out.view.next.id, 0, 'närmaste målet visas');
+  assert.ok(Math.abs(out.view.distToNext - (600 - out.view.s)) < 1e-6);
+});
+
 test('decel är positiv på plan väg', () => {
   assert.ok(decel(20, 0, DEFAULT_MODEL) > 0);
 });

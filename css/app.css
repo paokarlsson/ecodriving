@@ -298,6 +298,10 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 #overview .content { display: flex; flex-direction: column; padding-bottom: 0; }
 #overview .map { flex: 1; height: auto; min-height: 150px; }
 #overview .hint { font-size: 14px; margin: 2px 0; line-height: 1.35; }
+.ov-env { margin-top: 10px; }
+.ov-envlabel { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
+.ov-envlabel b { color: var(--fg); font-weight: 600; }
+#ov-env { width: 100%; height: 110px; display: block; background: var(--surface); border-radius: var(--r-md); }
 #overview .legend { font-size: 14px; gap: 2px 12px; margin: 4px 0; }
 #overview .actions { flex-direction: row; }
 #overview .actions .btn { flex: 1; }
@@ -463,6 +467,7 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .graph-key i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
 .graph-key .key-coast { background: var(--release); }
 .graph-key .key-you { background: var(--fg); }
+.graph-key .key-env { background: var(--release); opacity: .3; height: 7px; }
 .mod-hint { margin: 8px 0 0; height: 100px; display: flex; align-items: center; justify-content: center; border-radius: var(--r-md); border: 1px dashed var(--line); color: var(--muted); font-size: 14px; }
 .mod-mini { position: relative; height: 116px; border-radius: var(--r-md); overflow: hidden; background: var(--surface); }
 .drive-map { display: block; width: 100%; height: 100%; }

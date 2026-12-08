@@ -3,7 +3,7 @@
 // baklänges från målet med rullmodellen och ruttens lutning). Den svarta
 // linjen är förarens GPS-fart. Röd yta = över kurvan efter släpp-punkten
 // (fart som måste bromsas bort), grön = under (släppte för tidigt).
-import { decel } from './physics.js';
+import { decel, envelopeAt } from './physics.js';
 
 export const GRAPH = {
   behind: 150,     // m bakom bilen som syns
@@ -147,9 +147,20 @@ export function drawSpeedGraph(canvas, d) {
     g.font = font;
   }
 
-  // Rullkurvan
   g.save();
   g.beginPath(); g.rect(L, T, w - L - R, h - T); g.clip();
+  // Bromsfria kurvan för hela rutten: bred, ljus linje bakom rullkurvan
+  if (d.envelope) {
+    g.strokeStyle = blue; g.globalAlpha = 0.25; g.lineWidth = 7; g.lineJoin = 'round'; g.lineCap = 'round';
+    g.beginPath();
+    for (let m = Math.max(0, x0), i = 0; m <= x1; m += GRAPH.step, i++) {
+      const ev = envelopeAt(d.envelope, m);
+      (i ? g.lineTo : g.moveTo).call(g, X(m), Yfree(ev));
+    }
+    g.stroke();
+    g.globalAlpha = 1; g.lineCap = 'butt';
+  }
+  // Rullkurvan
   g.strokeStyle = blue; g.lineWidth = 2.5; g.lineJoin = 'round';
   g.beginPath();
   let started = false;
@@ -173,4 +184,89 @@ export function drawSpeedGraph(canvas, d) {
   // Bilen nu
   g.fillStyle = fg; g.strokeStyle = css('--surface', '#fff'); g.lineWidth = 2;
   g.beginPath(); g.arc(X(s), Y(v), 5, 0, Math.PI * 2); g.fill(); g.stroke();
+}
+
+/**
+ * Bromsfria kurvan i cols kolumner mellan s0 och s1 (m): per kolumn den
+ * lägsta farten (så att dippar före mål syns även på en lång rutt), det
+ * högsta taket och om bromsen kan behövas någonstans i kolumnen.
+ */
+export function envelopeColumns(env, s0, s1, cols) {
+  const out = [];
+  const span = Math.max(1e-6, s1 - s0);
+  for (let c = 0; c < cols; c++) {
+    const a = s0 + span * c / cols, b = s0 + span * (c + 1) / cols;
+    let v = Math.min(envelopeAt(env, a), envelopeAt(env, b));
+    let cap = -Infinity, brake = false;
+    const i0 = Math.max(0, Math.ceil(a / env.step)), i1 = Math.min(env.n - 1, Math.floor(b / env.step));
+    for (let i = i0; i <= i1; i++) {
+      if (env.V[i] < v) v = env.V[i];
+      if (env.cap[i] > cap) cap = env.cap[i];
+      if (env.brake[i]) brake = true;
+    }
+    if (cap === -Infinity) cap = env.cap[Math.min(env.n - 1, Math.max(0, Math.round((a + b) / 2 / env.step)))];
+    out.push({ s0: a, s1: b, v, cap, brake });
+  }
+  return out;
+}
+
+/**
+ * Hela rutens bromsfria kurva i ruttöversikten: fart (km/h) mot sträcka.
+ * Grå linje = taket (gränsen + tillägget), blå = kurvan, röd = där
+ * rullningen inte räcker och bromsen kan behövas.
+ */
+export function drawEnvelope(canvas, env, length) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h || !env) return;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  const g = canvas.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const muted = css('--muted', '#5b665f'), grid = css('--line', '#dfe3df');
+  const blue = css('--release', '#0b6bcb'), red = css('--danger', '#c53030');
+  const L = 30, R = 6, T = 6, B = 18;
+  const pw = Math.max(1, Math.floor(w - L - R));
+  const cols = envelopeColumns(env, 0, length, pw);
+  const top = Math.max(50, ...cols.map(c => c.cap * 3.6).filter(Number.isFinite));
+  const yMaxK = Math.ceil(top / 25) * 25;
+  const X = c => L + c;
+  const Y = ms => T + (1 - Math.min(yMaxK, Math.max(0, ms * 3.6)) / yMaxK) * (h - T - B);
+
+  g.font = '500 11px Jost, system-ui, sans-serif';
+  g.fillStyle = muted; g.textAlign = 'right'; g.textBaseline = 'middle';
+  g.lineWidth = 1;
+  for (let k = 0; k <= yMaxK; k += yMaxK > 100 ? 50 : 25) {
+    g.strokeStyle = grid;
+    g.beginPath(); g.moveTo(L, Y(k / 3.6)); g.lineTo(w - R, Y(k / 3.6)); g.stroke();
+    g.fillText(String(k), L - 5, Y(k / 3.6));
+  }
+  // Sträckaxel i km
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  const km = length / 1000;
+  const tick = [1, 2, 5, 10, 20, 50, 100].find(t => km / t <= 6) || 200;
+  for (let k = tick; k < km; k += tick) {
+    const x = X(k * 1000 / length * pw);
+    if (x > w - R - 20) continue;
+    g.fillText(`${k} km`, x, h - 4);
+  }
+  // Ytan under kurvan
+  g.beginPath(); g.moveTo(X(0), Y(0));
+  cols.forEach((c, i) => g.lineTo(X(i + 0.5), Y(c.v)));
+  g.lineTo(X(pw), Y(0)); g.closePath();
+  g.globalAlpha = 0.15; g.fillStyle = blue; g.fill(); g.globalAlpha = 1;
+  // Taket
+  g.strokeStyle = muted; g.lineWidth = 1; g.setLineDash([3, 3]);
+  g.beginPath();
+  cols.forEach((c, i) => (i ? g.lineTo : g.moveTo).call(g, X(i + 0.5), Y(c.cap)));
+  g.stroke(); g.setLineDash([]);
+  // Kurvan, röd där bromsen kan behövas
+  g.lineWidth = 2; g.lineJoin = 'round';
+  for (let i = 1; i < cols.length; i++) {
+    g.strokeStyle = cols[i].brake || cols[i - 1].brake ? red : blue;
+    g.beginPath(); g.moveTo(X(i - 0.5), Y(cols[i - 1].v)); g.lineTo(X(i + 0.5), Y(cols[i].v)); g.stroke();
+  }
 }

@@ -14,6 +14,10 @@ Webbapp som säger till när du ska släppa gasen, så att bilen rullar ner till
 3. **Fartmål** byggs: stopplikt = 0 (stopp), väjningsplikt ≈ 20 km/h (inget stopp), trafikljus = inget mål (räknas som grönt), rondell ≈ 25 km/h, kurva = √(a_lat · R), ny lägre gräns = gränsen.
 4. **Fysikmodell** för rullning med släppt gas: `a(v, s) = A + C·v² + g·θ(s)`, där θ är lutningen ur ruttens höjddata. A och C lärs in under körning (se nedan). Från början används typvärden från en verklig bil (A = 0,15 m/s², C = 0,00025 1/m: ca 0,2 m/s² vid 70 km/h och 0,3 m/s² vid 110 km/h på plan väg).
 5. **Släpp-punkt**: appen räknar baklänges från varje fartmål. Det mål som kräver tidigast släpp styr, och signalen ges 1–2 s (reaktionsmarginal) före släpp-punkten.
+6. **Fart utan broms** (`buildEnvelope` i `js/physics.js`): en fartkurva för hela rutten, räknad i ett pass baklänges. Vid varje punkt är den den högsta farten från vilken bilen når alla fartmål framåt bara genom att släppa gasen, och den ligger aldrig över gränsen + 4 km/h. Den som håller sig under kurvan och släpper gasen när kurvan nås behöver i teorin aldrig bromsa.
+   - Sänkta gränser behöver inga egna mål: taket sjunker och kurvan rullar ner dit. En kurvas fart gäller hela kurvan (från insläppet till `sEnd`); sammanslagna slingriga sträckor håller den lägsta farten hela vägen, som signalen. Där gränsen är okänd är taket 120 km/h (för lastbil fordonets högsta fart).
+   - Kurvan är teoretisk (ett experiment) och följer rullmodellen också i nedförsbackar: där rullningen ökar farten måste bilen vara långsammare före backen, och före en lång, brant backe kan kurvan gå nästan ner till noll. Där även en stillastående bil rullar fortare (brantare än ca 1,5 %) är kurvan noll och sträckan visas röd: där går det inte utan broms.
+   - Kurvan visas under kartan i ruttöversikten och som en bred, ljusblå linje (*bromsfri*) bakom rullkurvan i fartgrafen. Den räknas om när vägdata kommer in eller rullmodellen lär sig nya värden. Signalerna under körning styrs än så länge av släpp-punkterna ovan.
 
 ## Kom igång
 
@@ -32,6 +36,13 @@ Rutter och adressökning kommer från OpenRouteService, som drivs av HeiGIT. Nyc
 - **Kvoten** gäller nyckeln och delas av alla som använder appen. Är den slut, eller kommer det för många anrop från samma telefon (högst 60 i minuten), säger appen att rutttjänsten har för många anrop just nu.
 - **Äldre versioner** bad varje användare om en egen nyckel. Den tas bort ur telefonen när appen startar (`bromsfri.orsKey`).
 - **Servern måste ha nyckeln** innan den här versionen av appen publiceras: `npx wrangler secret put ORS_API_KEY` och `npx wrangler deploy` i apps-backend. Annars hittar appen ingen rutt.
+
+## Simulerade körningar
+
+Sex kortare rutter i och kring Östersund finns sparade i `data/rutter/ostersund/` (2,7–22,8 km, från Stortorget till sjukhuset, Lugnvik, Frösö kyrka och Brunflo, Odenskog–Torvalla och Frösö kyrka–Orrviken). De hämtades från Valhalla (FOSSGIS, `valhalla1.openstreetmap.de`): rutt, höjd och, per vägdel, hastighetsgräns, rondell och trafikljus ur OpenStreetMap. Attributen är omgjorda till samma OSM-form som Overpass ger (vägar med `maxspeed`, `junction=roundabout`, noder med `highway=traffic_signals`), så att `assignLimits` och `buildTargets` används som vanligt. Gränsen är känd på 74–100 % av vägen. Stopp- och väjningsplikt saknas. `index.json` listar rutterna.
+
+- **I appen:** *Inställningar → Övrigt → Simulera körning*. Välj takt (1×, 2×, 4× eller 10×) och rutt; ruttöversikten visar fart utan broms, och *Starta simulering* kör rutten i den vanliga körvyn. Föraren är `RealCar` (`js/sim.js`): håller gränsen med egen marginal, tar kurvor med högst 0,25 g, släpper gasen vid appens signaler i ca 85 % av fallen och kör på grönt vid trafikljusen, som appen räknar med. Sensorer, OBD, rullningsinlärning, gyroaxel, bränslemodell och körlogg är avstängda, så simuleringen påverkar inte bilens värden och sparas inte.
+- **Som skript:** `npm run simulate` (`tools/simulate.mjs`, kärnan i `js/simrun.js`) kör varje rutt flera gånger med två sätt att säga till föraren och skriver en tabell: dagens släpp-signaler (`signal`) och fart utan broms (`kurva`: släpp när farten når kurvan 1,5 s framåt där kurvan ligger under taket, och rulla mot kurvans lägsta punkt; gasa igen 4 km/h under kurvan). Tabellen visar tid, medelfart, antal signaler, inbromsningar som sänker farten minst 5 km/h, bromsenergi (kJ per ton bil), andel av sträckan med släppt gas och andel över fart utan broms. `--route <id>`, `--seeds <n>` och `--json` finns.
 
 ## Fordon, körvy och tema
 
