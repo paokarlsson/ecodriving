@@ -97,6 +97,7 @@ Stil A, *Teak & Terrakotta*: varm sandbakgrund (`#F4EDE1`), bläckbrun text, mö
 ## Körskärmen och sammanfattningen
 
 - Körskärmen visar vad du ska göra (*Fri väg*, *Släpp om*, *Släpp gasen*, *Rullar*), avståndet och varför, plus fart, skyltar och resmål med sträcka kvar längst ner. Resten bestäms av fordonets körvy (se ovan).
+- **Byt visning under körningen**: svep åt sidan på instruktionen (åt vänster nästa, åt höger förra) eller tryck på prickarna under den, så byts instruktionen mellan Ring, Block, Tidslinje och Karta. Prickarna visar vilken som syns, och på datorn fungerar piltangenterna. Valet sparas i fordonets körvy, så nästa körning börjar med det; i förhandsvisningen ändras bara det som förhandsvisas. Loggen får händelsen `view` med vald instruktion.
 - **Avsluta**: håll in ✕ i knappt en sekund. Ett kort tryck avslutar inte, så ett feltryck under färd kostar inte resan.
 - **Sammanfattningen** visar sträcka, tid, följda släpp-signaler och, med OBD-dosa, sparat bränsle. Rubriken är *Framme* bara när rutten är körd till slut. Allt annat finns i den exporterade loggen.
 
@@ -169,7 +170,7 @@ Kortet i sammanfattningen efter en körning, och två knappar under varje logg i
 
 Innehåll: `kind` (`drive` | `calibration`), `dest`, `settings`, `model` (A, C och källa), `route` (längd, andel med känd gräns, fartmål och kurvor), `stats`, `events` och `samples`.
 `samples.rows` har fälten i `samples.fields`: `t` (s från start), `s` (m längs rutten), `lat`, `lon`, `kmh`, `acc` (GPS-noggrannhet, m), `mode`, `limit` (km/h), `g` (sidokraft), `side` (sidokraft med tecken, positiv = trycker åt höger), `rel` (m till släpp-signal), `alt` (m), `pedal` (%), `rpm`, `obdKmh`, `heading` (GPS-kurs, grader), `lonG` (kraft längs bilen, g, positiv = gas), `coastAdj` (m/s²), `pedalRaw` (givarens värde, %), `gas` (1 = nedtryckt, 0 = släppt), `fuelLh` (l/h), `maf` (g/s), `fuelCut` (1 = bränslet avstängt), `coolant` (kylvätska, °C), `load` (motorlast, %), `cruise` (1 = farthållaren drar), `fuelL100` (momentan förbrukning, l/100 km), `altFused` (höjd ur OBD och GPS, m), `gradeObd` (backen enligt bilen, %) och `other` (övriga OBD-värden som lästs sedan förra mätpunkten, `{namn: värde}`; i kompakt logg följer de med till nästa mätpunkt som behålls). Tomma fält i slutet av en rad utelämnas (saknas = null). Händelsen `obd` vid anslutning har också dosans version, bränsletyp och vilka PID:er bilen redovisar (`pids`, hex).
-Händelser: `coast` (rullning: sträcka, tid, fart, medelinbromsning, avvikelse från modellen, om den användes och varför inte), `release`, `follow`, `reached`, `pause`, `resume`, `offroute`, `reroute` (med färdriktning och antal försök), `rerouteFailed`, `curve` (planerad mot uppmätt sidokraft, radie, svängvinkel gyro/karta), `arrived`, `stopped`. Äldre loggar kan också ha rullprov (`kind: "calibration"`) med `cue`, `done` och `failed`.
+Händelser: `coast` (rullning: sträcka, tid, fart, medelinbromsning, avvikelse från modellen, om den användes och varför inte), `release`, `follow`, `reached`, `pause`, `resume`, `offroute`, `reroute` (med färdriktning och antal försök), `rerouteFailed`, `view` (bytt instruktion under körningen), `curve` (planerad mot uppmätt sidokraft, radie, svängvinkel gyro/karta), `arrived`, `stopped`. Äldre loggar kan också ha rullprov (`kind: "calibration"`) med `cue`, `done` och `failed`.
 
 ## Rådata
 

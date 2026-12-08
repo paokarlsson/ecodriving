@@ -26,6 +26,16 @@ export const VIEW_LABELS = Object.freeze({
   matdata: { title: 'Mätdata', av: 'Av', fartkurva: 'Fartkurva', gplatta: 'G-platta' },
 });
 
+/**
+ * Instruktionen före eller efter cur (dir = 1 eller -1), runt om. Används
+ * när föraren byter instruktion under körningen.
+ */
+export function nextInstr(cur, dir = 1) {
+  const list = VIEW_OPTIONS.instr;
+  const i = Math.max(0, list.indexOf(cur));
+  return list[(i + (dir < 0 ? list.length - 1 : 1)) % list.length];
+}
+
 export const DEFAULT_VIEW = Object.freeze(Object.fromEntries(
   Object.entries(VIEW_OPTIONS).map(([k, v]) => [k, v[0]])));
 

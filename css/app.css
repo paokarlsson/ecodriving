@@ -343,6 +343,16 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 
 .instr { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
 .instr > * { flex: none; }
+.instr { touch-action: pan-y; }
+.instr.switching > * { animation: instr-in .18s ease-out; }
+@keyframes instr-in { from { opacity: 0; } to { opacity: 1; } }
+.instr-dots {
+  align-self: center; flex: none; display: flex; gap: 8px; margin: -12px 0 -8px; padding: 8px 16px;
+  background: none; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.instr-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--line); transition: width .18s, background .18s; }
+.instr-dots i.on { width: 18px; background: var(--accent); }
+.instr-dots:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
 
 /* Ring: storleken sätts av app.js efter utrymmet (--ring-d) */
 .ring-wrap {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_PROFILES, DEFAULT_VIEW, normalizeProfile, loadProfiles, activeProfile, vehicleSettings,
   capLimits, vehicleModel, coastKeyFor, resolveTheme, describeVehicle, describeView, truckChip,
-  instrSize, upcoming, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS,
+  instrSize, upcoming, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS, nextInstr,
 } from '../js/profiles.js';
 import { DEFAULT_MODEL, coastDistance } from '../js/physics.js';
 import { DEFAULT_SETTINGS } from '../js/store.js';
@@ -193,4 +193,13 @@ test('lastbilens framförhållning: mål 6 km bort syns bara med längre lookahe
   };
   assert.equal(run({}).target, undefined);
   assert.equal(run({ lookahead: 8000, approachDist: 1500 }).target?.id, 0);
+});
+
+test('nextInstr: byter instruktion runt om', () => {
+  assert.equal(nextInstr('ring'), 'block');
+  assert.equal(nextInstr('block', 1), 'tidslinje');
+  assert.equal(nextInstr('karta', 1), 'ring');
+  assert.equal(nextInstr('ring', -1), 'karta');
+  assert.equal(nextInstr('tidslinje', -1), 'block');
+  assert.equal(nextInstr('okänd', 1), 'block');
 });

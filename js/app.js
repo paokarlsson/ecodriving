@@ -29,7 +29,7 @@ import { GRAPH, coastProfile, releaseOnProfile, drawSpeedGraph, drawEnvelope } f
 import { unlockAudio, sounds, speak } from './audio.js';
 import {
   normalizeProfile, vehicleProfiles, migrateProfiles, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
-  resolveTheme, describeVehicle, describeView, truckChip, instrSize, upcoming, timeline, isTruck, isVehicleKind,
+  resolveTheme, describeVehicle, describeView, truckChip, instrSize, upcoming, timeline, isTruck, isVehicleKind, nextInstr,
   VIEW_OPTIONS, VIEW_LABELS, VEHICLE_KINDS, VEHICLE_NAMES, DEFAULT_PROFILES, THEMES, TRUCK,
 } from './profiles.js';
 import { newAnonId } from './anonid.js';
@@ -2602,8 +2602,69 @@ function applyDriveView(p) {
   $('d-curvewrap').hidden = v.matdata !== 'fartkurva';
   $('d-gmod').hidden = v.matdata !== 'gplatta';
   drive.gfieldKey = null;
+  drive.instrH = null;
   $('d-dest').textContent = plan?.free ? 'Körning utan rutt' : (plan?.dest?.name || '');
+  renderInstrDots(v.instr);
 }
+
+/** Prickarna under instruktionen: vilken av de fyra som visas. */
+function renderInstrDots(cur) {
+  const list = VIEW_OPTIONS.instr;
+  $('d-dots').querySelectorAll('i').forEach((el, i) => el.classList.toggle('on', list[i] === cur));
+  const next = VIEW_LABELS.instr[nextInstr(cur, 1)];
+  $('d-dots').setAttribute('aria-label', `Visning: ${VIEW_LABELS.instr[cur]}. Byt till ${next}.`);
+}
+
+/**
+ * Byter instruktion (Ring, Block, Tidslinje, Karta) mitt i körningen.
+ * Valet sparas i fordonets körvy, så att nästa körning börjar med det.
+ * Under förhandsvisningen ändras bara det som förhandsvisas.
+ */
+function switchInstr(dir) {
+  if ($('drive').hidden) return;
+  const cur = profile();
+  const instr = nextInstr(drive.view?.instr || cur.view.instr, dir);
+  const p = { ...cur, view: { ...cur.view, instr } };
+  if (drive.preview) {
+    drive.previewProfile = p;
+    if (edit) edit.view.instr = instr;
+  } else {
+    saveProfile(p);
+    if (drive.engine) drive.log?.event(drive.lastObs?.t ?? Date.now() / 1000, 'view', { instr });
+  }
+  applyDriveView(profile());
+  const box = $('d-instr');
+  box.classList.remove('switching');
+  void box.offsetWidth;
+  box.classList.add('switching');
+  toast(VIEW_LABELS.instr[instr], false, 1500);
+  requestAnimationFrame(() => {
+    sizeInstr();
+    if (drive.lastView) renderDrive(drive.lastView);
+  });
+}
+
+// Svep åt sidan på instruktionen byter visning: åt vänster nästa, åt höger förra
+let instrSwipe = null;
+$('d-instr').addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  instrSwipe = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
+});
+$('d-instr').addEventListener('pointerup', e => {
+  const sw = instrSwipe;
+  instrSwipe = null;
+  if (!sw || sw.id !== e.pointerId) return;
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+  if (Math.abs(dx) >= 50 && Math.abs(dx) > 1.5 * Math.abs(dy) && performance.now() - sw.t < 1000) switchInstr(dx < 0 ? 1 : -1);
+});
+$('d-instr').addEventListener('pointercancel', () => { instrSwipe = null; });
+$('d-dots').addEventListener('click', () => switchInstr(1));
+document.addEventListener('keydown', e => {
+  if ($('drive').hidden || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.target.closest?.('input, textarea, select')) return;
+  if (e.key === 'ArrowRight') switchInstr(1);
+  else if (e.key === 'ArrowLeft') switchInstr(-1);
+});
 
 /** Liten skiss av körvyn i appens tema. */
 function renderThumb(el, view) {
