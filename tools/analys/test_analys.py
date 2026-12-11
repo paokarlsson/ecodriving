@@ -21,7 +21,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from bromslogg import cli, derive, load  # noqa: E402
-from bromslogg.commands import car, city, vibration  # noqa: E402
+from bromslogg.commands import car, city, fuel, vibration  # noqa: E402
 
 A, C, G = 0.30, 2.4e-4, 9.81          # bilens sanna rullmodell
 WHEEL = 1.95                           # hjulets omkrets (m)
@@ -239,6 +239,7 @@ around -e release -y pedal,abs:jerk,d:vKmh
 around -e state:broms -y vKmh --före 8 --efter 4
 states
 fuelmap
+steady --varm 0
 cold
 energy --massa 1400
 ghost
@@ -328,6 +329,19 @@ class AnalysTest(unittest.TestCase):
         self.assertLess(len(calm), 4)                                        # rullning ska inte räknas som broms
         truth = self.truth[0]['brakeJkg']
         self.assertAlmostEqual(float(f.eBrake.sum()), truth, delta=truth * 0.25)
+
+    def test_steady_speed_on_flat_road(self):
+        # Den simulerade bilen drar 0,9 + 0,5·(A·v + C·v³) l/h på plan väg, och 0,5·g/3,6 ml per meter stigning.
+        w, _ = fuel.gas_windows(self.runs, warm=0)
+        c = fuel.fit_speed_curve(w)
+        for kmh in (40, 50, 60):
+            v = kmh / 3.6
+            truth = 0.9 + 0.5 * (A * v + C * v ** 3)
+            self.assertAlmostEqual(float(fuel.curve_lh(c, kmh)), truth, delta=truth * 0.06, msg=f'{kmh} km/h')
+        self.assertAlmostEqual(c[3], 0.5 * G / 3.6, delta=0.25)          # stigning, ml per meter
+        self.assertAlmostEqual(c[4], 0.5 * G / 3.6, delta=0.25)          # fartökning, ml per meter farthöjd
+        st = fuel.steady_stretches(self.runs, warm=0)
+        self.assertGreater(len(st), 4)
 
     def test_stop_at_traffic_light(self):
         st = city.stop_table(self.runs)

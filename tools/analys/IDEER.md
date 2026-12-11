@@ -20,8 +20,17 @@ Läge: delvis. `relate -y l100` rangordnar alla andra nyckeltal efter hur väl d
 sträcka med `compare`, där vägen är densamma och bara körningen skiljer.
 
 ## Bilens egen bränslekarta
-Läge: klart. `fuelmap` ger flödet per fart och acceleration och per varvtal och last, plus kurvan vid
-jämn fart (l/100 km per fart) och tomgångsflödet. `--varm` tar bara med varm motor.
+Läge: klart. `fuelmap` ger flödet per fart och acceleration och per varvtal och last, en rå tabell vid
+jämn fart och tomgångsflödet. `--varm` tar bara med varm motor. För plan väg, se `steady`.
+
+## Förbrukning per fart på plan väg
+Läge: klart. `steady` bokför allt bränsle under körning med gas på farten själv, stigningen och
+fartökningen, och ger l/100 km per fart med ett spann. Sträckor med jämn fart räknas separat som kontroll,
+och en tabell per körning visar hur mycket det skiljer mellan dagar. Kommandot ger också vad en meter
+stigning och en fartökning kostar i bränsle.
+Stigningen tas ur GPS-höjden, eftersom appens höjdprofil delvis bygger på bränsleflödet.
+Återstår: låga farter (under 50 km/h) och farter över 90 har lite körning med gas och varm motor.
+De fylls på med fler körningar. Vinden går att ta ut först när samma väg körts åt båda hållen.
 
 ## Motorbroms mot rullning, och vad varje släpp sparar
 Läge: klart. `states` visar tid, sträcka och bränsle i lägena gas, rullar (bränsle på), motorbroms
@@ -166,6 +175,8 @@ Läge: klart. `phone` hittar ögonblick då telefonen bytt läge varaktigt och p
 Läge: delvis. `mass` anpassar bränsleeffekt mot effektbehov och ger massa delat med verkningsgrad, och
 en massa för antagen verkningsgrad (`--eta`). Skillnaden mellan körningar (passagerare, last) syns om
 den är större än spridningen som kommandot redovisar.
+`steady` ger samma kvot på ett annat sätt, ur vad en meter stigning kostar med GPS-höjden som mått.
+`mass` räknar med appens höjdprofil, som delvis bygger på bränsleflödet, så `steady` är det oberoende talet.
 Återstår: en känd punkt. Väg bilen en gång, eller kör en känd last, så blir verkningsgraden bestämd.
 
 ## Rullmotståndet som väglagsgivare

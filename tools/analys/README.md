@@ -61,7 +61,7 @@ Korta loggar (under en minut) tas bara med när de pekas ut med nummer.
 | `around -e TYP -y a,b` | medianen av kolumner före och efter en sorts händelse |
 
 **Bränsle och energi:** `states` (tid, sträcka och bränsle per körläge), `fuelmap` (bilens bränslekarta),
-`cold` (vad kall motor kostar), `energy` (vart bränslets energi tog vägen), `ghost` (vad som sparats om
+`steady` (förbrukning per fart på plan väg, med backar och fartökning borträknade), `cold` (vad kall motor kostar), `energy` (vart bränslets energi tog vägen), `ghost` (vad som sparats om
 varje bromsning varit en rullning).
 
 **Appens råd och modell:** `advice` (släpp-signalerna från signal till mål), `coast` (rullningarna),
@@ -133,6 +133,9 @@ r.ev('coast')  # händelser av en typ
   0,3 m/s² mer inbromsning än rullmodellen väntar, två mätpunkter i rad. Mjuk bromsning missas, och en
   brant backe som höjddatan inte känner till kan se ut som broms.
 - **Farthållare.** När farthållaren drar visar pedalen 0 fast bränslet går. Körläget räknar det som `gas`.
+- **Höjd och lutning.** `h` och `grade` kommer ur appens höjdprofil, som delvis bygger på bränsleflödet
+  (backen som bilen känner den). Den duger för körläge och energibudget, men inte för att räkna bort
+  backarnas bränsle: då förklarar bränslet sig självt. `steady` tar därför stigningen ur GPS-höjden.
 - **Massa** är antagen (1 500 kg) i `energy` om den inte ges med `--massa`. `mass` kan bara skilja massa
   från verkningsgrad om den ena är känd.
 - **Hål.** När appen ligger i bakgrunden saknas data. Diagrammen lämnar hålen tomma, `stops` skiljer

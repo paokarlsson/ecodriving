@@ -1,4 +1,4 @@
-"""Bränsle och energi: states, fuelmap, cold, energy, ghost."""
+"""Bränsle och energi: states, fuelmap, steady, cold, energy, ghost."""
 from __future__ import annotations
 
 import numpy as np
@@ -135,11 +135,239 @@ def cmd_fuelmap(ctx):
     g = st.groupby('bin').agg(sekunder=('fuelLh', 'size'), lh=('fuelLh', 'median'), rpm=('rpm', 'median'), last=('load', 'median'))
     g = g[g.sekunder >= 8].reset_index().rename(columns={'bin': 'kmh från'})
     g['l100'] = g.lh / (g['kmh från'] + 5) * 100
-    ctx.out.table(g[['kmh från', 'sekunder', 'lh', 'l100', 'rpm', 'last']], 'Jämn fart på plan väg (median per 10 km/h)')
+    ctx.out.table(g[['kmh från', 'sekunder', 'lh', 'l100', 'rpm', 'last']], 'Jämn fart, lutning under 1,5 % (rå median per 10 km/h)')
+    ctx.out.note('Rå median: backarna är inte borträknade, och låga farter körs oftare uppför. För plan väg, se `steady`.')
     idle = pooled(ctx.runs)
     idle = idle[(idle.state == 'stilla') & idle.fuelLh.notna() & (idle.fuelLh > 0.2)]
     if len(idle) >= 10:
         ctx.out.note(f'\nTomgång stillastående: median {idle.fuelLh.median():.2f} l/h ({len(idle)} s).')
+
+
+# ---- steady --------------------------------------------------------------
+
+SPEED_EDGES = np.arange(5, 156, 10)        # fartklasser kring jämna tiotal: 35–45 km/h är klassen "40"
+SPEED_MID = (SPEED_EDGES[:-1] + SPEED_EDGES[1:]) / 2
+
+
+def _height(f: pd.DataFrame, source: str) -> np.ndarray:
+    """Höjd att räkna stigning ur. 'gps' = GPS-höjden, utjämnad med median över 11 s. 'profil' = appens profil.
+
+    Appens profil bygger delvis på bränsleflödet (backen som bilen känner den), så den kan inte
+    användas för att räkna bort backarnas bränsle: då förklarar bränslet sig självt.
+    """
+    if source == 'profil':
+        return f.h.values
+    return pd.Series(f.alt.values).rolling(11, center=True, min_periods=4).median().values
+
+
+def gas_windows(runs, chunk: float = 30.0, warm: float = 60.0, height: str = 'gps'):
+    """Sammanhängande körning med gas (eller farthållare), delad i bitar om högst chunk sekunder.
+
+    Per bit: tid, tid × fart, tid × fart³, stigning (m), farthöjd (m, ändringen i v²/2g) och bränsle (ml).
+    Ger (tabell, tid per fartklass i timmar [bit, klass]).
+    """
+    rows, tb = [], []
+    nb = len(SPEED_EDGES) - 1
+    for r in runs:
+        f = r.frame
+        if f.empty or f.fuelL.iloc[-1] <= 0.005:
+            continue
+        n, t, v = len(f), f.t.values, f.v.values
+        alt = _height(f, height)
+        ok = (f.state.values == 'gas') & ~f.gap.values & (f.vKmh.values >= 5) & np.isfinite(alt)
+        if warm > 0:
+            ok &= np.nan_to_num(f.coolant.values, nan=-99.0) >= warm
+        i = 0
+        while i < n:
+            if not ok[i]:
+                i += 1
+                continue
+            j = i
+            while j + 1 < n and ok[j + 1] and t[j + 1] - t[i] < chunk:
+                j += 1
+            if t[j] - t[i] >= 8:
+                dt = np.diff(t[i:j + 1])
+                vm = (v[i:j] + v[i + 1:j + 1]) / 2
+                row = np.zeros(nb)
+                np.add.at(row, np.clip(np.digitize(vm * 3.6, SPEED_EDGES) - 1, 0, nb - 1), dt / 3600)
+                tb.append(row)
+                rows.append({'nr': r.index, 't0': float(t[i]), 'dur': float(t[j] - t[i]), 'T': dt.sum() / 3600,
+                             'V1': (dt * vm).sum() / 3600, 'V3': (dt * vm ** 3).sum() / 3600,
+                             'dh': float(alt[j] - alt[i]), 'dk': float((v[j] ** 2 - v[i] ** 2) / 2 / G),
+                             'ml': float((f.fuelL.values[j] - f.fuelL.values[i]) * 1000)})
+            i = j + 1
+    return pd.DataFrame(rows), (np.array(tb) if tb else np.zeros((0, nb)))
+
+
+def fit_speed_curve(w: pd.DataFrame, idx=None) -> np.ndarray:
+    """Bokföring av bränslet: ml = c0·tid + c1·∫v dt + c3·∫v³ dt + kH·stigning + kK·farthöjd.
+
+    De tre första termerna är vad farten själv drar på plan väg (tomgång och friktion, rullmotstånd,
+    luftmotstånd). Ger [c0, c1, c3, kH, kK] i ml per timme, ml per (m/s · h), ml per ((m/s)³ · h) och ml per meter.
+    Varje bit vägs så att långa och korta bitar får lika stort relativt fel.
+    """
+    X = w[['T', 'V1', 'V3', 'dh', 'dk']].values
+    y = w.ml.values
+    wt = 1 / np.sqrt(w.dur.values)
+    if idx is not None:
+        X, y, wt = X[idx], y[idx], wt[idx]
+    return np.linalg.lstsq(X * wt[:, None], y * wt, rcond=None)[0]
+
+
+def curve_lh(c, kmh):
+    """Flödet (l/h) i jämn fart på plan väg enligt kurvan."""
+    v = np.asarray(kmh, dtype=float) / 3.6
+    return (c[0] + c[1] * v + c[2] * v ** 3) / 1000
+
+
+def steady_stretches(runs, warm: float = 60.0, span: float = 5.0, min_s: float = 20.0, height: str = 'gps') -> pd.DataFrame:
+    """Sträckor där farten håller sig inom span km/h i minst min_s sekunder, med gas hela vägen."""
+    rows = []
+    for r in runs:
+        f = r.frame
+        if f.empty or f.fuelL.iloc[-1] <= 0.005:
+            continue
+        n, t, kmh, v = len(f), f.t.values, f.vKmh.values, f.v.values
+        alt = _height(f, height)
+        ok = (f.state.values == 'gas') & ~f.gap.values & (kmh >= 15) & np.isfinite(alt)
+        if warm > 0:
+            ok &= np.nan_to_num(f.coolant.values, nan=-99.0) >= warm
+        i = 0
+        while i < n:
+            if not ok[i]:
+                i += 1
+                continue
+            j, lo, hi = i, kmh[i], kmh[i]
+            while j + 1 < n and ok[j + 1]:
+                lo2, hi2 = min(lo, kmh[j + 1]), max(hi, kmh[j + 1])
+                if hi2 - lo2 > span:
+                    break
+                lo, hi, j = lo2, hi2, j + 1
+            m = f.dist.values[j] - f.dist.values[i]
+            if t[j] - t[i] >= min_s and m > 50:
+                rows.append({'nr': r.index, 't0': float(t[i]), 'dur': float(t[j] - t[i]), 'm': float(m),
+                             'kmh': float(m / (t[j] - t[i]) * 3.6), 'ml': float((f.fuelL.values[j] - f.fuelL.values[i]) * 1000),
+                             'dh': float(alt[j] - alt[i]), 'dk': float((v[j] ** 2 - v[i] ** 2) / 2 / G),
+                             'cruise': float(np.mean(f.cruise.values[i:j + 1] == 1))})
+            i = j + 1
+    d = pd.DataFrame(rows)
+    if len(d):
+        d['cls'] = (np.round(d.kmh / 10) * 10).astype(int)
+    return d
+
+
+@command('steady', 'förbrukning per fart på plan väg, med backar och fartökning borträknade', 'Bränsle och energi', runs='*', args=[
+    arg('--varm', type=float, default=60.0, metavar='C', help='bara när kylvätskan är minst så varm (standard 60; 0 = allt)'),
+    arg('--höjd', choices=['gps', 'profil'], default='gps', help='höjdkälla för stigningen (standard gps; appens profil bygger delvis på bränslet)'),
+    arg('--bit', type=float, default=30.0, metavar='S', help='längsta bit i bokföringen, sekunder (standard 30)'),
+    arg('--spann', type=float, default=5.0, metavar='KMH', help='hur mycket farten får variera i en sträcka med jämn fart (standard 5)'),
+])
+def cmd_steady(ctx):
+    """Vad bilen drar i jämn fart på plan väg, per fart. Två oberoende sätt att räkna, som ska ge samma svar.
+
+    1. Bokföring av all körning med gas. Varje bit om högst 30 s har ett bränsle, en tid i varje fart, en
+       stigning och en fartökning. En anpassning delar bränslet mellan farten själv (tomgång och friktion,
+       rullmotstånd, luftmotstånd), stigningen (ml per meter) och fartökningen (ml per meter farthöjd, v²/2g).
+       Det som blir kvar för farten själv är kurvan: l100 med ett spann (l100Låg–l100Hög) som täcker 90 %
+       av anpassningarna när bitarna dras om slumpvis. friKlassL100 är samma bokföring utan kurvform.
+    2. Sträckor med jämn fart (farten inom 5 km/h i minst 20 s). Bränsle delat med sträcka, per fartklass,
+       minus stigningens och fartökningens del: jämnL100. jämnRåL100 är samma tal utan avdrag.
+
+    Stigningen tas ur GPS-höjden. Appens höjdprofil bygger delvis på bränsleflödet och duger inte här.
+    Fartklassen 60 betyder 55–65 km/h. underlag säger hur mycket data talet vilar på.
+    """
+    a = ctx.args
+    w, tb = gas_windows(ctx.runs, a.bit, a.varm, a.höjd)
+    if len(w) < 12:
+        raise SystemExit('För lite körning med gas och varm motor (pröva --varm 0).')
+    c = fit_speed_curve(w)
+    k_h, k_k = float(c[3]), float(c[4])
+    rng = np.random.default_rng(0)
+    boot = np.array([fit_speed_curve(w, rng.integers(0, len(w), len(w))) for _ in range(400)])
+    sec = tb.sum(axis=0) * 3600
+    # samma bokföring utan kurvform: ett flöde per fartklass
+    have = sec > 0
+    wt = 1 / np.sqrt(w.dur.values)
+    free = np.linalg.lstsq(tb[:, have] * wt[:, None], (w.ml.values - k_h * w.dh.values - k_k * w.dk.values) * wt, rcond=None)[0]
+    free_lh = np.full(len(sec), np.nan)
+    free_lh[have] = free / 1000
+    st = steady_stretches(ctx.runs, a.varm, a.spann, 20.0, a.höjd)
+    rows = []
+    for k, mid in enumerate(SPEED_MID):
+        if sec[k] < 30:
+            continue
+        lh = float(curve_lh(c, mid))
+        bl = curve_lh(boot.T, mid) / mid * 100
+        row = {'kmh': int(mid), 'gasSek': float(sec[k]), 'l100': lh / mid * 100, 'l100Låg': float(np.percentile(bl, 5)),
+               'l100Hög': float(np.percentile(bl, 95)), 'lh': lh,
+               'friKlassL100': float(free_lh[k] / mid * 100) if sec[k] >= 200 and free_lh[k] > 0 else np.nan}
+        g = st[st.cls == int(mid)] if len(st) else st
+        km = float(g.m.sum()) / 1000 if len(g) else 0.0
+        if km >= 0.5:
+            raw = g.ml.sum() / g.m.sum() * 100
+            row.update({'jämnL100': float((g.ml.sum() - k_h * g.dh.sum() - k_k * g.dk.sum()) / g.m.sum() * 100), 'jämnRåL100': float(raw),
+                        'jämnKm': km, 'stigningM': float(g.dh.sum()), 'körningar': int(g.nr.nunique())})
+        else:
+            row.update({'jämnL100': np.nan, 'jämnRåL100': np.nan, 'jämnKm': km, 'stigningM': np.nan, 'körningar': 0})
+        row['underlag'] = 'gott' if sec[k] >= 300 and km >= 3 else 'tunt' if sec[k] >= 100 else 'mycket tunt'
+        rows.append(row)
+    if not rows:
+        raise SystemExit('Ingen fartklass har minst 30 s körning med gas.')
+    df = pd.DataFrame(rows)
+    ctx.out.table(df, 'Förbrukning i jämn fart på plan väg')
+    name, lhv = fuel_type(ctx.runs)
+    cool = f'kylvätska minst {a.varm:g} °C' if a.varm > 0 else 'alla motortemperaturer'
+    ctx.out.note(f'\nUnderlag: {len(w)} bitar med gas ({w.dur.sum() / 60:.0f} min, {cool}) ur {w.nr.nunique()} körningar, '
+                 f'och {len(st)} sträckor med jämn fart ({(st.m.sum() / 1000 if len(st) else 0):.0f} km).')
+    ctx.out.note(f'En meter stigning kostar {k_h:.2f} ml, dvs. {k_h:.1f} l/100 km extra per procent lutning. '
+                 f'Det motsvarar massa ÷ verkningsgrad = {k_h * 1e-3 * lhv / G:.0f} kg ({name}).')
+    ke = lambda v0, v1: ((v1 / 3.6) ** 2 - (v0 / 3.6) ** 2) / 2 / G * k_k        # noqa: E731
+    ctx.out.note(f'Fartökning kostar {k_k:.2f} ml per meter farthöjd: 0 till 50 km/h är {ke(0, 50):.0f} ml, 50 till 80 är {ke(50, 80):.0f} ml, '
+                 f'utöver vad farten själv drar under tiden.')
+    good = df[df.underlag != 'mycket tunt']
+    if len(good) >= 3:
+        grid = np.arange(good.kmh.min(), good.kmh.max() + 0.5, 1.0)
+        best = grid[np.argmin(curve_lh(c, grid) / grid)]
+        if good.kmh.min() < best < good.kmh.max():
+            ctx.out.note(f'Lägst förbrukning per km enligt kurvan: kring {best:.0f} km/h.')
+        else:
+            ctx.out.note(f'Kurvan har sitt lägsta värde i kanten av det uppmätta området ({best:.0f} km/h): var den vänder går inte att säga.')
+    if len(st):
+        per = st.groupby(['cls', 'nr']).apply(lambda g: pd.Series({
+            'km': g.m.sum() / 1000, 'jämnRåL100': g.ml.sum() / g.m.sum() * 100,
+            'jämnL100': (g.ml.sum() - k_h * g.dh.sum() - k_k * g.dk.sum()) / g.m.sum() * 100,
+            'stigningM': g.dh.sum(), 'farthållarePct': np.average(g.cruise, weights=g.m) * 100}), include_groups=False).reset_index()
+        per = per[per.km >= 0.5].rename(columns={'cls': 'kmh'})
+        if len(per):
+            ctx.out.table(per, 'Jämn fart per körning (minst 0,5 km): så mycket skiljer det mellan dagar')
+    ctx.out.note('Att tänka på: bränslet räknas ur luftflödet om bilen inte ger flödet själv, vinden är okänd, och allt gäller de här\n'
+                 'körningarnas väder och däck. Tal med tunt underlag flyttar sig när fler körningar läggs till.')
+
+    fig, axes = style.panels(2, ratios=[3, 1.1], height=1.45, sharex=True)
+    ax = axes[0]
+    lo_k, hi_k = df.kmh.min() - 5, df.kmh.max() + 5
+    grid = np.linspace(lo_k, hi_k, 120)
+    bg = np.array([curve_lh(b, grid) / grid * 100 for b in boot])
+    ax.fill_between(grid, np.percentile(bg, 5, axis=0), np.percentile(bg, 95, axis=0), color=style.BLUE, alpha=0.16, linewidth=0)
+    ax.plot(grid, curve_lh(c, grid) / grid * 100, color=style.BLUE, linewidth=1.8, label='kurva ur all körning med gas')
+    d2 = df[df.jämnL100.notna()]
+    ax.plot(d2.kmh, d2.jämnL100, 'o', markersize=8, color=style.ORANGE, markeredgecolor=style.SURFACE, markeredgewidth=1.4,
+            linestyle='none', label='uppmätt i jämn fart, backarna borträknade', zorder=4)
+    for x, yv in zip(d2.kmh, d2.jämnL100):
+        ax.annotate(f'{yv:.1f}'.replace('.', ','), (x, yv), xytext=(0, 9), textcoords='offset points', ha='center', fontsize=8, color=style.INK)
+    solid = df[df.underlag != 'mycket tunt']
+    top = float(np.nanmax([(solid if len(solid) else df).l100Hög.max(), d2.jämnL100.max() if len(d2) else 0]))
+    ax.set_ylim(0, top * 1.25)
+    ax.set_xlim(lo_k, hi_k)
+    ax.set_title('l/100 km på plan väg')
+    axes[1].bar(df.kmh, df.gasSek / 60, width=8.2, color=style.BLUE, linewidth=0)
+    axes[1].set_title('underlag: minuter med gas per fartklass')
+    axes[1].set_xlabel('fart (km/h)')
+    axes[1].set_xticks(df.kmh)
+    style.title(fig, 'Förbrukning i jämn fart på plan väg',
+                f'{w.nr.nunique()} körningar · {cool} · stigning ur {"GPS-höjden" if a.höjd == "gps" else "appens profil"} · band = 90 % av omdragningarna',
+                legend_ax=ax, ncol=2)
+    ctx.out.fig(fig)
 
 
 # ---- cold ----------------------------------------------------------------
