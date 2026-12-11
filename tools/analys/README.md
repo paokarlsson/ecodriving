@@ -69,7 +69,8 @@ varje bromsning varit en rullning).
 
 **Bilen:** `carlife` (km utan logg, tankning, tomgång före start, omstarter), `health` (motorns värden),
 `gears` (utväxlingar), `mass` (bilens vikt ur bränsleeffekten), `weather` (temperatur, lufttryck, ljus, vindtecken),
-`skid` (hjulspinn, låsning och sladd i sidled: var och hur mycket).
+`skid` (hjulspinn, låsning och sladd i sidled: var och hur mycket), `skidfilm` (spinnen och sladdarna som film
+i fågelvy på kartans vägar, MP4; kräver ffmpeg).
 
 **Telefonen och mätningen:** `quality` (takt, hål, GPS, kartdata), `lag` (klockor, fartskala och varje kanals fördröjning),
 `phone` (hur telefonen sitter och när den flyttas), `spectrogram N` (frekvenser över tid),

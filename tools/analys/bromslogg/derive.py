@@ -282,7 +282,7 @@ def osm(runs=None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Vägar och skyltar ur kartsvaren som sparats i loggarna.
 
     Ger (hörn, noder): hörn = varje punkt på varje väg med vägens namn, nummer,
-    typ och gräns; noder = trafikljus, väjningar och stopplikter (kind på svenska).
+    typ, gräns och id (wid, punkterna i ordning längs vägen); noder = trafikljus, väjningar och stopplikter (kind på svenska).
     """
     runs = list(runs if runs is not None else FLEET)
     key = tuple(str(r.path) for r in runs)
@@ -304,13 +304,13 @@ def osm(runs=None) -> tuple[pd.DataFrame, pd.DataFrame]:
                         limit = np.nan
                     for p in e.get('geometry') or []:
                         ways.append((float(p['lat']), float(p['lon']), name, tags.get('ref') or '', tags.get('highway') or '',
-                                     limit, tags.get('junction') or ''))
+                                     limit, tags.get('junction') or '', e.get('id')))
                 elif e.get('type') == 'node' and e.get('id') not in seen_n:
                     seen_n.add(e.get('id'))
                     kind = OSM_KIND.get(tags.get('highway'), tags.get('highway') or '')
                     if kind:
                         nodes.append((str(e.get('id')), float(e['lat']), float(e['lon']), kind))
-    w = pd.DataFrame(ways, columns=['lat', 'lon', 'name', 'ref', 'highway', 'limit', 'junction'])
+    w = pd.DataFrame(ways, columns=['lat', 'lon', 'name', 'ref', 'highway', 'limit', 'junction', 'wid'])
     n = pd.DataFrame(nodes, columns=['id', 'lat', 'lon', 'kind'])
     _OSM_CACHE[key] = (w, n)
     return w, n

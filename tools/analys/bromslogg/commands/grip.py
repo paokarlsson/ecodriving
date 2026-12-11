@@ -122,7 +122,8 @@ def grip_signals(run) -> pd.DataFrame:
     """Hjulfart, bilens fart, gas, vridning och sladdvinkel på ett jämnt tidsnät (20 Hz).
 
     Kolumner: t, vCar och vWheel (m/s), slip = vWheel − vCar (m/s), pedal (%), cruise, rpm,
-    yaw (grader/s, samma tecken som GPS-kursen), course (grader/s), beta (grader, sladdvinkel),
+    yaw (grader/s, samma tecken som GPS-kursen), heading (färdriktning, grader medurs från norr),
+    course (grader/s), beta (grader, sladdvinkel, + = bilen vriden medurs mot färdriktningen),
     shake (grader/s kring telefonens andra axlar), gpsAcc (m), lat, lon.
     """
     o, g = run.obd, run.gps
@@ -160,6 +161,7 @@ def grip_signals(run) -> pd.DataFrame:
     gg = g[np.isfinite(g.heading) & (g.speed > 4)] if 'heading' in g else g.iloc[:0]
     chi = _on(gg.t, np.unwrap(np.radians(gg.heading.values)), tu, 2.5) if len(gg) > 10 else np.full(len(tu), np.nan)
     chi = _shift(chi, lag_v)
+    d['heading'] = np.degrees(chi)                # färdriktning, grader medurs från norr (utan hopp vid 360)
     course = np.gradient(_mean(chi, 1.0), 1 / FS)
     d['course'] = np.degrees(course)
     d['yaw'] = np.nan

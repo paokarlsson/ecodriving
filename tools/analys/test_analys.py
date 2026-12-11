@@ -269,6 +269,7 @@ places --efter stopp --perpassage
 anomalies
 skid
 skid --osäkra --slir 0.5
+skidfilm
 sonify 1 --fart 40
 """.strip().splitlines()
 

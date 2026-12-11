@@ -183,7 +183,8 @@ den är större än spridningen som kommandot redovisar.
 Läge: delvis. `skid` hittar hjulspinn och låsning ur hjulens fart mot GPS-farten, med storlek, längd,
 gas, varvtal och gata, och ritar varje händelse. Sladd i sidled skattas ur gyrot mot GPS-kursen men
 är säker bara när hjulen slirar samtidigt. Antalet tillfällen med kraftig gas står bredvid, så att
-andelen som slutar i spinn går att följa.
+andelen som slutar i spinn går att följa. `skidfilm` gör en film i fågelvy av varje händelse: bilen på
+kartans vägar, däckspår som mörknar där hjulen slirar, och fart, gas och sladdvinkel bredvid.
 Återstår: sladd i sidled behöver en bättre färdriktning än GPS-kursen, till exempel kartans väg.
 Med fler körningar kan spinn per kraftig gas bli ett mått på väglaget, att ställa mot utetemperaturen.
 
