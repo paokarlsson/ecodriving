@@ -29,6 +29,7 @@ export const COAST = {
   liveMax: 0.4,      // … och tyngre än modellen
   priorPoints: 7,    // rullprovet som startvärde: 7 punkter mellan 30 och 90 km/h …
   priorWeight: 3,    // … med vikt 3 var (≈ 7 rullningar)
+  modeShrink: 3,     // vikt (= en rullning): lägets avvikelse dras mot 0 när läget har lite data
 };
 
 /**
@@ -54,7 +55,10 @@ export class CoastLearner {
     if (this.acc.length >= 5 && this.acc.reduce((a, x) => a + x.mag, 0) / this.acc.length > COAST.brakeAccel) this.brakeT = t;
   }
 
-  /** p = {t, v (m/s), grade, acc (m), ok (på rutten, inte pausad), gas (gaspedalen nedtryckt enligt OBD)} */
+  /**
+   * p = {t, v (m/s), grade, acc (m), ok (på rutten, inte pausad), gas (gaspedalen
+   * nedtryckt enligt OBD), cut (bränslet avstängt enligt OBD: true/false, null = okänt)}
+   */
   addGps(p) {
     if (p.gas) return this.cut('gas');
     if (!p.ok || p.v == null || !Number.isFinite(p.v) || (p.acc != null && p.acc > COAST.maxAcc)) return this.cut('gps');
@@ -95,22 +99,33 @@ export class CoastLearner {
    * vägs in gradvis: inget de första sekunderna, fullt efter liveFullDur.
    * null när ingen rullning pågår (gas, broms eller för kort).
    */
-  live(model) {
+  live(model, offsets = null) {
     const seg = this.seg;
     if (!seg) return null;
+    // Läget just nu (motorbroms eller inte) enligt OBD, och vad det brukar betyda
+    let cut = null;
+    for (let i = seg.samples.length - 1; i >= 0 && cut == null; i--) cut = seg.samples[i].cut ?? null;
+    const mode = cut == null ? null : cut ? 'cut' : 'on';
+    const off = mode && offsets ? (offsets[mode] ?? 0) : 0;
     const t0 = seg.samples[0].t + COAST.skipStart;
     const use = seg.samples.filter(p => p.t >= t0);
-    if (use.length < 3) return null;
-    const a = use[0], b = use[use.length - 1];
-    const dur = b.t - a.t;
-    if (dur < COAST.liveMinDur) return null;
-    const grade = use.reduce((sum, p) => sum + (p.grade || 0), 0) / use.length;
-    const meas = (a.v - b.v) / dur - G * grade;
-    // Modellens medelinbromsning över samma farter (utan backen)
-    const pred = use.reduce((sum, p) => sum + model.A + model.C * p.v * p.v, 0) / use.length;
-    const w = Math.min(1, (dur - COAST.liveMinDur) / (COAST.liveFullDur - COAST.liveMinDur) * 0.7 + 0.3);
-    const dA = Math.max(COAST.liveMin, Math.min(COAST.liveMax, w * (meas - pred)));
-    return { dA, meas, pred, dur, w };
+    let dur = 0, meas = null, pred = null, w = 0;
+    if (use.length >= 3) {
+      const a = use[0], b = use[use.length - 1];
+      dur = b.t - a.t;
+      if (dur >= COAST.liveMinDur) {
+        const grade = use.reduce((sum, p) => sum + (p.grade || 0), 0) / use.length;
+        meas = (a.v - b.v) / dur - G * grade;
+        // Modellens medelinbromsning över samma farter (utan backen)
+        pred = use.reduce((sum, p) => sum + model.A + model.C * p.v * p.v, 0) / use.length;
+        w = Math.min(1, (dur - COAST.liveMinDur) / (COAST.liveFullDur - COAST.liveMinDur) * 0.7 + 0.3);
+      }
+    }
+    // Innan rullningen själv säger något gäller lägets inlärda avvikelse
+    if (w === 0 && !mode) return null;
+    const dev = w > 0 ? meas - pred : 0;
+    const dA = Math.max(COAST.liveMin, Math.min(COAST.liveMax, w * dev + (1 - w) * off));
+    return { dA, meas, pred, dur, w, mode, modeOffset: off };
   }
 
   /** Avslutar pågående rullning (t.ex. när körningen slutar). */
@@ -134,7 +149,7 @@ export function finalizeSegment(samples, end) {
     const a = -(use[i + 1].v - use[i - 1].v) / dt;
     const grade = (use[i - 1].grade + use[i].grade + use[i + 1].grade) / 3 || 0;
     if (use[i].v < COAST.vMin || use[i].v > COAST.vMax) continue;
-    points.push({ v: use[i].v, a: a - G * grade, grade });
+    points.push({ v: use[i].v, a: a - G * grade, grade, cut: use[i].cut ?? null });
   }
   const dur = samples.length ? t1 - t0 : 0;
   const drop = samples.length ? samples[0].v - Math.min(...samples.map(s => s.v)) : 0;
@@ -142,9 +157,11 @@ export function finalizeSegment(samples, end) {
   if (dur < COAST.minDur) { ok = false; reason = 'för kort'; }
   else if (drop < COAST.minDrop) { ok = false; reason = 'för liten fartminskning'; }
   else if (points.length < 3) { ok = false; reason = 'för få mätpunkter'; }
+  const known = points.filter(p => p.cut != null);
+  const cutShare = known.length ? known.filter(p => p.cut).length / known.length : null;
   return {
     startT: t0, endT: t1, dur, fromV: samples[0]?.v, toV: samples[samples.length - 1]?.v,
-    s: samples[0]?.s ?? null, end, points, ok, reason,
+    s: samples[0]?.s ?? null, end, points, ok, reason, cutShare,
   };
 }
 
@@ -173,6 +190,12 @@ export function acceptSegment(seg, model) {
 /**
  * Samlade rullningar som summor för minstakvadrat a = A + C·v².
  * fit(prior) väger ihop dem med rullprovet (eller typvärdena).
+ *
+ * Med OBD sparas också summor per läge: bränslet avstängt (motorbroms,
+ * 'cut') och bränslet på ('on'). Samma bil bromsar tydligt olika i de två
+ * lägena. Före släppet vet appen inte vilket läge bilen hamnar i, så
+ * planeringen använder den gemensamma modellen; under rullningen ger
+ * modeOffsets() hur mycket mer eller mindre bilen brukar bromsa i läget den är i.
  */
 export class CoastStats {
   constructor(o = {}) {
@@ -181,6 +204,8 @@ export class CoastStats {
     this.segments = o.segments || 0; this.points = o.points || 0;
     this.updated = o.updated || null;
     this.priorW = o.priorW ?? 1; // rullprovets andel av sin fulla vikt
+    const m = o.modes || {};
+    this.modes = { cut: { sw: 0, sx: 0, sy: 0, ...m.cut }, on: { sw: 0, sx: 0, sy: 0, ...m.on } };
   }
 
   add(points, now = Date.now()) {
@@ -189,11 +214,16 @@ export class CoastStats {
     const f = COAST.forget;
     this.sw *= f; this.sx *= f; this.sy *= f; this.sxx *= f; this.sxy *= f;
     this.priorW = Math.max(COAST.priorFloor, this.priorW * f);
+    for (const m of Object.values(this.modes)) { m.sw *= f; m.sx *= f; m.sy *= f; }
     const w = Math.min(1, COAST.segWeight / points.length);
     for (const p of points) {
       const x = p.v * p.v;
       this.sw += w; this.sx += w * x; this.sy += w * p.a;
       this.sxx += w * x * x; this.sxy += w * x * p.a;
+      if (p.cut != null) {
+        const m = this.modes[p.cut ? 'cut' : 'on'];
+        m.sw += w; m.sx += w * x; m.sy += w * p.a;
+      }
     }
     this.segments++;
     this.points += points.length;
@@ -219,8 +249,21 @@ export class CoastStats {
     return { A, C, segments: this.segments, points: this.points };
   }
 
+  /**
+   * Hur mycket mer (+) eller mindre (−) bilen bromsar än modellen i varje
+   * läge, i m/s² att lägga på A. Dras mot 0 när läget har lite data.
+   */
+  modeOffsets(model) {
+    const out = {};
+    for (const [k, m] of Object.entries(this.modes)) {
+      const d = m.sw > 0 ? (m.sy - model.A * m.sw - model.C * m.sx) / (m.sw + COAST.modeShrink) : 0;
+      out[k] = Math.max(COAST.liveMin, Math.min(COAST.liveMax, d));
+    }
+    return out;
+  }
+
   toJSON() {
-    const { sw, sx, sy, sxx, sxy, segments, points, updated, priorW } = this;
-    return { sw, sx, sy, sxx, sxy, segments, points, updated, priorW };
+    const { sw, sx, sy, sxx, sxy, segments, points, updated, priorW, modes } = this;
+    return { sw, sx, sy, sxx, sxy, segments, points, updated, priorW, modes };
   }
 }
