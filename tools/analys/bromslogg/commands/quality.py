@@ -148,7 +148,97 @@ def lag_row(run) -> dict:
     return row
 
 
-@command('lag', 'klockor och fart: hur mycket OBD, GPS och kompass skiljer sig', 'Telefonen och mätningen', runs='*')
+def latency_row(run) -> dict:
+    """Varje kanals fördröjning mot accelerometern (s, positivt = senare), mätt på samma händelser.
+
+    Accelerometern är referens: den är snabbast (hårdvara, stämplas när webbläsaren lämnar värdet).
+    Längsled: accelerometerns kraft framåt mot ändringen i OBD-farten, GPS-dopplerfarten och farten ur
+    GPS-positionerna. Sidled: gyrot mot GPS-kursen och mot riktningen mellan GPS-positionerna (gyrot
+    kommer i samma telefonhändelse som accelerometern). OBD-farten mäts också per slingvarv: farten är
+    andra frågan i varvet, och varvet stämplas när alla frågor är besvarade, så långa varv ger äldre fart.
+    """
+    from . import grip
+    from ..geo import to_xy
+    FS = grip.FS
+    row = {'nr': run.index}
+    m, g, o = run.motion, run.gps, run.obd
+    if m.empty or g.empty or o.empty or 'gx' not in m or 'speed' not in g or 'kmh' not in o:
+        return row
+    t0 = max(0.0, m.t.min(), g.t.min(), o.t.min())
+    t1 = min(m.t.max(), g.t.max(), o.t.max())
+    if t1 - t0 < 120:
+        return row
+    tu = np.arange(t0, t1, 1 / FS)
+    mean = grip._mean
+    vg = grip._on(g.t, g.speed, tu, 2.5)
+    moving = vg > 3
+    gg = g[np.isfinite(g.heading) & (g.speed > 4)] if 'heading' in g else g.iloc[:0]
+    chi = grip._on(gg.t, np.unwrap(np.radians(gg.heading.values)), tu, 2.5) if len(gg) > 10 else np.full(len(tu), np.nan)
+    course = np.degrees(np.gradient(mean(chi, 1.0), 1 / FS))
+    mo = grip.motion_axes(run, tu, course)
+    if mo is None:
+        return row
+    Shs = np.column_stack([mean(mo['Sh'][:, i], 1.0) for i in range(3)])
+    d_g = np.gradient(mean(vg, 1.0), 1 / FS)
+    # Framåtaxeln: den riktning i horisontalplanet som bäst följer GPS-fartens ändring (riktningen
+    # påverkas knappt av fördröjningen, så den letas på ett grovt nät)
+    ok0 = np.isfinite(Shs).all(1) & moving
+    best = None
+    for lag in np.arange(-1.5, 0.01, 0.25):
+        dd = grip._shift(d_g, lag)
+        ok = ok0 & np.isfinite(dd)
+        if ok.sum() < 300:
+            continue
+        f, *_ = np.linalg.lstsq(Shs[ok], dd[ok], rcond=None)
+        c = np.corrcoef(Shs[ok] @ f, dd[ok])[0, 1]
+        if best is None or c > best[0]:
+            best = (c, f)
+    if best is None:
+        return row
+    alon = np.where(moving, Shs @ best[1], np.nan)
+
+    def lag_of(x, ref=alon):
+        return sig.lag_on_grid(ref, np.where(moving, x, np.nan), FS)
+
+    k = o.kmh.values / 3.6 * speed_scale(run)
+    ot = o.t.values
+    dt = np.r_[np.nan, np.diff(ot)]
+    cycles = {'obdFartS': np.isfinite(dt), 'obdKortVarvS': (dt > 0.14) & (dt < 0.22), 'obdLångtVarvS': (dt >= 0.29) & (dt < 0.40)}
+    for name, sel in cycles.items():
+        if sel.sum() < 200:
+            continue
+        v = grip._on(ot[sel], k[sel], tu, 2.0)
+        lag, c = lag_of(np.gradient(mean(v, 1.0), 1 / FS))
+        row[name] = lag
+        if name == 'obdFartS':
+            row['obdKorr'] = c
+    ok = (dt > 0.05) & (dt < 1.0)
+    row['obdVarvS'] = float(np.median(dt[ok])) if ok.any() else np.nan
+    row['gpsFartS'], row['gpsFartKorr'] = lag_of(d_g)
+    x, y = to_xy(g.lat.values, g.lon.values)
+    gt = g.t.values
+    gdt = np.diff(gt)
+    mid = (gt[1:] + gt[:-1]) / 2
+    step = np.hypot(np.diff(x), np.diff(y))
+    okp = (gdt > 0.5) & (gdt < 1.6)
+    if okp.sum() > 100:
+        vpos = grip._on(mid[okp], step[okp] / gdt[okp], tu, 2.5)
+        row['gpsPositionS'], _ = lag_of(np.gradient(mean(vpos, 1.0), 1 / FS))
+    yaw = np.where(moving, mean(mo['yaw'], 1.0), np.nan)
+    row['gpsKursS'], row['gpsKursKorr'] = lag_of(course, yaw)
+    okb = okp & (step / np.where(gdt > 0, gdt, np.nan) > 4)
+    if okb.sum() > 100:
+        brg = np.unwrap(np.arctan2(np.diff(x)[okb], np.diff(y)[okb]))
+        cpos = np.degrees(np.gradient(mean(grip._on(mid[okb], brg, tu, 2.5), 1.0), 1 / FS))
+        row['gpsPosKursS'], _ = lag_of(cpos, yaw)
+    return row
+
+
+LATENCY_COLS = ['nr', 'obdFartS', 'obdKortVarvS', 'obdLångtVarvS', 'obdVarvS', 'gpsFartS', 'gpsPositionS', 'gpsKursS',
+                'gpsPosKursS', 'obdKorr', 'gpsFartKorr', 'gpsKursKorr']
+
+
+@command('lag', 'klockor och fart: hur mycket OBD, GPS och kompass skiljer sig, och varje kanals fördröjning', 'Telefonen och mätningen', runs='*')
 def cmd_lag(ctx):
     """GPS-farten mot bilens fart: skalfaktor, nivåskillnad och tidsförskjutning (korskorrelation av fartändringarna).
 
@@ -160,6 +250,20 @@ def cmd_lag(ctx):
     ctx.out.table(df, 'Tidsförskjutning och skala')
     if 'obdEfterGpsS' in df and df.obdEfterGpsS.notna().any():
         ctx.out.note(f'\nMedian: bilens fart kommer {df.obdEfterGpsS.median():+.2f} s efter GPS-farten; GPS/bil = {df.fartSkala.median():.3f}.')
+    lat = pd.DataFrame([latency_row(r) for r in ctx.runs])
+    lat = lat[[c for c in LATENCY_COLS if c in lat]]
+    if lat.shape[1] > 1:
+        ctx.out.table(lat, 'Fördröjning mot accelerometern (s, positivt = senare)')
+        med = lat.drop(columns='nr').median()
+        ctx.out.note(
+            'obdFart = bilens fart, obdKortVarv/obdLångtVarv = samma i varv med 3 respektive 5 frågor (farten väntar\n'
+            'längre på stämpeln i långa varv), obdVarv = slingans tid per varv. gpsFart = dopplerfarten, gpsPosition =\n'
+            'farten ur positionerna, gpsKurs och gpsPosKurs = kursen mot gyrot. GPS mäts mot positionens egen tidsstämpel;\n'
+            'hur sent positionen sedan når appen loggas inte.')
+        parts = [f'{n} {med[c]:+.2f} s' for c, n in (('obdFartS', 'OBD-fart'), ('gpsFartS', 'GPS-fart'), ('gpsPositionS', 'GPS-position'),
+                                                        ('gpsKursS', 'GPS-kurs')) if c in med and np.isfinite(med[c])]
+        if parts:
+            ctx.out.note('Median: ' + ', '.join(parts) + '.')
 
 
 # ---- phone ---------------------------------------------------------------

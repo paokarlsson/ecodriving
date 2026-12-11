@@ -92,6 +92,35 @@ def xcorr_lag(t1, x1, t2, x2, max_lag: float = 5.0, fs: float = 10.0):
     return float(lag), float(cc[j])
 
 
+def lag_on_grid(ref, x, fs: float, max_lag: float = 2.5, min_n: int = 200):
+    """Hur många sekunder x kommer efter ref (positivt = x är sen), och korrelationen där.
+
+    Båda ligger redan på samma jämna nät med fs Hz. Toppen förfinas med en parabel, så att
+    svaret blir finare än ett steg i nätet.
+    """
+    ref, x = np.asarray(ref, float), np.asarray(x, float)
+    m = int(round(max_lag * fs))
+    lags = np.arange(-m, m + 1)
+    n = len(ref)
+    cc = np.full(len(lags), np.nan)
+    for j, L in enumerate(lags):
+        u, v = (ref[:n - L], x[L:]) if L >= 0 else (ref[-L:], x[:n + L])
+        ok = np.isfinite(u) & np.isfinite(v)
+        if ok.sum() > min_n and u[ok].std() > 0 and v[ok].std() > 0:
+            cc[j] = np.corrcoef(u[ok], v[ok])[0, 1]
+    if not np.isfinite(cc).any():
+        return np.nan, np.nan
+    j = int(np.nanargmax(cc))
+    if j in (0, len(cc) - 1):
+        return np.nan, float(cc[j])                 # toppen ligger i kanten: ingen säker fördröjning
+    lag = float(lags[j])
+    if np.isfinite(cc[j - 1]) and np.isfinite(cc[j + 1]):
+        den = cc[j - 1] - 2 * cc[j] + cc[j + 1]
+        if den < 0:
+            lag += 0.5 * (cc[j - 1] - cc[j + 1]) / den
+    return lag / fs, float(cc[j])
+
+
 def mad(x) -> float:
     x = np.asarray(x, dtype=float)
     x = x[np.isfinite(x)]

@@ -79,6 +79,45 @@ def _best_lag(ref, x, lags) -> float:
     return float(lags[int(np.nanargmax(cs))])
 
 
+MOTION = ['gx', 'gy', 'gz', 'alpha', 'beta', 'gamma']
+
+
+def motion_axes(run, tu, course):
+    """Telefonens rörelsedata i bilens axlar, på tidsnätet tu.
+
+    Ger None om det saknas gyro eller om gyrot inte följer GPS-kursen (course, grader/s), annars
+    {U: rådatan per kolumn, u: lodlinjen (enhetsvektor i telefonens axlar), Sh: kraften i
+    horisontalplanet (m/s², utan tyngdkraft), yaw: vridningen kring lodlinjen (grader/s, samma
+    tecken som GPS-kursen), corr: hur väl den följer GPS-kursen, axes: vald axelordning}.
+
+    Lodlinjen tas ur accelerationen med tyngdkraft, medianen över 30 s: webbläsarens värden utan
+    tyngdkraft filtreras och följer inte långvarig acceleration. Webbläsare anger gyrots axlar i
+    olika ordning; den ordning som bäst följer GPS-kursen väljs.
+    """
+    m = run.motion
+    if m.empty or any(c not in m for c in MOTION) or m.gx.isna().all() or not np.isfinite(course).any():
+        return None
+    U = {c: _on(m.t, m[c], tu, 0.3) for c in MOTION}
+    Gi = np.column_stack([U['gx'], U['gy'], U['gz']])
+    Gl = np.column_stack([_median(Gi[:, i], 30) for i in range(3)])
+    u = Gl / np.linalg.norm(Gl, axis=1, keepdims=True)
+    S = Gi - Gl
+    Sh = S - (S * u).sum(1, keepdims=True) * u
+    lags = np.arange(-1.0, 1.01, 0.25)
+    best = None
+    for name, (a, b, c) in (('standard', ('beta', 'gamma', 'alpha')), ('xyz', ('alpha', 'beta', 'gamma'))):
+        w = U[a] * u[:, 0] + U[b] * u[:, 1] + U[c] * u[:, 2]          # grader/s kring lodlinjen
+        ws = _mean(w, 1.0)
+        lag = _best_lag(np.abs(course), np.abs(ws), lags)
+        cc = _corr(course, _shift(ws, lag))
+        if np.isfinite(cc) and (best is None or abs(cc) > abs(best[0])):
+            best = (cc, w, name)
+    if best is None or abs(best[0]) < 0.5:
+        return None
+    cc, w, name = best
+    return {'U': U, 'u': u, 'Sh': Sh, 'yaw': w * np.sign(cc), 'corr': abs(cc), 'axes': name}
+
+
 def grip_signals(run) -> pd.DataFrame:
     """Hjulfart, bilens fart, gas, vridning och sladdvinkel på ett jämnt tidsnät (20 Hz).
 
@@ -127,27 +166,12 @@ def grip_signals(run) -> pd.DataFrame:
     d['beta'] = np.nan
     d['shake'] = np.nan
 
-    m = run.motion
-    need = ['gx', 'gy', 'gz', 'alpha', 'beta', 'gamma']
-    if m.empty or any(c not in m for c in need) or m.gx.isna().all() or not np.isfinite(course).any():
+    mo = motion_axes(run, tu, d.course.values)
+    if mo is None:
         return d
-    U = {c: _on(m.t, m[c], tu, 0.3) for c in need}
-    # Lodlinjen: accelerationen med tyngdkraft, medianen över 30 s (webbläsarens egen är för snabb)
-    Gl = np.column_stack([_median(U[c], 30) for c in ('gx', 'gy', 'gz')])
-    u = Gl / np.linalg.norm(Gl, axis=1, keepdims=True)
-    # Webbläsare anger gyrots axlar i olika ordning: välj den som följer GPS-kursen
-    best = None
-    for a, b, c in (('beta', 'gamma', 'alpha'), ('alpha', 'beta', 'gamma')):
-        w = U[a] * u[:, 0] + U[b] * u[:, 1] + U[c] * u[:, 2]          # grader/s kring lodlinjen
-        ws = _mean(w, 1.0)
-        lag = _best_lag(np.abs(d.course.values), np.abs(ws), lags)
-        cc = _corr(d.course.values, _shift(ws, lag))
-        if np.isfinite(cc) and (best is None or abs(cc) > abs(best[0])):
-            best = (cc, lag, w)
-    if best is None or abs(best[0]) < 0.5:
-        return d
-    cc, lag_w, w = best
-    yaw = _shift(w, lag_w) * np.sign(cc)
+    U, w, cc = mo['U'], mo['yaw'], mo['corr']
+    lag_w = _best_lag(np.abs(d.course.values), np.abs(_mean(w, 1.0)), lags)
+    yaw = _shift(w, lag_w)
     d['yaw'] = yaw
     rot = np.sqrt(U['alpha'] ** 2 + U['beta'] ** 2 + U['gamma'] ** 2)
     other = np.sqrt(np.clip(rot ** 2 - w ** 2, 0, None))

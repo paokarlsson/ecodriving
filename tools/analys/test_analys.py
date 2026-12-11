@@ -21,7 +21,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from bromslogg import cli, derive, load  # noqa: E402
-from bromslogg.commands import car, city, fuel, grip, vibration  # noqa: E402
+from bromslogg.commands import car, city, fuel, grip, quality, vibration  # noqa: E402
 
 A, C, G = 0.30, 2.4e-4, 9.81          # bilens sanna rullmodell
 WHEEL = 1.95                           # hjulets omkrets (m)
@@ -375,6 +375,15 @@ class AnalysTest(unittest.TestCase):
         self.assertAlmostEqual(float(spin.sek.iloc[0]), 1.5, delta=0.6)
         self.assertAlmostEqual(float(lock.skillnadKmh.iloc[0]), 6, delta=2.5)
         self.assertEqual((ev.typ == 'sidled').sum(), 0)
+
+    def test_latency(self):
+        # Simuleringen: GPS utan fördröjning, OBD stämplad 0,1 s efter. Simuleringens tidssteg flyttar alla
+        # kanaler lika mycket mot accelerometern, så OBD jämförs med GPS.
+        for r in self.runs:
+            row = quality.latency_row(r)
+            self.assertLess(abs(row['gpsFartS']), 0.15, row)
+            self.assertLess(abs(row['gpsKursS']), 0.15, row)
+            self.assertAlmostEqual(row['obdFartS'] - row['gpsFartS'], 0.1, delta=0.06, msg=row)
 
     def test_stop_at_traffic_light(self):
         st = city.stop_table(self.runs)

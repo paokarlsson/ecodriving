@@ -275,7 +275,12 @@ bromsning hörs som brus. `--fart` väljer hur mycket snabbare än verkligheten.
 
 ## Klockornas drift och fördröjningen i varje kanal
 Läge: klart. `lag` ger bilens fördröjning mot GPS, för körningens båda halvor (driften), och kompassens
-vridning mot färdriktningen.
+vridning mot färdriktningen. Den mäter också varje kanals fördröjning mot accelerometern, på samma
+händelser: OBD-farten (även per slingvarv, så att väntan i slingan skiljs från bilens egen), GPS-farten,
+GPS-positionen och GPS-kursen (mot gyrot).
+Återstår: hur sent en GPS-position når appen. Loggen har bara positionens egen tidsstämpel; med
+mottagningstiden bredvid (telefonens klocka när värdet kom) går den att mäta. Varvtalet och pedalen
+går inte att mäta så här: motorn varvar upp innan bilen accelererar, så där blandas fysik in.
 
 ## Det som inte passar in
 Läge: klart. `anomalies` jämför varje sekund med alla andra körningar, i tretton signaler, och slår ihop

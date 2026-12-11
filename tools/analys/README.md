@@ -71,7 +71,7 @@ varje bromsning varit en rullning).
 `gears` (utväxlingar), `mass` (bilens vikt ur bränsleeffekten), `weather` (temperatur, lufttryck, ljus, vindtecken),
 `skid` (hjulspinn, låsning och sladd i sidled: var och hur mycket).
 
-**Telefonen och mätningen:** `quality` (takt, hål, GPS, kartdata), `lag` (klockor och fartskala),
+**Telefonen och mätningen:** `quality` (takt, hål, GPS, kartdata), `lag` (klockor, fartskala och varje kanals fördröjning),
 `phone` (hur telefonen sitter och när den flyttas), `spectrogram N` (frekvenser över tid),
 `vibration` (vägens ojämnhet och gupp), `wheel` (hjulets omkrets ur vibrationerna).
 
@@ -125,6 +125,10 @@ r.ev('coast')  # händelser av en typ
 - **Tid.** Alla tabeller har `t` i sekunder från loggens första mätpunkt. Rådatan har egna klockor
   (GPS: positionens tid, övrigt: telefonens klocka) och läggs på samma axel genom att para ihop
   samma positioner i rådata och logg.
+- **Fördröjning.** Rörelsedata och OBD stämplas när värdet når appen; OBD-slingan frågar efter flera
+  värden i tur och ordning och stämplar varvet när alla är besvarade. GPS stämplas med positionens tid.
+  `lag` mäter varje kanals fördröjning mot accelerometern, som är snabbast. Varvtal och pedal går inte
+  att mäta så, eftersom motorns svar blandas in.
 - **Sträcka.** `dist` är körd sträcka sedan start. Appens `s` börjar om vid varje ny rutt.
 - **Bränsle** räknas ur bilens rådata med samma regel som appen (högst 2 s per värde) och ska stämma med
   loggens `stats.obd.fuelL`. Ger bilen inget flöde räknas det ur luftflödet, som i appen.
