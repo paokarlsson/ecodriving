@@ -12,6 +12,7 @@ export const LATERAL = {
   askFactor: 1.15,     // fråga när toppen är mer än 15 % över planerat
   maxMismatch: 0.30,   // gyrots och kartans svängvinkel får skilja högst 30 %
   minTurnForCheck: 15, // grader; kortare svängar kontrolleras inte
+  turnPadS: 3,         // s; svängvinkeln mäts så här långt före och efter kurvan
   lonTau: 0.5,         // s, utjämning av gas/broms ur accelerometern
 };
 
@@ -334,6 +335,12 @@ function percentile(arr, p) {
  * Följer kurvorna längs rutten. update() med bilens läge ger händelser när
  * en kurva börjar och slutar; sample() matas med sidokraften medan bilen är
  * i kurvan. Vid slutet kommer en post med uppmätt och planerat.
+ *
+ * Läget s kommer från GPS och ligger efter bilen, och kurvan på kartan börjar
+ * och slutar inte exakt där bilen svänger. Svängvinkeln (gyrot mot kartan)
+ * mäts därför med marginal: från turnPadS sekunder före kurvan till
+ * turnPadS sekunder efter, och kartans sväng räknas över samma sträcka.
+ * Slutposten kommer alltså turnPadS sekunder efter kurvan.
  */
 export class CurveTracker {
   constructor(route, curves, baseALat) {
@@ -341,6 +348,8 @@ export class CurveTracker {
     this.curves = curves || [];
     this.base = baseALat;
     this.active = null;
+    this.pending = [];   // kurvor som är slut men där svängvinkeln mäts klart
+    this.hist = [];      // { t, s, turn } bakåt i tiden
     this.done = new Set();
   }
 
@@ -348,23 +357,59 @@ export class CurveTracker {
 
   inside() { return !!this.active; }
 
+  /** Läge och gyrots vinkel vid tiden tq (interpolerat ur historiken). */
+  at(tq) {
+    const h = this.hist;
+    if (!h.length) return null;
+    if (tq <= h[0].t) return h[0];
+    for (let i = h.length - 1; i > 0; i--) {
+      const a = h[i - 1], b = h[i];
+      if (a.t <= tq) {
+        const f = b.t > a.t ? Math.min(1, (tq - a.t) / (b.t - a.t)) : 1;
+        return { t: tq, s: a.s + f * (b.s - a.s), turn: a.turn + f * (b.turn - a.turn) };
+      }
+    }
+    return h[0];
+  }
+
   update(s, t, v, meter) {
     const events = [];
+    const pad = LATERAL.turnPadS;
+    this.hist.push({ t, s, turn: meter.turn });
+    while (this.hist.length > 2 && this.hist[1].t < t - pad - 1) this.hist.shift();
+
+    this.pending = this.pending.filter(p => {
+      if (t < p.tExit + pad) return true;
+      events.push({ type: 'exit', record: this.finish(p, meter, s) });
+      return false;
+    });
+
     if (this.active) {
       const c = this.active.curve;
       this.active.vmax = Math.max(this.active.vmax, v);
-      if (s > c.sEnd + 10) {
-        events.push({ type: 'exit', record: this.finish(meter) });
-        this.active = null;
-      }
-      return events;
+      if (s <= c.sEnd + 10) return events;
+      this.active.tExit = t;
+      this.pending.push(this.active);
+      this.active = null;
     }
     const c = this.curves.find(c => !this.done.has(c.s) && s >= c.s - 10 && s <= c.sEnd + 10);
     if (c) {
       this.done.add(c.s);
-      this.active = { curve: c, t0: t, turn0: meter.turn, bins: new Map(), vmax: v, peak: { a: 0, v: 0, yaw: 0 } };
+      const h = this.at(t - pad);
+      this.active = {
+        curve: c, t0: t, turn0: h.turn, s0: Math.min(h.s, c.s - 10),
+        bins: new Map(), vmax: v, peak: { a: 0, v: 0, yaw: 0 },
+      };
       events.push({ type: 'enter', curve: c });
     }
+    return events;
+  }
+
+  /** Avslutar kurvor som väntar på sin marginal (när körningen slutar). */
+  flush(meter) {
+    const last = this.hist[this.hist.length - 1];
+    const events = this.pending.map(p => ({ type: 'exit', record: this.finish(p, meter, last ? last.s : p.curve.sEnd + 10) }));
+    this.pending = [];
     return events;
   }
 
@@ -379,15 +424,15 @@ export class CurveTracker {
     if (a > this.active.peak.a) this.active.peak = { a, v, yaw };
   }
 
-  finish(meter) {
-    const { curve: c, bins, vmax, turn0, peak } = this.active;
+  finish(rec, meter, sNow) {
+    const { curve: c, bins, vmax, turn0, s0, peak } = rec;
     const means = [...bins.values()].map(b => b.sum / b.n);
     const accMeans = [...bins.values()].filter(b => b.nacc).map(b => b.acc / b.nacc);
     const accPeakG = accMeans.length ? percentile(accMeans, 0.9) : null;
     const peakA = percentile(means, 0.9);
     const plannedA = (c.v * c.v) / c.radius;
     const gyroTurn = Math.abs(meter.turn - turn0) / DEG;
-    const routeTurn = routeTurnDeg(this.route, c.s - 10, c.sEnd + 10);
+    const routeTurn = routeTurnDeg(this.route, s0, Math.max(sNow, c.sEnd + 10));
     let valid = true, reason = null;
     if (means.length < 2) { valid = false; reason = 'för kort mätning'; }
     else if (routeTurn >= LATERAL.minTurnForCheck && Math.abs(gyroTurn - routeTurn) / routeTurn > LATERAL.maxMismatch) {

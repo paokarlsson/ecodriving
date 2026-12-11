@@ -75,6 +75,30 @@ test('gyro som inte stämmer med kartan underkänns', () => {
   assert.equal(rec.ask, false);
 });
 
+test('GPS-läget ligger efter och kommer en gång per sekund: svängen mäts ändå hel', () => {
+  // Bilen svänger efter kartan, men läget s når appen 1 s sent och bara
+  // varje hel sekund. Svängvinkeln ska ändå stämma med kartan.
+  const { coords } = demoData();
+  const r = buildRoute(coords);
+  const curves = curveTargets(r, 0.25 * G);
+  const tr = new CurveTracker(r, curves, 0.25 * G);
+  const m = new LateralMeter();
+  const v = 31 / 3.6, dt = 0.05, lag = 1.0;
+  let rec = null, t = 0;
+  for (let s = 1200; s < 1800 && !rec; s += v * dt) {
+    t += dt;
+    m.setSpeed(v);
+    m.addYaw(t, routeYaw(r, s, v, 10), dt);
+    if (tr.inside()) tr.sample(t, m.current().a, v, m.current().yaw);
+    if (Math.abs(t - Math.round(t)) < dt / 2) {
+      for (const e of tr.update(s - v * lag, t, v, m)) if (e.type === 'exit') rec = e.record;
+    }
+  }
+  assert.ok(rec, 'kurvan registrerades');
+  assert.ok(rec.valid, `${rec.reason}: gyro ${rec.gyroTurn.toFixed(0)}°, karta ${rec.routeTurn.toFixed(0)}°`);
+  assert.ok(Math.abs(rec.gyroTurn - 90) < 15, `sväng ${rec.gyroTurn}`);
+});
+
 test('raksträcka känns igen', () => {
   const { coords } = demoData();
   const r = buildRoute(coords);

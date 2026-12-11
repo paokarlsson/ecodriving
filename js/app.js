@@ -637,6 +637,10 @@ function saveDriveLog(stats = null) {
     if (seg) handleCoastSegment(seg, drive.lastObs?.t ?? Date.now() / 1000);
   }
   if (stats) finishSaving('slut', drive.lastObs?.t ?? Date.now() / 1000);
+  // Kurvor som precis tagit slut mäts färdigt innan loggen avslutas
+  if (stats && drive.tracker && drive.meter) {
+    for (const ev of drive.tracker.flush(drive.meter)) logCurve(ev.record, drive.lastObs?.t ?? Date.now() / 1000);
+  }
   const elevation = stats ? finishElevation(drive.lastObs?.t ?? Date.now() / 1000) : null;
   const m = drive.meter;
   if (stats && m?.axis) store.gyroAxis = { axis: m.axis, r2: m.axisR2, method: 'interval', date: new Date().toISOString() };
@@ -918,7 +922,7 @@ function setFreeRoute(h, obs, heading) {
   plan = { ...plan, ...parts, elements: f.elements || [] };
   if (drive.engine) {
     drive.engine.setRoute(plan.route, plan.targets);
-    drive.tracker = new CurveTracker(plan.route, plan.curves, planSettings().aLat);
+    newCurveTracker(obs.t);
   }
   // Varje väg framåt med geometri till rådatan; i loggen bara när den blir en annan
   drive.raw?.addApi('horizon', {
@@ -1241,18 +1245,26 @@ function trackCurves(view, obs) {
   drive.meter.setSpeed(v);
   drive.meter.setStraight(v < 0.5 || isStraightAt(plan.route, s));
   for (const ev of drive.tracker.update(s, obs.t, v, drive.meter)) {
-    if (ev.type === 'exit') {
-      const rec = { ...ev.record };
-      drive.curveLog.push(rec);
-      drive.log?.event(obs.t, 'curve', {
-        s: rec.s, dir: rec.dir, radiusM: rec.radius, radiusMeasM: rec.radiusMeas, accPeakG: rec.accPeakG,
-        plannedKmh: rec.plannedV * 3.6, maxKmh: rec.maxV * 3.6, plannedG: rec.plannedG, peakG: rec.peakG,
-        gyroTurnDeg: rec.gyroTurn, routeTurnDeg: rec.routeTurn, valid: rec.valid, reason: rec.reason, ask: rec.ask,
-      });
-      checkGyroAgainstAccel(rec);
-    }
+    if (ev.type === 'exit') logCurve(ev.record, obs.t);
   }
   renderGMeter();
+}
+
+/** Ny rutt under körningen: kurvor som precis tagit slut mäts klart på den gamla. */
+function newCurveTracker(t) {
+  if (drive.tracker && drive.meter) for (const ev of drive.tracker.flush(drive.meter)) logCurve(ev.record, t);
+  drive.tracker = new CurveTracker(plan.route, plan.curves, planSettings().aLat);
+}
+
+function logCurve(record, t) {
+  const rec = { ...record };
+  drive.curveLog.push(rec);
+  drive.log?.event(t, 'curve', {
+    s: rec.s, dir: rec.dir, radiusM: rec.radius, radiusMeasM: rec.radiusMeas, accPeakG: rec.accPeakG,
+    plannedKmh: rec.plannedV * 3.6, maxKmh: rec.maxV * 3.6, plannedG: rec.plannedG, peakG: rec.peakG,
+    gyroTurnDeg: rec.gyroTurn, routeTurnDeg: rec.routeTurn, valid: rec.valid, reason: rec.reason, ask: rec.ask,
+  });
+  checkGyroAgainstAccel(rec);
 }
 
 /**
@@ -1455,7 +1467,7 @@ async function reroute(obs) {
     drive.engine = new DriveEngine(plan.route, plan.targets, model(), { marginS: store.settings.marginS });
     resetSpeedGraph();
     drive.engine.stats = stats;
-    drive.tracker = new CurveTracker(plan.route, plan.curves, planSettings().aLat);
+    newCurveTracker(obs.t);
     drive.log?.event(obs.t, 'reroute', { lat: obs.lat, lon: obs.lon, heading, tries: drive.rerouteTries + 1, route: routeMeta(plan) });
     drive.rerouteTries = 0;
     if (!drive.muted) sounds.resume();

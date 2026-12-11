@@ -461,22 +461,77 @@ function smoothLimits(L, minRun) {
   return out;
 }
 
-/** Infarter i rondeller längs rutten (sträcka s). */
-export function roundaboutEntries(route, elements) {
+/**
+ * Infarter i rondeller längs rutten (sträcka s). Rutten måste följa ringen
+ * en bit (minst minAlongM meter i ringens riktning): en väg som korsar
+ * rondellen på bro eller i tunnel, eller bara passerar nära, är ingen infart.
+ */
+export function roundaboutEntries(route, elements, { near = 8, maxAngle = 60, minAlongM = 10, res = 2 } = {}) {
   const ways = elements.filter(e => e.type === 'way' && e.tags && (e.tags.junction === 'roundabout' || e.tags.junction === 'circular'));
   if (!ways.length) return [];
   const grid = segmentGrid(route, ways);
   const out = [];
-  let inside = false;
-  for (let i = 0; i < route.n; i++) {
-    let hit = false;
-    for (const seg of grid.near(route.X[i], route.Y[i])) {
-      if (projectOnSegment(route.X[i], route.Y[i], seg.ax, seg.ay, seg.bx, seg.by).d < 8) { hit = true; break; }
+  let run = null;   // { s0, along }
+  const close = () => { if (run && run.along >= minAlongM) out.push(Math.max(0, run.s0 - 5)); run = null; };
+  // Rutten gås igenom i korta steg längs dess egen linje, med exakt riktning
+  const pts = route.pts;
+  for (let k = 0; k < pts.length - 1; k++) {
+    const a = pts[k], b = pts[k + 1];
+    const len = b.s - a.s;
+    if (len <= 0) continue;
+    const h = headingXY(b.x - a.x, b.y - a.y);
+    const n = Math.max(1, Math.ceil(len / res));
+    for (let j = 0; j < n; j++) {
+      const t = (j + 0.5) / n;
+      const x = a.x + t * (b.x - a.x), y = a.y + t * (b.y - a.y);
+      let hit = false, aligned = false;
+      for (const seg of grid.near(x, y)) {
+        if (projectOnSegment(x, y, seg.ax, seg.ay, seg.bx, seg.by).d >= near) continue;
+        hit = true;
+        if (angleDiff(seg.h, h) <= maxAngle) { aligned = true; break; }
+      }
+      if (!hit) { close(); continue; }
+      if (!run) run = { s0: a.s + (j / n) * len, along: 0 };
+      if (aligned) run.along += len / n;
     }
-    if (hit && !inside) out.push(Math.max(0, route.S[i] - 5));
-    inside = hit;
+  }
+  close();
+  return out;
+}
+
+/** Vägriktning (grader) för vägar som noden ligger på, med vägens taggar. */
+function waysThroughNode(grid, x, y, tol = 1) {
+  const out = [];
+  for (const seg of grid.near(x, y)) {
+    if (projectOnSegment(x, y, seg.ax, seg.ay, seg.bx, seg.by).d < tol) out.push(seg);
   }
   return out;
+}
+
+/**
+ * Gäller en stopp- eller väjningsnod för den som kör rutten? I OSM sitter
+ * noden på vägen som har plikten, några meter före korsningen. Rutten kan
+ * passera nära en sådan nod på en korsande sidoväg utan att ha plikten.
+ * - Ligger noden på en hämtad väg måste den vägen gå längs rutten (och en
+ *   direction=forward/backward måste stämma med färdriktningen).
+ * - Annars (sidovägar utan hastighetsgräns hämtas ofta inte) måste noden
+ *   ligga nästan på ruttens linje.
+ */
+export function signApplies(route, el, m, grid, { onLineM = 3, maxAngle = 40 } = {}) {
+  const [x, y] = route.proj.toXY(el.lat, el.lon);
+  const segs = waysThroughNode(grid, x, y);
+  if (!segs.length) return m.dist <= onLineM;
+  const i = Math.max(0, Math.min(route.n - 1, Math.round(m.s / route.step)));
+  const dir = el.tags && el.tags.direction;
+  for (const seg of segs) {
+    const diff = angleDiff(seg.h, route.H[i]);
+    if (diff > maxAngle && diff < 180 - maxAngle) continue;   // korsande väg
+    const forward = diff <= 90;
+    if (dir === 'forward' && !forward) continue;
+    if (dir === 'backward' && forward) continue;
+    return true;
+  }
+  return false;
 }
 
 const KIND_LABEL = {
@@ -493,12 +548,14 @@ export function buildTargets(route, elements, limits, settings) {
   const giveWay = (settings.giveWayKmh ?? 20) / 3.6;
   const rb = (settings.roundaboutKmh ?? 25) / 3.6;
   const t = [];
+  const wayGrid = segmentGrid(route, elements.filter(e => e.type === 'way' && e.geometry));
 
   for (const el of elements) {
     if (el.type !== 'node' || !el.tags) continue;
     const kind = el.tags.highway;
     const m = matchToRoute(route, el.lat, el.lon);
     if (!m || m.dist > 10) continue;
+    if ((kind === 'stop' || kind === 'give_way') && !signApplies(route, el, m, wayGrid)) continue;
     // Trafikljus räknas som gröna och ger inget fartmål. Väjningsplikt ger
     // bara en lägre fart (ingen stopp); stopplikt är alltid stopp.
     if (kind === 'stop') t.push({ s: m.s, v: 0, kind });
