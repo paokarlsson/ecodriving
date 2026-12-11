@@ -68,7 +68,8 @@ varje bromsning varit en rullning).
 `model` (rullmodellen över körningarna), `curves` (kartans kurvor mot de uppmätta).
 
 **Bilen:** `carlife` (km utan logg, tankning, tomgång före start, omstarter), `health` (motorns värden),
-`gears` (utväxlingar), `mass` (bilens vikt ur bränsleeffekten), `weather` (temperatur, lufttryck, ljus, vindtecken).
+`gears` (utväxlingar), `mass` (bilens vikt ur bränsleeffekten), `weather` (temperatur, lufttryck, ljus, vindtecken),
+`skid` (hjulspinn, låsning och sladd i sidled: var och hur mycket).
 
 **Telefonen och mätningen:** `quality` (takt, hål, GPS, kartdata), `lag` (klockor och fartskala),
 `phone` (hur telefonen sitter och när den flyttas), `spectrogram N` (frekvenser över tid),
@@ -136,6 +137,13 @@ r.ev('coast')  # händelser av en typ
 - **Höjd och lutning.** `h` och `grade` kommer ur appens höjdprofil, som delvis bygger på bränsleflödet
   (backen som bilen känner den). Den duger för körläge och energibudget, men inte för att räkna bort
   backarnas bränsle: då förklarar bränslet sig självt. `steady` tar därför stigningen ur GPS-höjden.
+- **Spinn, låsning och sladd** har ingen egen givare. `skid` jämför hjulens fart (bilens hastighetsgivare)
+  med bilens fart (GPS-dopplern): skillnader över 3–4 km/h är säkra, men under 10 km/h visar givaren
+  fart fast bilen står, och GPS-farten är för låg de första sekunderna efter start och efter hål.
+  Sladdvinkeln är gyrots vridning kring lodlinjen minus GPS-kursens. Vissa webbläsare anger gyrots
+  axlar i annan ordning än standarden, så ordningen väljs efter GPS-kursen. Accelerometerns värden
+  utan tyngdkraft filtreras i webbläsaren och följer inte långvarig acceleration; lodlinjen tas därför
+  ur värdena med tyngdkraft. Sladdvinklar under 5–10 grader går inte att skilja från GPS-kursens brus.
 - **Massa** är antagen (1 500 kg) i `energy` om den inte ges med `--massa`. `mass` kan bara skilja massa
   från verkningsgrad om den ena är känd.
 - **Hål.** När appen ligger i bakgrunden saknas data. Diagrammen lämnar hålen tomma, `stops` skiljer

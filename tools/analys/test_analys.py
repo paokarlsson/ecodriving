@@ -21,7 +21,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from bromslogg import cli, derive, load  # noqa: E402
-from bromslogg.commands import car, city, fuel, vibration  # noqa: E402
+from bromslogg.commands import car, city, fuel, grip, vibration  # noqa: E402
 
 A, C, G = 0.30, 2.4e-4, 9.81          # bilens sanna rullmodell
 WHEEL = 1.95                           # hjulets omkrets (m)
@@ -147,8 +147,9 @@ def make_log(seed: int, start_iso: str, scale: float = 1.0, refuel: bool = False
     ss = np.interp(tm, tv, [q['side'] for q in rows])
     turns = np.cumsum(vv / WHEEL) / 60
     az = rng.normal(0, 1, len(tm)) * (0.03 + 0.012 * vv) + 0.25 * np.sin(2 * np.pi * turns) * (vv > 3)
-    motion = [[round(float(a_), 4) for a_ in (t_ + OFFSET, ax_, ay_, az_, ax_, ay_, az_ + G, 0.2 * g1, 0.2 * g2, 0.2 * g3)]
-              for t_, ax_, ay_, az_, g1, g2, g3 in zip(tm, aa, ss, az, *rng.normal(0, 1, (3, len(tm))))]
+    yaw = np.degrees(np.where(vv > 0.5, ss / np.maximum(vv, 0.5), 0.0))      # bilens vridning (grader/s), kring z = alpha
+    motion = [[round(float(a_), 4) for a_ in (t_ + OFFSET, ax_, ay_, az_, ax_, ay_, az_ + G, w_ + 0.2 * g1, 0.2 * g2, 0.2 * g3)]
+              for t_, ax_, ay_, az_, w_, g1, g2, g3 in zip(tm, aa, ss, az, yaw, *rng.normal(0, 1, (3, len(tm))))]
     compass = [[q['t'] + OFFSET, (q['hd'] + 20) % 360] for q in rows[::2]]
     pid = {name: p for p, name in load.pid_names().items()}
     obdx = []
@@ -266,6 +267,8 @@ stops
 places
 places --efter stopp --perpassage
 anomalies
+skid
+skid --osäkra --slir 0.5
 sonify 1 --fart 40
 """.strip().splitlines()
 
@@ -342,6 +345,36 @@ class AnalysTest(unittest.TestCase):
         self.assertAlmostEqual(c[4], 0.5 * G / 3.6, delta=0.25)          # fartökning, ml per meter farthöjd
         st = fuel.steady_stretches(self.runs, warm=0)
         self.assertGreater(len(st), 4)
+
+    def test_skid(self):
+        # Ren körning: inget spinn, ingen låsning och ingen sladd, inte ens i kurvan
+        for r in self.runs:
+            d = grip.grip_signals(r)
+            self.assertTrue(np.isfinite(d.beta).any(), 'gyrot ska kännas igen')
+            ev = grip.skid_events(r, d)
+            self.assertEqual(len(ev), 0, ev.to_string() if len(ev) else '')
+        # Lägg in ett spinn (+10 km/h i 1,5 s med full gas) och en låsning (−6 km/h i 0,6 s i början av en inbromsning)
+        log = make_log(1, '2026-01-10T08:00:00Z')
+        log.pop('_truth')
+        obd = log['raw']['obd']['rows']
+        t_spin = next(o[0] for o in obd if o[1] >= 35 and o[3] > 40)
+        t_lock = next(o[0] for i, o in enumerate(obd) if i > 4 and obd[i - 4][1] - o[1] >= 6 and o[3] == 0)
+        for o in obd:
+            if t_spin <= o[0] < t_spin + 1.5:
+                o[1] += 10
+                o[3] = 100.0
+            if t_lock <= o[0] < t_lock + 0.6:
+                o[1] -= 6
+        path = self.dir / 'slir.json'
+        path.write_text(json.dumps(log), encoding='utf-8')
+        ev = grip.skid_events(load.Run(path, 9))
+        spin, lock = ev[ev.typ == 'spinn'], ev[ev.typ == 'låsning']
+        self.assertEqual(len(spin), 1, ev.to_string())
+        self.assertEqual(len(lock), 1, ev.to_string())
+        self.assertAlmostEqual(float(spin.skillnadKmh.iloc[0]), 10, delta=2.5)
+        self.assertAlmostEqual(float(spin.sek.iloc[0]), 1.5, delta=0.6)
+        self.assertAlmostEqual(float(lock.skillnadKmh.iloc[0]), 6, delta=2.5)
+        self.assertEqual((ev.typ == 'sidled').sum(), 0)
 
     def test_stop_at_traffic_light(self):
         st = city.stop_table(self.runs)

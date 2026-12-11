@@ -179,6 +179,14 @@ den är större än spridningen som kommandot redovisar.
 `mass` räknar med appens höjdprofil, som delvis bygger på bränsleflödet, så `steady` är det oberoende talet.
 Återstår: en känd punkt. Väg bilen en gång, eller kör en känd last, så blir verkningsgraden bestämd.
 
+## Väggrepp: spinn, låsning och sladd
+Läge: delvis. `skid` hittar hjulspinn och låsning ur hjulens fart mot GPS-farten, med storlek, längd,
+gas, varvtal och gata, och ritar varje händelse. Sladd i sidled skattas ur gyrot mot GPS-kursen men
+är säker bara när hjulen slirar samtidigt. Antalet tillfällen med kraftig gas står bredvid, så att
+andelen som slutar i spinn går att följa.
+Återstår: sladd i sidled behöver en bättre färdriktning än GPS-kursen, till exempel kartans väg.
+Med fler körningar kan spinn per kraftig gas bli ett mått på väglaget, att ställa mot utetemperaturen.
+
 ## Rullmotståndet som väglagsgivare
 Läge: delvis. `weather` ställer medelinbromsningen i rullningarna mot utetemperaturen.
 `relate -y rullResidMedian` letar andra samband. Återstår: fler körningar i olika väglag, och en
