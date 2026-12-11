@@ -44,6 +44,17 @@ Sex kortare rutter i och kring Östersund finns sparade i `data/rutter/ostersund
 - **I appen:** *Inställningar → Övrigt → Simulera körning*. Välj takt (1×, 2×, 4× eller 10×) och rutt; ruttöversikten visar fart utan broms, och *Starta simulering* kör rutten i den vanliga körvyn. Föraren är `RealCar` (`js/sim.js`): håller gränsen med egen marginal, tar kurvor med högst 0,25 g, släpper gasen vid appens signaler i ca 85 % av fallen och kör på grönt vid trafikljusen, som appen räknar med. Sensorer, OBD, rullningsinlärning, gyroaxel, bränslemodell och körlogg är avstängda, så simuleringen påverkar inte bilens värden och sparas inte.
 - **Som skript:** `npm run simulate` (`tools/simulate.mjs`, kärnan i `js/simrun.js`) kör varje rutt flera gånger med två sätt att säga till föraren och skriver en tabell: dagens släpp-signaler (`signal`) och fart utan broms (`kurva`: släpp när farten når kurvan 1,5 s framåt där kurvan ligger under taket, och rulla mot kurvans lägsta punkt; gasa igen 4 km/h under kurvan). Tabellen visar tid, medelfart, antal signaler, inbromsningar som sänker farten minst 5 km/h, bromsenergi (kJ per ton bil), andel av sträckan med släppt gas och andel över fart utan broms. `--route <id>`, `--seeds <n>` och `--json` finns.
 
+## Analys av körloggar
+
+`tools/analys/` är ett Python-verktyg som läser appens körloggar och letar mönster i dem: förbrukning, släpp-signaler, rullmodellen, kurvor, mätningens kvalitet, bilens värden, vägens skakningar, stopp och platser. Varje kommando skriver en tabell och sparar diagram som bilder.
+
+```sh
+pip install -r tools/analys/requirements.txt
+python3 tools/analys/analys.py list
+```
+
+Loggarna läggs i en mapp utanför repot (de innehåller positioner). Kommandon, kolumner och förbehåll står i `tools/analys/README.md`, och `tools/analys/IDEER.md` listar vad som går att undersöka och med vilket kommando. Verktyget följer inte med när appen publiceras.
+
 ## Fordon, körvy och tema
 
 **Fordonet** väljs första gången, direkt efter säkerhetsinformationen: *Vad kör du?* visar tre stora knappar med enfärgade bilder (*Personbil*, *Lastbil* med släp, *Övriga*), och ett tryck väljer och går vidare till startsidan. Därefter är fordonet förvalt (`bromsfri.vehicle`). Startsidan visar det som en liten bild uppe till höger; ett tryck där öppnar Inställningar, där fordonet byts med ett tryck under *Fordon*. Bilderna är SVG-symboler i `index.html` (`#v-bil`, `#v-lastbil`, `#v-ovriga`) i textfärgen, med fönster och fälgar som urtag i bakgrundens färg (`--cut`).

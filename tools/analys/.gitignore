@@ -1,0 +1,7 @@
+# Diagram, ljud och tabeller innehåller positioner: de checkas aldrig in
+ut/
+# Loggar hör hemma utanför repot (se README), men om någon lägger dem här:
+loggar/
+*.json.gz
+__pycache__/
+*.pyc
