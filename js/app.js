@@ -694,7 +694,7 @@ function handleCoastSegment(seg, t) {
   const learn = verdict.ok;
   drive.log?.event(t, 'coast', {
     s: seg.s, durS: seg.dur, fromKmh: seg.fromV * 3.6, toKmh: seg.toV * 3.6, end: seg.end,
-    points: seg.points.length, meanA, resid: verdict.resid ?? null,
+    points: seg.points.length, meanA, resid: verdict.resid ?? null, cutShare: seg.cutShare,
     accepted: verdict.ok, reason: verdict.reason ?? null, learned: learn, fromSignal, pedalOk,
   });
   if (!learn) return;
@@ -1319,6 +1319,7 @@ function onDriveObs(obs) {
       // Utan höjddata går backen inte att räkna bort
       ok: view.mode !== 'paused' && !view.paused && plan.route.hasEle,
       gas: obdActive() && obd.last.released === false,
+      cut: obdActive() ? (obd.last.fuelCut ?? null) : null,
     });
     if (seg) handleCoastSegment(seg, obs.t);
   }
@@ -1773,11 +1774,16 @@ function sizeInstr() {
 function applyLiveCoast(view) {
   if (!drive.engine || !drive.coast) return;
   const base = drive.baseModel || model();
-  const live = view.mode === 'coasting' ? drive.coast.live(base) : null;
+  // Med OBD vet appen om bränslet är avstängt (motorbroms) och använder hur
+  // mycket bilen brukar bromsa i just det läget, innan rullningen hunnit mätas
+  const live = view.mode === 'coasting' ? drive.coast.live(base, coastStats().modeOffsets(base)) : null;
   const was = drive.liveAdj;
   drive.liveAdj = live;
   drive.engine.model = live ? { ...base, A: base.A + live.dA } : base;
-  if (live && !was) drive.log?.event(drive.lastObs?.t, 'liveCoast', { dA: Math.round(live.dA * 1000) / 1000, measured: Math.round(live.meas * 1000) / 1000, predicted: Math.round(live.pred * 1000) / 1000 });
+  const r3 = x => x == null ? null : Math.round(x * 1000) / 1000;
+  if (live && (!was || was.mode !== live.mode)) {
+    drive.log?.event(drive.lastObs?.t, 'liveCoast', { dA: r3(live.dA), measured: r3(live.meas), predicted: r3(live.pred), mode: live.mode, modeOffset: r3(live.modeOffset) });
+  }
 }
 
 // ---------- Fartkurva ----------

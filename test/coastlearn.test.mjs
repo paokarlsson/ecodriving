@@ -176,3 +176,56 @@ test('under rullningen: avvikelsen mot modellen mäts och vägs in gradvis', () 
   t += 1; v += 2; gps(); t += 1; v += 2; gps();
   assert.equal(L.live(model), null);
 });
+
+test('med OBD: motorbroms och rullning med bränsle lärs var för sig', () => {
+  const prior = { A: 0.24, C: 0.0003 };
+  const stats = new CoastStats();
+  const rand = rng(21);
+  // Samma bil: med bränslet avstängt bromsar den 0,08 m/s² mer, med bränslet på 0,07 mindre
+  const cutA = 0.33, onA = 0.18;
+  for (let k = 0; k < 20; k++) {
+    const cut = k % 2 === 0, A = cut ? cutA : onA;
+    const pts = [];
+    for (let v = 70 / 3.6; v > 40 / 3.6; v -= 1) pts.push({ v, a: A + (rand() - 0.5) * 0.04, cut });
+    stats.add(pts);
+  }
+  const m = stats.fit(prior);
+  const off = stats.modeOffsets(m);
+  assert.ok(off.cut > 0.04 && off.on < -0.04, JSON.stringify(off));
+  const at55 = m.A + m.C * (55 / 3.6) ** 2;
+  assert.ok(Math.abs(at55 + off.cut - cutA) < 0.03 && Math.abs(at55 + off.on - onA) < 0.03, JSON.stringify({ at55, off }));
+  // Sparas och läses tillbaka
+  const back = new CoastStats(JSON.parse(JSON.stringify(stats)));
+  assert.deepEqual(back.modeOffsets(m), off);
+  // Utan OBD-data (äldre sparade värden) blir avvikelsen 0
+  const old = new CoastStats({ sw: stats.sw, sx: stats.sx, sy: stats.sy, sxx: stats.sxx, sxy: stats.sxy, segments: 20 });
+  assert.deepEqual(old.modeOffsets(m), { cut: 0, on: 0 });
+});
+
+test('under rullningen: lägets avvikelse gäller direkt, sedan tar mätningen över', () => {
+  const model = { A: 0.25, C: 0.0001 };
+  const offsets = { cut: 0.08, on: -0.07 };
+  const L = new CoastLearner(model);
+  let t = 0, v = 60 / 3.6;
+  const gps = cut => L.addGps({ t, v, grade: 0, acc: 5, ok: true, cut });
+  for (let i = 0; i < 4; i++) { t += 1; gps(false); }
+  assert.equal(L.live(model, offsets), null, 'ingen rullning ännu');
+  const seen = [];
+  // Bilen rullar med motorbroms, men bromsar faktiskt 0,40 (mer än läget brukar)
+  for (let i = 0; i < 14; i++) {
+    t += 1;
+    v -= 0.40 + model.C * v * v;
+    gps(true);
+    seen.push(L.live(model, offsets));
+  }
+  assert.equal(seen[0].mode, 'cut');
+  assert.ok(Math.abs(seen[0].dA - offsets.cut) < 1e-9, `först lägets avvikelse: ${seen[0].dA}`);
+  const last = seen[seen.length - 1];
+  assert.ok(Math.abs(last.dA - 0.15) < 0.03, `sedan den uppmätta: ${last.dA}`);
+  // Utan OBD (läget okänt) är det som förut: inget de första sekunderna
+  const L2 = new CoastLearner(model);
+  t = 0; v = 60 / 3.6;
+  for (let i = 0; i < 4; i++) { t += 1; L2.addGps({ t, v, grade: 0, acc: 5, ok: true }); }
+  t += 1; v -= 0.4; L2.addGps({ t, v, grade: 0, acc: 5, ok: true });
+  assert.equal(L2.live(model, offsets), null);
+});
