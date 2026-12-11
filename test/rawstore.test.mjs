@@ -72,3 +72,21 @@ test('OBD-rådata med färre fält (äldre version) läses utan förskjutning', 
   assert.equal(r3.obd.rows[1][1], 50);
   assert.equal(r3.obd.rows[1][f.indexOf('cruise')], null);
 });
+
+test('GPS: när positionen kom fram sparas, och äldre block utan den går att läsa', async () => {
+  const sink = memSink();
+  const rec = new RawRecorder('logg-rx', { sink, flushMs: 0 });
+  const t0 = 1_800_000_000;
+  rec.addGps({ t: t0, rx: t0 + 0.25, lat: 63.1, lon: 14.7, alt: 350, accuracy: 4, speed: 25, heading: 90 });
+  rec.addGps({ t: t0 + 1, lat: 63.1, lon: 14.7, alt: 350, accuracy: 4, speed: 25, heading: 90 });
+  await rec.close();
+  // Ett äldre block med 8 fält och utan sparad bredd
+  await sink.put({ logId: 'logg-rx', seq: 99, kind: 'gps', data: Float64Array.from([2, 63.2, 14.8, 351, 5, 3, 24, 91]) });
+  const raw = await readRaw('logg-rx', { sink });
+  const rx = GPS_FIELDS.indexOf('rx');
+  assert.ok(rx > 0);
+  assert.equal(raw.gps.rows[0][rx], 0.25);
+  assert.equal(raw.gps.rows[1][rx], null);
+  assert.equal(raw.gps.rows[2][1], 63.2);
+  assert.equal(raw.gps.rows[2][rx], null);
+});

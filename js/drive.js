@@ -19,7 +19,20 @@ export const DRIVE = {
   arriveDist: 25,      // m kvar till målet
   brakeSlack: 1.1,     // m/s över rullkurvan som tolereras under rullning
   pedalFresh: 3,       // s: så länge efter senaste pedalvärdet gäller pedalen i stället för GPS-farten
+  gpsPosLag: 0.35,     // s: GPS-positionen ligger så här mycket efter bilen (uppmätt mot accelerometern)
+  gpsMaxWait: 1.5,     // s: längsta väntan mellan mätning och ankomst som räknas med
 };
+
+/**
+ * Hur många sekunder bilen har hunnit köra sedan GPS-positionen gällde:
+ * positionens egen fördröjning plus tiden från mätning till ankomst (rx − t).
+ * 0 när ankomsttiden saknas (t.ex. i simuleringen).
+ */
+export function gpsLead(obs) {
+  if (obs.rx == null || !Number.isFinite(obs.rx)) return 0;
+  const wait = Math.max(0, Math.min(DRIVE.gpsMaxWait, obs.rx - obs.t));
+  return DRIVE.gpsPosLag + wait;
+}
 
 export class DriveEngine {
   /**
@@ -79,9 +92,11 @@ export class DriveEngine {
     this.offSince = null;
     if (this.paused) { this.paused = null; events.push({ type: 'resume' }); }
 
-    const s = m.s;
-    let v = obs.speed;
-    if (v == null || !Number.isFinite(v) || v < 0) {
+    // Positionen räknas fram till nu med farten: GPS ligger efter bilen
+    const vObs = obs.speed != null && Number.isFinite(obs.speed) && obs.speed >= 0 ? obs.speed : null;
+    const s = Math.min(this.route.length, m.s + (vObs ?? this.v ?? 0) * gpsLead(obs));
+    let v = vObs;
+    if (v == null) {
       v = (this.lastT != null && this.lastS != null && t > this.lastT) ? Math.max(0, (s - this.lastS) / (t - this.lastT)) : this.v;
     }
     if (this.lastS != null && s > this.lastS) this.stats.distance += s - this.lastS;

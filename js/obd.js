@@ -419,8 +419,12 @@ export class ObdPoller {
         const pedalRaw = pedalPid != null ? await this.s.read(pedalPid) : null;
         const kmh = sup.has(0x0d) ? await this.s.read(0x0d) : null;
         const rpm = sup.has(0x0c) ? await this.s.read(0x0c) : null;
+        // Tiden sätts när pedal, fart och varvtal har lästs. Övriga och
+        // långsamma värden läses efteråt och skulle annars göra dem upp till
+        // 0,2 s för gamla.
+        const t = this.now();
         // Ett övrigt värde varannan varv, så att pedalen fortfarande läses ofta
-        const extra = n % 2 === 1 ? await this.readOther(this.now()) : null;
+        const extra = n % 2 === 1 ? await this.readOther(t) : null;
         if (n % OBD.slowEvery === 0) {
           if (sup.has(0x03)) { const st = await this.s.read(0x03); this.state.fuelCut = st == null ? null : st === 4; }
           if (sup.has(0x5e)) this.state.fuelLh = await this.s.read(0x5e);
@@ -429,7 +433,6 @@ export class ObdPoller {
         n++;
         fails = 0;
         if (!this.running) break;
-        const t = this.now();
         this.times.push(t);
         while (this.times.length > 1 && t - this.times[0] > 3000) this.times.shift();
         const rate = this.times.length > 1 ? (this.times.length - 1) / ((t - this.times[0]) / 1000) : null;

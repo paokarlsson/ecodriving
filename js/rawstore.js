@@ -5,7 +5,8 @@
 export const MOTION_FIELDS = ['t', 'ax', 'ay', 'az', 'gx', 'gy', 'gz', 'alpha', 'beta', 'gamma'];
 // t = sekunder sedan inspelningen började; a* = acceleration utan tyngdkraft,
 // g* = acceleration med tyngdkraft (m/s²); alpha/beta/gamma = gyro (grader/s)
-export const GPS_FIELDS = ['t', 'lat', 'lon', 'alt', 'acc', 'altAcc', 'speed', 'heading'];
+// GPS: t = när positionen mättes (enligt telefonen), rx = när appen fick den
+export const GPS_FIELDS = ['t', 'lat', 'lon', 'alt', 'acc', 'altAcc', 'speed', 'heading', 'rx'];
 export const COMPASS_FIELDS = ['t', 'heading'];
 // OBD: kmh och rpm från bilen, pedal (%) och pedalRaw (givarens värde, %),
 // maf (g/s), fuelLh (l/h, beräknat om bilen inte ger det), fuelCut (1 = bränslet avstängt),
@@ -91,9 +92,11 @@ export class RawRecorder {
     this.counts.motion++;
   }
 
-  /** o från watchGps: {t, lat, lon, alt, altAccuracy?, accuracy, speed, heading} */
+  /** o från watchGps: {t, rx, lat, lon, alt, altAccuracy?, accuracy, speed, heading} */
   addGps(o) {
-    this.gps.push(this.rel(o.t), num(o.lat), num(o.lon), num(o.alt), num(o.accuracy), num(o.altAccuracy), num(o.speed), num(o.heading));
+    const t = this.rel(o.t);
+    this.gps.push(t, num(o.lat), num(o.lon), num(o.alt), num(o.accuracy), num(o.altAccuracy), num(o.speed), num(o.heading),
+      o.rx == null || !Number.isFinite(o.rx) ? NaN : this.rel(o.rx));
     this.counts.gps++;
   }
 
@@ -124,7 +127,7 @@ export class RawRecorder {
 
   flush() {
     if (this.motion.length) { this.put({ kind: 'motion', data: Float32Array.from(this.motion) }); this.motion = []; }
-    if (this.gps.length) { this.put({ kind: 'gps', data: Float64Array.from(this.gps) }); this.gps = []; }
+    if (this.gps.length) { this.put({ kind: 'gps', w: GPS_FIELDS.length, data: Float64Array.from(this.gps) }); this.gps = []; }
     if (this.compass.length) { this.put({ kind: 'compass', data: Float32Array.from(this.compass) }); this.compass = []; }
     if (this.obd.length) { this.put({ kind: 'obd', w: OBD_FIELDS.length, data: Float32Array.from(this.obd) }); this.obd = []; }
     if (this.obdx.length) { this.put({ kind: 'obdx', data: Float64Array.from(this.obdx) }); this.obdx = []; }
@@ -168,7 +171,8 @@ function toRows(chunks, width, decimals, legacyWidth = width) {
 export async function readRaw(logId, { sink = idbSink } = {}) {
   const all = (await sink.getAll(logId)).sort((a, b) => a.seq - b.seq);
   const by = k => all.filter(c => c.kind === k);
-  const gpsRows = toRows(by('gps'), GPS_FIELDS.length, 7);
+  // Block utan sparad bredd är från versionen med 8 fält (utan rx)
+  const gpsRows = toRows(by('gps'), GPS_FIELDS.length, 7, 8);
   return {
     motion: { fields: MOTION_FIELDS, rows: toRows(by('motion'), MOTION_FIELDS.length, 4) },
     gps: { fields: GPS_FIELDS, rows: gpsRows },

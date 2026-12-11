@@ -136,7 +136,7 @@ def make_log(seed: int, start_iso: str, scale: float = 1.0, refuel: bool = False
                         round(q['rpm']), round(kmh), round(q['hd'], 1), round(q['a'] / G, 3), 0, round(q['pedal'] * 0.4 + 4, 2), q['gas'],
                         round(q['lh'], 2), round(q['lh'] * 745 * 14.7 / 3600 / 14.7, 2), q['cut'], round(min(82, 38 + q['t'] * 0.12)),
                         round(20 + q['pedal']), q['cruise'], None, round(_height(q['s']), 1), round(q['grade'] * 100, 2), None])
-    gps = [[q['t'] + OFFSET, r6(q['lat']), r6(q['lon']), round(_height(q['s']) + 30, 1), 4, 6, round(q['v'], 2), round(q['hd'], 1)] for q in sec]
+    gps = [[q['t'] + OFFSET, r6(q['lat']), r6(q['lon']), round(_height(q['s']) + 30, 1), 4, 6, round(q['v'], 2), round(q['hd'], 1), q['t'] + OFFSET + 0.2] for q in sec]
     obd = [[q['t'] + OFFSET + 0.1, round(q['v'] * 3.6), round(q['rpm'], 1), round(q['pedal'], 2), round(q['pedal'] * 0.4 + 4, 2),
             round(q['lh'] * 745 / 3600, 2), round(q['lh'], 3), q['cut'], 0 if q['gas'] else 1, None, q['cruise']] for q in rows]
     # Rörelsesensorer, 60 gånger per sekund: telefonen ligger plant (tyngdkraften längs z)
@@ -202,7 +202,7 @@ def make_log(seed: int, start_iso: str, scale: float = 1.0, refuel: bool = False
         'model': {'A': 0.25, 'C': 3.0e-4, 'coastSegments': 5, 'source': 'learned'},
         'route': {'lengthM': round(rows[-1]['s']), 'limitCoverage': 80.0, 'osm': {}, 'warnings': [], 'targets': [], 'curves': []},
         'raw': {'motion': {'fields': ['t', 'ax', 'ay', 'az', 'gx', 'gy', 'gz', 'alpha', 'beta', 'gamma'], 'rows': motion},
-                'gps': {'fields': ['t', 'lat', 'lon', 'alt', 'acc', 'altAcc', 'speed', 'heading'], 'rows': gps},
+                'gps': {'fields': ['t', 'lat', 'lon', 'alt', 'acc', 'altAcc', 'speed', 'heading', 'rx'], 'rows': gps},
                 'compass': {'fields': ['t', 'heading'], 'rows': compass},
                 'obd': {'fields': ['t', 'kmh', 'rpm', 'pedal', 'pedalRaw', 'maf', 'fuelLh', 'fuelCut', 'released', 'fuelLhCar', 'cruise'], 'rows': obd},
                 'obdx': {'fields': ['t', 'pid', 'value', 'A', 'B', 'C', 'D'], 'rows': obdx},
@@ -385,6 +385,7 @@ class AnalysTest(unittest.TestCase):
             self.assertLess(abs(row['gpsFartS']), 0.15, row)
             self.assertLess(abs(row['gpsKursS']), 0.15, row)
             self.assertAlmostEqual(row['obdFartS'] - row['gpsFartS'], 0.1, delta=0.06, msg=row)
+            self.assertAlmostEqual(row['gpsAnkomstS'], 0.2, delta=0.01, msg=row)   # positionen når appen 0,2 s sent
 
     def test_stop_at_traffic_light(self):
         st = city.stop_table(self.runs)

@@ -155,13 +155,17 @@ def latency_row(run) -> dict:
     Längsled: accelerometerns kraft framåt mot ändringen i OBD-farten, GPS-dopplerfarten och farten ur
     GPS-positionerna. Sidled: gyrot mot GPS-kursen och mot riktningen mellan GPS-positionerna (gyrot
     kommer i samma telefonhändelse som accelerometern). OBD-farten mäts också per slingvarv: farten är
-    andra frågan i varvet, och varvet stämplas när alla frågor är besvarade, så långa varv ger äldre fart.
+    andra frågan i varvet. I äldre loggar stämplades varvet när alla frågor var besvarade, så långa varv gav
+    äldre fart; nyare stämplas direkt efter pedal, fart och varvtal.
     """
     from . import grip
     from ..geo import to_xy
     FS = grip.FS
     row = {'nr': run.index}
     m, g, o = run.motion, run.gps, run.obd
+    # Nyare loggar: när varje GPS-position kom fram till appen (rx), på samma tidsaxel som t
+    if 'rx' in g and g.rx.notna().sum() >= 10:
+        row['gpsAnkomstS'] = float(np.nanmedian(g.rx - g.t_raw))
     if m.empty or g.empty or o.empty or 'gx' not in m or 'speed' not in g or 'kmh' not in o:
         return row
     t0 = max(0.0, m.t.min(), g.t.min(), o.t.min())
@@ -235,7 +239,7 @@ def latency_row(run) -> dict:
 
 
 LATENCY_COLS = ['nr', 'obdFartS', 'obdKortVarvS', 'obdLångtVarvS', 'obdVarvS', 'gpsFartS', 'gpsPositionS', 'gpsKursS',
-                'gpsPosKursS', 'obdKorr', 'gpsFartKorr', 'gpsKursKorr']
+                'gpsPosKursS', 'gpsAnkomstS', 'obdKorr', 'gpsFartKorr', 'gpsKursKorr']
 
 
 @command('lag', 'klockor och fart: hur mycket OBD, GPS och kompass skiljer sig, och varje kanals fördröjning', 'Telefonen och mätningen', runs='*')
@@ -259,9 +263,10 @@ def cmd_lag(ctx):
             'obdFart = bilens fart, obdKortVarv/obdLångtVarv = samma i varv med 3 respektive 5 frågor (farten väntar\n'
             'längre på stämpeln i långa varv), obdVarv = slingans tid per varv. gpsFart = dopplerfarten, gpsPosition =\n'
             'farten ur positionerna, gpsKurs och gpsPosKurs = kursen mot gyrot. GPS mäts mot positionens egen tidsstämpel;\n'
-            'hur sent positionen sedan når appen loggas inte.')
+            'gpsAnkomst = hur långt efter den stämpeln positionen nådde appen (bara i loggar som sparar det, rx).\n'
+            'Hela GPS-fördröjningen i appen är gpsPosition + gpsAnkomst.')
         parts = [f'{n} {med[c]:+.2f} s' for c, n in (('obdFartS', 'OBD-fart'), ('gpsFartS', 'GPS-fart'), ('gpsPositionS', 'GPS-position'),
-                                                        ('gpsKursS', 'GPS-kurs')) if c in med and np.isfinite(med[c])]
+                                                        ('gpsKursS', 'GPS-kurs'), ('gpsAnkomstS', 'GPS-ankomst')) if c in med and np.isfinite(med[c])]
         if parts:
             ctx.out.note('Median: ' + ', '.join(parts) + '.')
 

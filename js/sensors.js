@@ -63,6 +63,8 @@ function toObs(p) {
   const c = p.coords;
   return {
     t: p.timestamp / 1000,
+    // När positionen kom fram till appen (telefonens klocka); t är när den mättes
+    rx: Date.now() / 1000,
     lat: c.latitude, lon: c.longitude,
     alt: c.altitude, accuracy: c.accuracy,
     altAccuracy: c.altitudeAccuracy != null && Number.isFinite(c.altitudeAccuracy) ? c.altitudeAccuracy : null,

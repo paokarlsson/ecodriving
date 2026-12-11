@@ -330,3 +330,21 @@ test('gasrådets lutning: höjddatans hopp jämnas ut, jämn backe behålls', ()
   assert.ok(peakAvg < 0.03, `medellutning ${peakAvg}`);
   assert.ok(Math.abs(gradeAvg(r, 500) - 0.01) < 0.002);
 });
+
+test('GPS-positionen räknas fram med farten när ankomsttiden finns', async () => {
+  const { DRIVE, gpsLead } = await import('../js/drive.js');
+  const { coords } = demoData();
+  const r = buildRoute(coords);
+  const tg = [{ id: 1, s: r.length, v: 0, kind: 'end' }];
+  const [lat, lon] = r.proj.toLL(0, 500);
+  const plain = new DriveEngine(r, tg, model);
+  const ahead = new DriveEngine(r, tg, model);
+  plain.update({ t: 10, lat, lon, speed: 20, accuracy: 5 });
+  ahead.update({ t: 10, rx: 10.2, lat, lon, speed: 20, accuracy: 5 });
+  assert.ok(Math.abs(plain.s - 500) < 1, `utan ankomsttid som förut: ${plain.s}`);
+  assert.ok(Math.abs(ahead.s - (500 + 20 * (DRIVE.gpsPosLag + 0.2))) < 1, `framräknad: ${ahead.s}`);
+  // Orimlig ankomsttid (klockorna går olika) begränsas
+  assert.equal(gpsLead({ t: 10, rx: 9 }), DRIVE.gpsPosLag);
+  assert.equal(gpsLead({ t: 10, rx: 30 }), DRIVE.gpsPosLag + DRIVE.gpsMaxWait);
+  assert.equal(gpsLead({ t: 10 }), 0);
+});

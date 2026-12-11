@@ -264,3 +264,22 @@ test('värden som slutat svara prövas igen efter en stund', async () => {
   assert.equal(poller.nextOther(now + 61000 + 1000), null, 'nästa väntan är längre');
   assert.equal(poller.nextOther(now + 31000 + 60000), 0x07);
 });
+
+test('tiden sätts när pedal, fart och varvtal lästs, inte efter de långsamma värdena', async () => {
+  const tr = fakeElm({ sup40: '414000800000' });
+  const s = new ElmSession(tr);
+  await s.init();
+  // Varje fråga till bilen tar 65 ms
+  let clock = 0;
+  const rpmAt = [];
+  const write = tr.write.bind(tr);
+  tr.write = async text => { clock += 65; if (text.trim() === '010C') rpmAt.push(clock); return write(text); };
+  const samples = [];
+  const poller = new ObdPoller(s, x => { samples.push(x); if (samples.length >= 8) poller.stop(); }, { now: () => clock });
+  await poller.loop();
+  assert.equal(samples.length, 8);
+  // Varvtalet är den sista av de tre snabba frågorna: tiden är när dess svar kom
+  samples.forEach((x, i) => assert.ok(Math.abs(x.t * 1000 - rpmAt[i]) < 1e-6, `varv ${i}: ${x.t * 1000} vs ${rpmAt[i]}`));
+  // Övriga och långsamma värden lästes ändå i en del varv
+  assert.ok(tr.sent.includes('0103') && tr.sent.some(c => ['0104', '0105'].includes(c)));
+});
