@@ -25,7 +25,23 @@ export const OBD = {
   cruiseHoldS: 3,     // s med bränsle utan pedal innan farthållaren räknas som på
   idleLh: 1.2,        // l/h: tomgång innan den har mätts
   otherRetryS: 30,    // s innan ett värde som slutat svara prövas igen (dubblas, högst 10 min)
+  // Anslutningen: Bluetooth-stegen kan hänga utan att något fel kommer
+  gattTimeout: 12000,   // ms för att ansluta till dosan
+  setupTimeout: 8000,   // ms för att hitta dosans tjänst och starta aviseringar
+  initTimeout: 40000,   // ms för att starta dosan och läsa vad bilen redovisar
+  staleMs: 6000,        // ms utan mätvärden innan anslutningen räknas som hängd
+  deadMs: 15000,        // ms med bara tomma svar (tändningen av?) innan dosan startas om
+  retryMaxMs: 10000,    // ms längsta väntan mellan nya försök
 };
+
+/** Avbryter ett löfte som inte blir klart i tid (Bluetooth-anrop kan hänga för alltid). */
+export function withTimeout(promise, ms, message, onTimeout = () => {}) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => { timer = setTimeout(() => { try { onTimeout(); } catch { /* ignoreras */ } reject(new Error(message)); }, ms); }),
+  ]).finally(() => clearTimeout(timer));
+}
 
 /** Pedalkällor i prioritetsordning: relativ pedal, pedal D, relativt gasspjäll, gasspjäll. */
 export const PEDAL_PIDS = [0x5a, 0x49, 0x45, 0x11];
@@ -490,17 +506,25 @@ async function findChannels(server) {
   return best;
 }
 
-/** Transport över BLE: text in och ut, skriven i bitar om 20 byte. */
+/**
+ * Transport över BLE: text in och ut, skriven i bitar om 20 byte. Varje
+ * Bluetooth-steg har en tidsgräns; hänger ett steg kopplas dosan från så att
+ * nästa försök börjar rent.
+ */
 export async function bleTransport(device) {
-  const server = await device.gatt.connect();
-  const { notify, write } = await findChannels(server);
+  const drop = () => { try { device.gatt.disconnect(); } catch { /* redan frånkopplad */ } };
+  const server = await withTimeout(device.gatt.connect(), OBD.gattTimeout, 'Dosan svarar inte på Bluetooth. Är den i uttaget och bilen på?', drop);
+  const { notify, write } = await withTimeout(findChannels(server), OBD.setupTimeout, 'Dosan svarade inte när tjänsten söktes', drop);
   const dec = new TextDecoder();
   const enc = new TextEncoder();
   let handler = () => {};
-  notify.addEventListener('characteristicvaluechanged', e => handler(dec.decode(e.target.value)));
-  await notify.startNotifications();
+  const onValue = e => handler(dec.decode(e.target.value));
+  notify.addEventListener('characteristicvaluechanged', onValue);
+  await withTimeout(notify.startNotifications(), OBD.setupTimeout, 'Dosan startade inte aviseringar', drop);
   const noResp = !write.properties.write && write.properties.writeWithoutResponse;
   return {
+    /** Släpper dosan: lyssnaren tas bort och Bluetooth kopplas från. */
+    close() { notify.removeEventListener('characteristicvaluechanged', onValue); handler = () => {}; drop(); },
     async write(text) {
       const bytes = enc.encode(text);
       for (let i = 0; i < bytes.length; i += 20) {
@@ -513,11 +537,15 @@ export async function bleTransport(device) {
   };
 }
 
-/** Låter användaren välja dosan i Chromes lista. Måste anropas direkt ur en tryckning. */
-export async function chooseDevice() {
+/**
+ * Låter användaren välja dosan i Chromes lista. Måste anropas direkt ur en
+ * tryckning. Med name visas bara dosan med det namnet (en tidigare vald dosa).
+ */
+export async function chooseDevice(name = null) {
   if (!bleSupported()) throw new Error('Webbläsaren saknar Bluetooth. Använd Chrome på Android.');
   try {
-    return await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BLE_SERVICES });
+    const opts = name ? { filters: [{ name }], optionalServices: BLE_SERVICES } : { acceptAllDevices: true, optionalServices: BLE_SERVICES };
+    return await navigator.bluetooth.requestDevice(opts);
   } catch (e) {
     if (e.name === 'NotFoundError') throw new Error('Ingen dosa valdes.');
     throw e;
@@ -535,72 +563,149 @@ export async function knownDevice(id) {
  * Anslutningen till dosan: ansluter, startar dosan, läser i en slinga och
  * ansluter igen av sig själv om den tappas. onState får
  * 'connecting' | 'testing' | 'connected' | 'lost' | 'off', onSample mätvärdena.
+ *
+ * Anslutningen får inte hänga: varje steg har en tidsgräns, en vakt
+ * startar om om mätvärdena slutar komma (eller bara är tomma, t.ex. när
+ * tändningen slagits av), och bara ett försök i taget pågår. Ett nytt
+ * försök kopplar alltid från dosan först, så att det börjar rent.
  */
 export class ObdLink {
-  constructor({ onState = () => {}, onSample = () => {}, onStep = () => {} } = {}) {
+  constructor({ onState = () => {}, onSample = () => {}, onStep = () => {}, transport = bleTransport, now = () => Date.now(), watchMs = 2000 } = {}) {
     this.onState = onState;
     this.onSample = onSample;
     this.onStep = onStep;
+    this.transport = transport;
+    this.now = now;
+    this.watchMs = watchMs;
     this.device = null;
     this.session = null;
+    this.tr = null;
     this.poller = null;
     this.state = 'off';
     this.wanted = false;
     this.retry = 0;
     this.retryTimer = null;
+    this.watchTimer = null;
     this.error = null;
-    this.onDisc = () => this.lost(new Error('Anslutningen bröts'));
+    this.gen = 0;            // varje försök får ett nummer; gamla försök som blir klara ignoreras
+    this.opening = null;     // pågående försök
+    this.lastSampleAt = 0;
+    this.lastDataAt = 0;     // senaste mätvärde där bilen faktiskt svarade
+    this.onDisc = () => { if (this.state === 'connected' || this.state === 'testing') this.lost(new Error('Anslutningen bröts')); };
   }
 
   setState(s) { this.state = s; this.onState(s, this); }
 
   async connect(device) {
-    if (this.device && this.device !== device) this.device.removeEventListener('gattserverdisconnected', this.onDisc);
+    if (this.device && this.device !== device) this.device.removeEventListener?.('gattserverdisconnected', this.onDisc);
+    if (this.device !== device) device.addEventListener?.('gattserverdisconnected', this.onDisc);
     this.device = device;
     this.wanted = true;
-    device.addEventListener('gattserverdisconnected', this.onDisc);
+    if (this.opening) return this.opening;
+    if (this.state === 'connected') return this.session?.info;
     return this.open();
   }
 
-  async open() {
+  /** Försök igen nu (t.ex. när appen kommer tillbaka i förgrunden). */
+  wake() {
+    if (!this.wanted || !this.device || this.opening) return;
+    if (this.state === 'connected') { this.check(); return; }
+    this.retry = 0;
+    this.open().catch(() => {});
+  }
+
+  open() {
     clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.close();
+    const gen = ++this.gen;
     this.setState(this.state === 'lost' ? 'lost' : 'connecting');
-    try {
-      const tr = await bleTransport(this.device);
+    const run = async () => {
+      // Även en transport som inte själv har tidsgränser får inte hänga försöket
+      const tr = await withTimeout(this.transport(this.device), OBD.gattTimeout + 2 * OBD.setupTimeout, 'Dosan svarar inte på Bluetooth');
+      if (gen !== this.gen) { tr.close?.(); throw new Error('ersatt'); }
+      this.tr = tr;
       this.session = new ElmSession(tr);
       this.setState('testing');
-      const info = await this.session.init(step => this.onStep(step));
+      const info = await withTimeout(this.session.init(step => this.onStep(step)), OBD.initTimeout, 'Dosan blev inte klar');
+      if (gen !== this.gen) throw new Error('ersatt');
+      return info;
+    };
+    const p = run().then(info => {
+      this.opening = null;
       this.retry = 0;
       this.error = null;
+      this.lastSampleAt = this.lastDataAt = this.now();
       this.setState('connected');
-      this.poller = new ObdPoller(this.session, s => this.onSample(s));
-      this.poller.loop().catch(e => this.lost(e));
+      this.poller = new ObdPoller(this.session, smp => this.sample(gen, smp), { now: this.now });
+      this.poller.loop().catch(e => { if (gen === this.gen) this.lost(e); });
+      this.startWatch();
       return info;
-    } catch (e) {
-      this.error = e.message || String(e);
-      this.lost(e);
+    }, e => {
+      if (gen === this.gen) {
+        this.opening = null;
+        this.error = e.message || String(e);
+        this.lost(e);
+      }
       throw e;
-    }
+    });
+    this.opening = p;
+    return p;
+  }
+
+  sample(gen, s) {
+    if (gen !== this.gen) return;
+    const t = this.now();
+    this.lastSampleAt = t;
+    if (s.kmh != null || s.rpm != null || s.pedalRaw != null) this.lastDataAt = t;
+    this.onSample(s);
+  }
+
+  startWatch() {
+    clearInterval(this.watchTimer);
+    this.watchTimer = this.watchMs ? setInterval(() => this.check(), this.watchMs) : null;
+  }
+
+  /** Vakten: inga mätvärden alls, eller bara tomma svar för länge, ger en ny anslutning. */
+  check() {
+    if (this.state !== 'connected') return;
+    const t = this.now();
+    if (t - this.lastSampleAt > OBD.staleMs) this.lost(new Error('Dosan slutade svara'));
+    else if (t - this.lastDataAt > OBD.deadMs) this.lost(new Error('Bilen svarar inte. Är tändningen på?'));
+  }
+
+  /** Släpper pågående slinga och Bluetooth (utan att ändra läget). */
+  close() {
+    clearInterval(this.watchTimer);
+    this.watchTimer = null;
+    this.poller?.stop();
+    this.poller = null;
+    const tr = this.tr;
+    this.tr = null;
+    if (tr?.close) tr.close();
+    else { try { this.device?.gatt?.connected && this.device.gatt.disconnect(); } catch { /* redan frånkopplad */ } }
   }
 
   lost(e) {
-    this.poller?.stop();
-    this.poller = null;
+    this.gen++;              // pågående försök och slinga räknas inte längre
+    this.opening = null;
+    this.close();
     if (e) this.error = e.message || String(e);
     if (!this.wanted) { this.setState('off'); return; }
     this.setState('lost');
     clearTimeout(this.retryTimer);
     // Dosan får ofta ström först när tändningen slås på: försök tätt (2, 4, 8, sedan var 10:e s)
-    const wait = Math.min(10000, 2000 * 2 ** this.retry++);
-    this.retryTimer = setTimeout(() => { if (this.wanted) this.open().catch(() => {}); }, wait);
+    const wait = Math.min(OBD.retryMaxMs, 2000 * 2 ** this.retry++);
+    this.retryTimer = setTimeout(() => { this.retryTimer = null; if (this.wanted) this.open().catch(() => {}); }, wait);
   }
 
   disconnect() {
     this.wanted = false;
+    this.gen++;
+    this.opening = null;
     clearTimeout(this.retryTimer);
-    this.poller?.stop();
-    this.poller = null;
-    try { this.device?.gatt?.connected && this.device.gatt.disconnect(); } catch { /* redan frånkopplad */ }
+    this.retryTimer = null;
+    this.close();
     this.setState('off');
   }
 }

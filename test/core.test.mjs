@@ -348,3 +348,34 @@ test('GPS-positionen räknas fram med farten när ankomsttiden finns', async () 
   assert.equal(gpsLead({ t: 10, rx: 30 }), DRIVE.gpsPosLag + DRIVE.gpsMaxWait);
   assert.equal(gpsLead({ t: 10 }), 0);
 });
+
+test('GPS:ens första sekunder: bilens fart används, utan den väntar appen på god noggrannhet', async () => {
+  const { DRIVE, GpsWarmup } = await import('../js/drive.js');
+  const { coords } = demoData();
+  const r = buildRoute(coords);
+  const tg = [{ id: 1, s: r.length, v: 0, kind: 'end' }];
+  const at = y => { const [lat, lon] = r.proj.toLL(0, y); return { lat, lon }; };
+  // Med OBD: GPS-farten (21 km/h, fel) ersätts av bilens (55 km/h) de första sekunderna
+  const w = new GpsWarmup();
+  const e1 = new DriveEngine(r, tg, model);
+  const o1 = w.apply({ t: 100, ...at(300), speed: 21 / 3.6, accuracy: 21 }, 55);
+  e1.update(o1);
+  assert.ok(Math.abs(e1.v * 3.6 - 55) < 1e-9);
+  assert.equal(e1.paused, null);
+  // Efter warmupS gäller GPS-farten igen
+  const later = w.apply({ t: 100 + DRIVE.warmupS, ...at(450), speed: 15, accuracy: 21 }, 55);
+  assert.equal(later.speed, 15);
+  assert.equal(later.warmup, undefined);
+  // Utan OBD: pausad tills noggrannheten är god, tyst ('gpsstart'), sedan som vanligt
+  const w2 = new GpsWarmup();
+  const e2 = new DriveEngine(r, tg, model);
+  const ev = e2.update(w2.apply({ t: 0, ...at(300), speed: 6, accuracy: 18 })).events;
+  assert.equal(e2.paused, 'gpsstart');
+  assert.deepEqual(ev.map(x => x.reason), ['gpsstart']);
+  const ev2 = e2.update(w2.apply({ t: 3, ...at(345), speed: 15, accuracy: 8 })).events;
+  assert.equal(e2.paused, null);
+  assert.deepEqual(ev2.filter(x => x.type === 'resume').map(x => x.from), ['gpsstart']);
+  // Efter warmupS räcker vanlig noggrannhet (≤ 30 m)
+  e2.update(w2.apply({ t: 12, ...at(480), speed: 15, accuracy: 18 }));
+  assert.equal(e2.paused, null);
+});

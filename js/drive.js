@@ -21,7 +21,29 @@ export const DRIVE = {
   pedalFresh: 3,       // s: så länge efter senaste pedalvärdet gäller pedalen i stället för GPS-farten
   gpsPosLag: 0.35,     // s: GPS-positionen ligger så här mycket efter bilen (uppmätt mot accelerometern)
   gpsMaxWait: 1.5,     // s: längsta väntan mellan mätning och ankomst som räknas med
+  warmupS: 10,         // s: GPS:ens första sekunder i en körning (farten kan vara mycket fel)
+  warmupAcc: 10,       // m: under dem krävs så här god noggrannhet om bilens fart saknas
+  obdFreshS: 1.5,      // s: så gammal får bilens fart (OBD) vara för att ersätta GPS-farten
 };
+
+/**
+ * GPS:ens första sekunder: när GPS:en just startat kan farten vara långt
+ * fel (i loggarna upp till 30 km/h) fast noggrannheten ser godtagbar ut,
+ * medan den ställer in sig. Starter efter avbrott under körningen var bra.
+ * Under de första warmupS sekunderna används därför bilens fart (OBD) om den
+ * finns; annars märks positionen så att DriveEngine väntar på god noggrannhet.
+ */
+export class GpsWarmup {
+  constructor() { this.startT = null; }
+
+  /** obs från watchGps; obdKmh = bilens fart just nu (färsk) eller null. Ger en ny obs. */
+  apply(obs, obdKmh = null) {
+    if (this.startT == null) this.startT = obs.t;
+    if (obs.t - this.startT >= DRIVE.warmupS) return obs;
+    if (obdKmh != null && Number.isFinite(obdKmh)) return { ...obs, speed: obdKmh / 3.6, speedSrc: 'obd', warmup: true };
+    return { ...obs, warmup: true };
+  }
+}
 
 /**
  * Hur många sekunder bilen har hunnit köra sedan GPS-positionen gällde:
@@ -78,6 +100,11 @@ export class DriveEngine {
       this.setPaused('gps', events);
       return { view: this.view('paused'), events };
     }
+    // GPS:en ställer in sig: utan bilens fart krävs god noggrannhet
+    if (obs.warmup && obs.speedSrc !== 'obd' && obs.accuracy != null && obs.accuracy > DRIVE.warmupAcc) {
+      this.setPaused('gpsstart', events);
+      return { view: this.view('paused'), events };
+    }
 
     // 2. Kartmatchning
     const m = matchToRoute(this.route, obs.lat, obs.lon, this.sHint);
@@ -90,7 +117,7 @@ export class DriveEngine {
       return { view: this.view(this.paused ? 'paused' : 'free'), events };
     }
     this.offSince = null;
-    if (this.paused) { this.paused = null; events.push({ type: 'resume' }); }
+    if (this.paused) { events.push({ type: 'resume', from: this.paused }); this.paused = null; }
 
     // Positionen räknas fram till nu med farten: GPS ligger efter bilen
     const vObs = obs.speed != null && Number.isFinite(obs.speed) && obs.speed >= 0 ? obs.speed : null;

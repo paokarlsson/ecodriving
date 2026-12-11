@@ -10,7 +10,7 @@ import { CoastSaving } from './fuelsave.js';
 import { ElevationFuser, ElevationMap, ELEV, thinProfile, compareProfile } from './elevation.js';
 import { DEFAULT_MODEL, decel, buildEnvelope } from './physics.js';
 import { describeModel } from './calibration.js';
-import { DriveEngine, releaseMessage, travelHeading } from './drive.js';
+import { DriveEngine, GpsWarmup, DRIVE, releaseMessage, travelHeading } from './drive.js';
 import { LateralMeter, CurveTracker, isStraightAt } from './lateral.js';
 import { DriveLog, makeLogStore } from './logbook.js';
 import { RawRecorder, readRaw, deleteRaw, persistStorage } from './rawstore.js';
@@ -587,6 +587,7 @@ function startDrive() {
   drive.accRatios = [];
   drive.accWarned = false;
   resetDriveObd();
+  drive.gpsWarm = plan.sim ? null : new GpsWarmup();
   drive.log = plan.sim ? null : new DriveLog({
     kind: plan.free ? 'free' : 'drive',
     dest: plan.dest ? { name: plan.dest.name, lat: plan.dest.lat, lon: plan.dest.lon } : null,
@@ -603,7 +604,7 @@ function startDrive() {
   renderObdChip();
   $('d-preview').hidden = !plan.sim;
   if (plan.sim) { $('d-preview').textContent = `Simulering ${plan.sim.speed}× · håll in ✕ för att avsluta`; startSimFeed(); return; }
-  autoConnectObd();
+  autoConnectObd({ gesture: true });
   drive.stops.push(watchGps(onDriveObs, e => toast(e.message, true)));
   drive.stops.push(watchCompass(h => { drive.compass = h; drive.raw?.addCompass(Date.now() / 1000, h); }));
   drive.stops.push(watchMotion(onDriveMotion));
@@ -1288,14 +1289,22 @@ function checkGyroAgainstAccel(rec) {
   }
 }
 
-function onDriveObs(obs) {
+/** Bilens fart (km/h) om dosan just gett den, annars null. */
+function freshObdKmh() {
+  const s = obd.last;
+  return obdActive() && s.kmh != null && Date.now() / 1000 - s.t <= DRIVE.obdFreshS ? s.kmh : null;
+}
+
+function onDriveObs(gpsObs) {
   if (!drive.engine || drive.rerouting) return;
+  // GPS:ens första sekunder: bilens fart i stället för GPS-farten (rådatan får GPS:ens egen)
+  const obs = drive.gpsWarm ? drive.gpsWarm.apply(gpsObs, freshObdKmh()) : gpsObs;
   const prevObs = drive.lastObs;
   const prevS = drive.engine.s;
   drive.lastObs = obs;
   if (obs.alt != null && drive.altTrail && drive.altTrail.length < 20000) drive.altTrail.push({ lat: obs.lat, lon: obs.lon, alt: obs.alt });
   drive.obsWall = Date.now() / 1000;
-  drive.raw?.addGps(obs);
+  drive.raw?.addGps(gpsObs);
   if (plan.free) updateFree(obs, prevObs);
   const { view, events } = drive.engine.update(obs);
   if (plan.free) drive.engine.stats.distance = drive.free.dist;
@@ -1396,11 +1405,12 @@ function handleDriveEvent(ev, obs) {
     case 'pause':
       drive.saving?.abort();
       if (plan?.free && ev.reason === 'offroute') break;
+      if (ev.reason === 'gpsstart') break; // GPS:en startar: väntar några sekunder utan ljud
       if (!drive.muted) sounds.pause();
       say(ev.reason === 'gps' ? 'Pausad, svag GPS' : 'Pausad');
       break;
     case 'resume':
-      if (!drive.muted) sounds.resume();
+      if (!drive.muted && ev.from !== 'gpsstart') sounds.resume();
       break;
     case 'offroute':
       if (plan?.free) updateFree(obs, null, true);
@@ -1543,7 +1553,7 @@ function instruction(view) {
     }
     case 'paused':
       ins.head = ins.ringHead = 'Pausad';
-      ins.note = ins.sub = view.paused === 'gps' ? 'Svag GPS' : 'Utanför rutten';
+      ins.note = ins.sub = view.paused === 'gps' ? 'Svag GPS' : view.paused === 'gpsstart' ? 'GPS startar' : 'Utanför rutten';
       break;
     case 'arrived':
       ins.head = ins.ringHead = 'Framme';
@@ -2316,13 +2326,28 @@ function onObdState(state, link) {
   renderObdDrive();
 }
 
-/** Ansluter till den sparade dosan vid körstart, om webbläsaren minns den. */
-async function autoConnectObd() {
+/**
+ * Ansluter till den sparade dosan utan att någon behöver trycka på Anslut:
+ * när appen öppnas, när den kommer tillbaka i förgrunden och vid körstart.
+ * Sedan försöker anslutningen själv tills dosan svarar (tändningen på).
+ * Webbläsaren behöver minnas dosan (getDevices) för att det ska gå helt utan
+ * tryck. Gör den inte det och anropet kommer ur en tryckning (gesture, t.ex.
+ * Starta) visas Chromes lista med bara den sparade dosan, en gång per sidladdning.
+ */
+async function autoConnectObd({ gesture = false } = {}) {
   const saved = store.obd;
-  if (!saved || !saved.auto || obdLink.state !== 'off') return;
-  const dev = obdLink.device && obdLink.device.id === saved.id ? obdLink.device : await knownDevice(saved.id);
+  if (!saved || !saved.auto || !bleSupported()) return;
+  if (obdLink.wanted && obdLink.device?.id === saved.id) { obdLink.wake(); return; }
+  if (obdLink.state !== 'off') return;
+  let dev = obdLink.device && obdLink.device.id === saved.id ? obdLink.device : await knownDevice(saved.id);
+  if (!dev && gesture && !obd.asked) {
+    obd.asked = true;
+    try { dev = await chooseDevice(saved.name); } catch { dev = null; }
+    if (dev) store.obd = { ...saved, id: dev.id, name: dev.name || saved.name };
+  }
   if (dev) obdLink.connect(dev).catch(() => {});
 }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoConnectObd(); });
 
 /** Väljer dosa i Chromes lista (måste ske i en tryckning) och ansluter. */
 async function pickAndConnectObd() {
@@ -2433,6 +2458,7 @@ function renderObdCard() {
     : saved ? `${name} · inte ansluten` : 'Ingen dosa ansluten';
   $('obd-sub').textContent = on ? obdRateText()
     : obdLink.error && !busy ? obdLink.error
+    : saved?.auto ? 'Ansluter av sig själv när tändningen är på. Annars: tryck på Anslut.'
     : saved ? 'Slå på tändningen och tryck på Anslut.'
     : 'Med en OBD-dosa (Bluetooth 4.0/BLE) läser appen gaspedalen, farten och varvtalet direkt från bilen. Utan dosa används GPS som förut.';
   $('obd-steps').hidden = !!saved || on || busy;
@@ -2932,6 +2958,9 @@ if (!store.safetyAck) {
     if (wasDriving) toast('Sidan laddades om. Rutten är hämtad igen – tryck Starta för att fortsätta.', false, 7000);
   }
 }
+
+// OBD-dosan ansluts av sig själv när appen öppnas (om webbläsaren minns den)
+autoConnectObd();
 
 // Gör det lättare att felsöka i konsolen.
 window.__bromsfri = { store, plan: () => plan, ApiError };
