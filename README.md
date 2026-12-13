@@ -68,7 +68,7 @@ Loggarna läggs i en mapp utanför repot (de innehåller positioner). Kommandon,
 
 | Del | Val |
 | --- | --- |
-| Instruktion | Ring · Block · Tidslinje · Karta |
+| Instruktion | Ring · Block · Tidslinje · Karta · Fartmätare · Rullkurva · Släppljus |
 | Fart och gräns | Stor · Liten |
 | Nästa mål | Bara nästa · Lista (tre mål med avstånd) · Av |
 | Höjdprofil | På (2 km framåt för bil, 5 km för lastbil, med släpp-punkt och mål) · Av |
@@ -77,6 +77,12 @@ Loggarna läggs i en mapp utanför repot (de innehåller positioner). Kommandon,
 | Mätdata | Fartkurva · G-platta · Av |
 
 Instruktionen tar den höjd som blir över när de valda delarna fått plats: ringen blir 140–300 px, blockets siffra 40–96 px (`instrSize` i `js/profiles.js`). När gasen ska släppas nu blir blocket, tidslinjens kort och kartans kort fyllda.
+
+**Släppvyerna** (`js/slappvy.js`) ritas på en canvas med samma rullkurva som fartgrafen och samma färger i alla tre: oliv gasa, senap snart, lera släpp, teak rulla, mörkröd för fort.
+- *Fartmätare*: visaren är farten och ett lerfärgat märke rullkurvans fart där bilen är. Märket sjunker mot visaren; när de möts ska gasen släppas, och sedan ska visaren följa märket. Ytan mellan dem är grön när det finns marginal och mörkröd när bilen går för fort.
+- *Rullkurva*: rullkurvan med bromszon (röd yta ovanför) och rullzon (grön under), din fart som linje och bilen som en prick i fasens färg.
+- *Släppljus*: tio lampor som tänds en i taget de sista 8 sekunderna före släppet (oliv, senap, lera) och blinkar när gasen ska släppas. Efter släppet blir raden ett vattenpass: de två mittlamporna (teak) betyder att farten följer rullkurvan, ljuset flyttar en lampa per 3 km/h åt höger (mörkrött, för fort) eller vänster (senap, för långsamt).
+- Har vyn mer än 400 px höjd visar fartmätaren och släppljuset också en stapel längst ner med sträckan att gasa (oliv) och att rulla (lera) fram till målet.
 
 **Lastbil** (välj *Lastbil* under Inställningar → Fordon) ställer in totalvikt, släp och högsta fart (80 eller 90 km/h) direkt under fordonen. Då gäller:
 
@@ -108,7 +114,8 @@ Stil A, *Teak & Terrakotta*: varm sandbakgrund (`#F4EDE1`), bläckbrun text, mö
 ## Körskärmen och sammanfattningen
 
 - Körskärmen visar vad du ska göra (*Fri väg*, *Släpp om*, *Släpp gasen*, *Rullar*), avståndet och varför, plus fart, skyltar och resmål med sträcka kvar längst ner. Resten bestäms av fordonets körvy (se ovan).
-- **Byt visning under körningen**: svep åt sidan på instruktionen (åt vänster nästa, åt höger förra) eller tryck på prickarna under den, så byts instruktionen mellan Ring, Block, Tidslinje och Karta. Prickarna visar vilken som syns, och på datorn fungerar piltangenterna. Valet sparas i fordonets körvy, så nästa körning börjar med det; i förhandsvisningen ändras bara det som förhandsvisas. Loggen får händelsen `view` med vald instruktion.
+- **Byt visning under körningen**: svep åt sidan på instruktionen (åt vänster nästa, åt höger förra) eller tryck på prickarna under den, så byts instruktionen mellan Ring, Block, Tidslinje, Karta, Fartmätare, Rullkurva och Släppljus. Prickarna visar vilken som syns, och på datorn fungerar piltangenterna. Valet sparas i fordonets körvy, så nästa körning börjar med det; i förhandsvisningen ändras bara det som förhandsvisas. Loggen får händelsen `view` med vald instruktion.
+- **Helskärm**: knappen med fyra hörn i körvyns överkant visar bara farten och instruktionen (övriga delar döljs men finns kvar i körvyn) och ber webbläsaren om helskärm där det går. Samma knapp, eller att lämna webbläsarens helskärm, går tillbaka. På iPhone i Safari ändras bara layouten; installerad som app är den redan utan ramar.
 - **Redigera körvyn under körningen**: tryck på pennan uppe till höger. Delarna får en streckad ram och knappar ovanför: ⇄ byter delen (Bara nästa ↔ Lista, Fartkurva ↔ G-platta, Gas och varvtal ↔ Rutor, nästa instruktion) och × tar bort den. Ett tryck på farten växlar mellan stor och liten. Under delarna listar *Lägg till* det som inte är med. En ruta i *Värden* byts med ett tryck (väljaren visar alla fält och har *Ta bort rutan*), och *Lägg till*-rutan ger en ruta till, högst fyra. Fälten är gas, bränsle, varvtal, motorlast, kylvätska och sparat bränsle (OBD, visas som – utan dosa) samt lutning, snittfart, körtid och körd sträcka (utan dosa; finns något av dem syns rutorna även utan OBD). Tryck på bocken när du är klar. Under redigeringen får körvyn skrolla. Ändringarna sparas direkt i fordonets körvy (`view`, rutorna i `view.falt`), så nästa rutt börjar med dem, och loggen får händelsen `view`. I förhandsvisningen ändras bara det som förhandsvisas. Logiken finns i `js/profiles.js` (`swapPart`, `removePart`, `addPart`, `setField`, `addField`, `removeField`).
 - **Avsluta**: håll in ✕ i knappt en sekund. Ett kort tryck avslutar inte, så ett feltryck under färd kostar inte resan.
 - **Sammanfattningen** visar sträcka, tid, följda släpp-signaler och, med OBD-dosa, sparat bränsle. Rubriken är *Framme* bara när rutten är körd till slut. Allt annat finns i den exporterade loggen.

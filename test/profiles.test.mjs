@@ -199,8 +199,9 @@ test('lastbilens framförhållning: mål 6 km bort syns bara med längre lookahe
 test('nextInstr: byter instruktion runt om', () => {
   assert.equal(nextInstr('ring'), 'block');
   assert.equal(nextInstr('block', 1), 'tidslinje');
-  assert.equal(nextInstr('karta', 1), 'ring');
-  assert.equal(nextInstr('ring', -1), 'karta');
+  assert.equal(nextInstr('karta', 1), 'matare');
+  assert.equal(nextInstr('slappljus', 1), 'ring');
+  assert.equal(nextInstr('ring', -1), 'slappljus');
   assert.equal(nextInstr('tidslinje', -1), 'block');
   assert.equal(nextInstr('okänd', 1), 'block');
 });

@@ -210,6 +210,10 @@
       <button class="obd-chip" id="d-obd" hidden aria-label="OBD-dosa">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-1.5 9a2 2 0 0 1-2 1.7h-7a2 2 0 0 1-2-1.7z"/><path d="M8 7V4M16 7V4"/></svg>OBD
       </button>
+      <!-- Helskärm: bara instruktionen, utan övriga delar och webbläsarens ramar -->
+      <button class="round-btn" id="d-full" aria-label="Helskärm" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fs-in" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="fs-out" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+      </button>
       <!-- Pennan: redigera körvyn (lägg till, ta bort och byt delar och fält) -->
       <button class="round-btn" id="d-edit" aria-label="Redigera körvyn" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path class="ed-pen" d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/><path class="ed-done" d="M5 12l5 5 9-10"/></svg>
@@ -263,13 +267,17 @@
           <span class="tl-side" id="d-tlside"></span>
         </div>
       </div>
+      <!-- Släppvyerna (fartmätare, rullkurva, släppljus) ritas på en canvas -->
+      <div class="instr-cv" id="d-cvwrap" hidden>
+        <canvas id="d-cv" role="img" aria-label="När gasen ska släppas"></canvas>
+      </div>
       <!-- Karta: kartan som instruktion, med kort ovanpå -->
       <div class="instr-map" id="d-mapwrap" hidden>
         <div class="map-card"><span class="eyebrow" id="d-mapeye"></span><span class="map-head" id="d-maphead"></span></div>
       </div>
     </div>
     <!-- Byt instruktion under körningen: svep åt sidan på instruktionen eller tryck här -->
-    <button type="button" class="instr-dots" id="d-dots" aria-label="Byt visning"><i></i><i></i><i></i><i></i></button>
+    <button type="button" class="instr-dots" id="d-dots" aria-label="Byt visning"></button>
 
     <div class="mod mod-next" id="d-next" hidden><span class="eyebrow">Sedan</span><span class="next-t" id="d-nextt"></span><span class="next-d" id="d-nextd"></span></div>
     <div class="mod mod-list" id="d-list" hidden><div class="eyebrow">Vägen framåt</div><ul id="d-listrows"></ul></div>
