@@ -298,6 +298,45 @@ export function upcoming(targets, s, { n = 3, within = 8000 } = {}) {
 }
 
 /**
+ * Etiketter för tidslinjen: mål i rad med samma text slås ihop till en
+ * etikett (vid det närmaste) som visar alla avstånd. marks är sorterade
+ * närmast först; label(target) ger etikettens text.
+ */
+export function groupMarks(marks, label) {
+  const out = [];
+  for (const m of marks) {
+    const text = label(m.target);
+    const last = out[out.length - 1];
+    if (last && last.text === text) last.marks.push(m);
+    else out.push({ text, marks: [m] });
+  }
+  return out;
+}
+
+/**
+ * Lodräta lägen (px, 0 = överkant) för etiketter så att de inte överlappar
+ * och inte hamnar utanför höjden h. want är önskade lägen, närmast bilen
+ * (längst ner) först. Etiketter som inte får plats blir null.
+ */
+export function placeLabels(want, h, gap) {
+  const fit = Math.max(1, Math.floor(Math.max(0, h) / gap) + 1);
+  const ys = [];
+  let prev = Infinity;
+  for (let i = 0; i < want.length && i < fit; i++) {
+    const y = Math.min(want[i], prev - gap);
+    ys.push(y);
+    prev = y;
+  }
+  // Det som trycktes ovanför kanten skjuts tillbaka nedåt
+  let below = -Infinity;
+  for (let i = ys.length - 1; i >= 0; i--) {
+    ys[i] = Math.max(ys[i], 0, below + gap);
+    below = ys[i];
+  }
+  return want.map((_, i) => (i < ys.length ? ys[i] : null));
+}
+
+/**
  * Tidslinjen: mål som andel (0 = bilen, 1 = skalans slut) och, om gasen
  * ska släppas, var rullningen börjar. Skala 2 km för bil, 5 km för lastbil.
  */

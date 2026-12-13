@@ -29,7 +29,7 @@ import { GRAPH, coastProfile, releaseOnProfile, drawSpeedGraph, drawEnvelope } f
 import { unlockAudio, sounds, speak } from './audio.js';
 import {
   normalizeProfile, vehicleProfiles, migrateProfiles, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
-  resolveTheme, describeVehicle, describeView, truckChip, instrSize, upcoming, timeline, isTruck, isVehicleKind, nextInstr,
+  resolveTheme, describeVehicle, describeView, truckChip, instrSize, upcoming, timeline, groupMarks, placeLabels, isTruck, isVehicleKind, nextInstr,
   VIEW_OPTIONS, VIEW_LABELS, VEHICLE_KINDS, VEHICLE_NAMES, DEFAULT_PROFILES, THEMES, TRUCK,
   FIELDS, FIELD_IDS, MAX_FIELDS, normalizeFields, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
 } from './profiles.js';
@@ -1623,20 +1623,25 @@ function renderTimeline(view, ins) {
   if (tl.coast) html += `<div class="tl-coast" style="top:${pct(tl.coast.to)};bottom:${(tl.coast.from * 100).toFixed(1)}%"></div>`;
   for (const m of tl.marks) {
     const goal = tgt && m.target === tgt;
-    html += `<div class="tl-mark${SQUARE_KINDS.has(m.target.kind) ? ' sq' : ''}${goal ? ' goal' : ''}" style="top:${pct(m.f)}"></div>`
-      + `<div class="tl-label${goal ? ' goal' : ''}" style="top:${pct(m.f)}"><b>${esc(describeTarget(m.target))}</b><span>${esc(fmtDist(m.dist))}${goal && view.mode === 'approach' ? ' · släpp om ' + esc(fmtDist(view.distToRelease)) : ''}</span></div>`;
+    html += `<div class="tl-mark${SQUARE_KINDS.has(m.target.kind) ? ' sq' : ''}${goal ? ' goal' : ''}" style="top:${pct(m.f)}"></div>`;
+  }
+  // Mål i rad med samma text får en gemensam etikett
+  const groups = groupMarks(tl.marks, describeTarget);
+  for (const g of groups) {
+    const goal = tgt && g.marks.some(m => m.target === tgt);
+    const dists = g.marks.map(m => fmtDist(m.dist)).join(' · ');
+    html += `<div class="tl-label${goal ? ' goal' : ''}"><b>${esc(g.text)}</b><span>${esc(dists)}${goal && view.mode === 'approach' ? ' · släpp om ' + esc(fmtDist(view.distToRelease)) : ''}</span></div>`;
   }
   const box = $('d-tlmarks');
   box.innerHTML = html;
-  // Etiketter för mål som ligger tätt flyttas isär (bilen längst ner)
+  // Etiketter för mål som ligger tätt flyttas isär (bilen längst ner) men
+  // stannar inom vägremsan; de som inte får plats döljs
   const H = box.clientHeight;
-  let prev = Infinity;
-  for (const el of box.querySelectorAll('.tl-label')) {
-    const want = (parseFloat(el.style.top) / 100) * H;
-    const y = Math.min(want, prev - 42);
-    el.style.top = `${y.toFixed(0)}px`;
-    prev = y;
-  }
+  const ys = placeLabels(groups.map(g => (1 - g.marks[0].f) * H), H, 42);
+  box.querySelectorAll('.tl-label').forEach((el, i) => {
+    if (ys[i] == null) el.hidden = true;
+    else el.style.top = `${ys[i].toFixed(0)}px`;
+  });
   $('d-tlscale').textContent = `${tl.scale / 1000} km`;
   $('d-tlroad').setAttribute('aria-label', tl.marks.length
     ? 'Vägen framåt: ' + tl.marks.map(m => `${describeTarget(m.target)} om ${fmtDist(m.dist)}`).join(', ')
