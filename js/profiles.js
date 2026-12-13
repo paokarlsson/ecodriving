@@ -21,7 +21,7 @@ export const VIEW_LABELS = Object.freeze({
   fart: { title: 'Fart och gräns', stor: 'Stor', liten: 'Liten' },
   nasta: { title: 'Nästa mål', nasta: 'Bara nästa', lista: 'Lista', av: 'Av' },
   hojd: { title: 'Höjdprofil', av: 'Av', pa: 'På' },
-  bilvarden: { title: 'Bilens värden (OBD)', gas: 'Gas och varvtal', allt: 'Allt', av: 'Av' },
+  bilvarden: { title: 'Värden', gas: 'Gas och varvtal', allt: 'Rutor', av: 'Av' },
   minikarta: { title: 'Liten karta', av: 'Av', pa: 'På' },
   matdata: { title: 'Mätdata', av: 'Av', fartkurva: 'Fartkurva', gplatta: 'G-platta' },
 });
@@ -36,8 +36,39 @@ export function nextInstr(cur, dir = 1) {
   return list[(i + (dir < 0 ? list.length - 1 : 1)) % list.length];
 }
 
-export const DEFAULT_VIEW = Object.freeze(Object.fromEntries(
-  Object.entries(VIEW_OPTIONS).map(([k, v]) => [k, v[0]])));
+/**
+ * Fälten som går att visa i rutorna (Värden → Rutor). obd: värdet kommer
+ * från OBD-dosan och visas som – utan den. Ordningen är den i väljaren.
+ */
+export const FIELDS = Object.freeze({
+  gas: { label: 'Gas', obd: true },
+  bransle: { label: 'Bränsle', obd: true },
+  varvtal: { label: 'Varvtal', obd: true },
+  last: { label: 'Motorlast', obd: true },
+  kylvatska: { label: 'Kylvätska', obd: true },
+  sparat: { label: 'Sparat', obd: true },
+  lutning: { label: 'Lutning', obd: false },
+  snitt: { label: 'Snittfart', obd: false },
+  tid: { label: 'Körtid', obd: false },
+  kord: { label: 'Körd sträcka', obd: false },
+});
+export const FIELD_IDS = Object.freeze(Object.keys(FIELDS));
+export const DEFAULT_FIELDS = Object.freeze(['gas', 'bransle', 'varvtal']);
+/** Högst så många rutor på en rad. */
+export const MAX_FIELDS = 4;
+
+/** Rutornas fält: kända, utan dubbletter, högst MAX_FIELDS. Saknas listan används standard. */
+export function normalizeFields(list) {
+  if (!Array.isArray(list)) return [...DEFAULT_FIELDS];
+  const out = [];
+  for (const f of list) if (FIELDS[f] && !out.includes(f) && out.length < MAX_FIELDS) out.push(f);
+  return out;
+}
+
+export const DEFAULT_VIEW = Object.freeze({
+  ...Object.fromEntries(Object.entries(VIEW_OPTIONS).map(([k, v]) => [k, v[0]])),
+  falt: DEFAULT_FIELDS,
+});
 
 /** Fordonen som går att välja, i den ordning de visas. */
 export const VEHICLE_KINDS = Object.freeze(['bil', 'lastbil', 'ovriga']);
@@ -67,11 +98,11 @@ export const CAR = Object.freeze({ lookahead: 5000, approachDist: 800 });
 /** En profil per fordon. id = fordonet. */
 export const DEFAULT_PROFILES = Object.freeze([
   { id: 'bil', name: 'Personbil', vehicle: { ...VEHICLE_DEFAULTS.bil, name: 'Personbil' },
-    view: { ...DEFAULT_VIEW } },
+    view: { ...DEFAULT_VIEW, falt: [...DEFAULT_FIELDS] } },
   { id: 'lastbil', name: 'Lastbil', vehicle: { ...VEHICLE_DEFAULTS.lastbil, name: 'Lastbil' },
-    view: { ...DEFAULT_VIEW, instr: 'tidslinje', fart: 'liten', nasta: 'av', hojd: 'pa' } },
+    view: { ...DEFAULT_VIEW, instr: 'tidslinje', fart: 'liten', nasta: 'av', hojd: 'pa', falt: [...DEFAULT_FIELDS] } },
   { id: 'ovriga', name: 'Övriga', vehicle: { ...VEHICLE_DEFAULTS.ovriga, name: 'Övrigt fordon' },
-    view: { ...DEFAULT_VIEW } },
+    view: { ...DEFAULT_VIEW, falt: [...DEFAULT_FIELDS] } },
 ]);
 
 export const isVehicleKind = k => VEHICLE_KINDS.includes(k);
@@ -95,6 +126,7 @@ export function normalizeProfile(p = {}) {
   v.name = String(v.name || '').slice(0, 40);
   const view = {};
   for (const [k, list] of Object.entries(VIEW_OPTIONS)) view[k] = pick(p.view?.[k], list);
+  view.falt = normalizeFields(p.view?.falt);
   const name = String(p.name || '').trim().slice(0, 40) || VEHICLE_NAMES[kind];
   return { id: String(p.id || newId()), name, vehicle: v, view };
 }
@@ -279,4 +311,69 @@ export function timeline(targets, s, { truck = false, releaseS = null, coastTo =
     if (b > a) coast = { from: a, to: b };
   }
   return { scale, marks, coast };
+}
+
+// ---------- Redigera körvyn under körningen ----------
+// Pennan i körvyn: delar tas bort, läggs till och byts direkt på skärmen.
+// Funktionerna ger en ny körvy och ändrar inte den gamla.
+
+/** Delar som går att ta bort och lägga till, med värdet när delen är av. */
+export const EDIT_PARTS = Object.freeze(['nasta', 'hojd', 'bilvarden', 'minikarta', 'matdata']);
+
+/** Delen tas bort (blir Av). Instruktionen och farten går inte att ta bort. */
+export function removePart(view, key) {
+  if (!EDIT_PARTS.includes(key)) return view;
+  return { ...view, [key]: 'av' };
+}
+
+/** Delen byts till sitt nästa val (hoppar över Av), t.ex. Bara nästa → Lista. */
+export function swapPart(view, key) {
+  const list = VIEW_OPTIONS[key];
+  if (!list) return view;
+  const opts = list.filter(o => o !== 'av');
+  if (opts.length < 2) return view;
+  const i = opts.indexOf(view[key]);
+  return { ...view, [key]: opts[(i + 1) % opts.length] };
+}
+
+/** Delen läggs till med valet value. */
+export function addPart(view, key, value) {
+  if (!EDIT_PARTS.includes(key) || !VIEW_OPTIONS[key].includes(value) || value === 'av') return view;
+  return { ...view, [key]: value };
+}
+
+/** Delar som går att lägga till: [{key, value, label}]. */
+export function addableParts(view) {
+  const out = [];
+  const add = (key, value, label) => out.push({ key, value, label });
+  if (view.nasta === 'av') { add('nasta', 'nasta', 'Nästa mål'); add('nasta', 'lista', 'Vägen framåt'); }
+  if (view.hojd === 'av') add('hojd', 'pa', 'Höjdprofil');
+  if (view.bilvarden === 'av') { add('bilvarden', 'allt', 'Värden i rutor'); add('bilvarden', 'gas', 'Gas och varvtal'); }
+  if (view.minikarta === 'av' && view.instr !== 'karta') add('minikarta', 'pa', 'Liten karta');
+  if (view.matdata === 'av') { add('matdata', 'fartkurva', 'Fartkurva'); add('matdata', 'gplatta', 'G-platta'); }
+  return out;
+}
+
+/** Fältet i ruta i byts till id. Finns id redan i en annan ruta byter de två plats. */
+export function setField(view, i, id) {
+  const falt = [...normalizeFields(view.falt)];
+  if (!FIELDS[id] || i < 0 || i >= falt.length) return view;
+  const j = falt.indexOf(id);
+  if (j >= 0) falt[j] = falt[i];
+  falt[i] = id;
+  return { ...view, falt };
+}
+
+/** En ruta till, längst till höger. */
+export function addField(view, id) {
+  const falt = normalizeFields(view.falt);
+  if (!FIELDS[id] || falt.includes(id) || falt.length >= MAX_FIELDS) return view;
+  return { ...view, falt: [...falt, id], bilvarden: 'allt' };
+}
+
+/** Ruta i tas bort. Tas den sista bort försvinner hela raden (Värden: Av). */
+export function removeField(view, i) {
+  const falt = normalizeFields(view.falt).filter((_, k) => k !== i);
+  if (!falt.length) return { ...view, falt: [...DEFAULT_FIELDS], bilvarden: 'av' };
+  return { ...view, falt };
 }

@@ -314,7 +314,11 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 /* ---------- Körvyn ----------
    Huvud, instruktion (tar resten av höjden) och profilens moduler under. */
 .screen.drive { padding: calc(16px + env(safe-area-inset-top)) 24px calc(16px + env(safe-area-inset-bottom)); gap: 16px; position: relative; }
-.drive-top { display: flex; align-items: center; gap: 12px; }
+.drive-top { display: flex; align-items: center; gap: 8px; }
+#d-edit .ed-done { display: none; }
+#d-edit[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+#d-edit[aria-pressed="true"] .ed-pen { display: none; }
+#d-edit[aria-pressed="true"] .ed-done { display: inline; stroke-width: 2.2; }
 .speed-now { display: flex; align-items: baseline; gap: 4px; font: 600 44px/46px var(--display); font-variant-numeric: tabular-nums; transition: color 0.2s; }
 .drive.small-speed .speed-now { font-size: 28px; line-height: 32px; }
 .speed-now small { font: 400 14px var(--display); color: var(--muted); }
@@ -486,7 +490,7 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
   color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums;
 }
 .obd-row b { color: var(--fg); }
-.obd-row.all { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border-radius: var(--r-md); border: 1px solid var(--line); }
+.obd-row.all { display: grid; grid-template-columns: repeat(var(--cells, 3), minmax(0, 1fr)); gap: 0; border-radius: var(--r-md); border: 1px solid var(--line); }
 .obd-row.all .obd-cell { padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .obd-row.all .obd-cell + .obd-cell { border-left: 1px solid var(--line); }
 .obd-row.all .obd-cell span { font: 500 12px var(--display); letter-spacing: .16em; text-transform: uppercase; }
@@ -494,7 +498,7 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .obd-row.all .obd-cell b.txt { font-size: 16px; line-height: 28px; overflow: hidden; text-overflow: ellipsis; }
 .obd-row.all .obd-cell b small { font-size: 12px; font-weight: 500; color: var(--muted); }
 .obd-row.all #d-obdline:empty { display: none; }
-.obd-row.all .obd-state { grid-column: span 3; justify-self: start; margin: 8px 16px 0; }
+.obd-row.all .obd-state { grid-column: 1 / -1; justify-self: start; margin: 8px 16px 0; }
 .obd-state { font: 600 13px var(--display); padding: 3px 10px; border-radius: var(--r-pill); background: var(--free); color: var(--bg); }
 .mod-g { display: flex; align-items: center; gap: 24px; }
 .gm-text { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted); }
@@ -502,6 +506,45 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .drive-foot { display: flex; justify-content: space-between; gap: 16px; font-size: 14px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); }
 .drive-foot span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drive-foot span:last-child { font: 500 14px var(--display); color: var(--fg); white-space: nowrap; }
+
+/* Redigera körvyn (pennan): delarna får streckad ram och knappar för att
+   byta och ta bort; rutorna går att trycka på; Lägg till listar resten. */
+.drive.editing .instr, .drive.editing .mod:not([hidden]) { position: relative; outline: 1.5px dashed var(--accent); outline-offset: 4px; border-radius: var(--r-md); }
+/* Under redigeringen får körvyn bli längre än skärmen och skrolla, så att
+   instruktionen inte trycks ihop av knapparna och Lägg till */
+#drive.editing { gap: 34px; height: auto; min-height: 100dvh; overflow: visible; }
+.drive.editing .instr { flex: none; height: 260px; }
+.drive.editing .mod-mini { overflow: visible; }
+.mod-mini .drive-map { border-radius: inherit; }
+/* Knapparna ligger ovanför delen, i mellanrummet, så att de inte täcker något */
+.ed-tools { position: absolute; top: -36px; right: -4px; z-index: 3; display: flex; gap: 8px; }
+.ed-tools button {
+  appearance: none; width: 30px; height: 30px; border-radius: 50%; padding: 0; cursor: pointer;
+  border: 0; background: var(--accent); color: var(--accent-fg); display: inline-flex; align-items: center; justify-content: center;
+}
+.ed-tools button[data-remove] { background: var(--fg); color: var(--bg); }
+.ed-tools svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ed-tools button:focus-visible, .obd-cell:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.drive.editing .speed-now { outline: 1.5px dashed var(--accent); outline-offset: 4px; border-radius: var(--r-sm); cursor: pointer; }
+button.obd-cell {
+  appearance: none; position: relative; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.obd-row.all button.obd-cell + .obd-cell { border-left: 1px solid var(--line); }
+.drive.editing .obd-row.all button.obd-cell:not(.ed-plus) { background: color-mix(in srgb, var(--surface) 55%, transparent); }
+.obd-row.all .ed-plus b { color: var(--accent); }
+.obd-row.all .ed-plus span { color: var(--accent); }
+.ed-add { flex: none; display: grid; gap: 8px; }
+.ed-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ed-chips .pill { min-height: 40px; }
+.ed-none { color: var(--muted); font-size: 14px; }
+.ed-sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; max-width: 600px; margin: 0 auto; z-index: 5; display: grid; gap: 14px;
+  padding: 20px 24px calc(20px + env(safe-area-inset-bottom)); background: var(--surface);
+  border-top: 1px solid var(--line); border-radius: var(--r-md) var(--r-md) 0 0;
+}
+.ed-sheet-head { display: flex; justify-content: space-between; align-items: center; }
+.ed-fields { display: flex; flex-wrap: wrap; gap: 8px; }
+.ed-fields .pill small { font-size: 11px; letter-spacing: .08em; opacity: .7; }
 
 /* G-plattan: färgfältet ritas i canvas (app.js drawGField), axlar och boll i SVG ovanpå. */
 .gm-pad { position: relative; flex: none; width: 100px; height: 100px; border-radius: 50%; overflow: hidden; background: var(--surface); }
