@@ -4,6 +4,7 @@ import {
   DEFAULT_PROFILES, DEFAULT_VIEW, normalizeProfile, loadProfiles, activeProfile, vehicleSettings,
   capLimits, vehicleModel, coastKeyFor, resolveTheme, describeVehicle, describeView, truckChip,
   instrSize, upcoming, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS, nextInstr,
+  normalizeFields, FIELD_IDS, MAX_FIELDS, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
 } from '../js/profiles.js';
 import { DEFAULT_MODEL, coastDistance } from '../js/physics.js';
 import { DEFAULT_SETTINGS } from '../js/store.js';
@@ -227,4 +228,45 @@ test('tidslinjens etiketter hålls inom remsan och överlappar inte', async () =
   assert.ok(few.slice(0, 3).every(y => y >= 0 && y <= 90));
   // Glesa mål ligger kvar där de ska
   assert.deepEqual(placeLabels([200, 100, 10], 220, 42), [200, 100, 10]);
+});
+
+test('rutornas fält: standard, okända bort, högst fyra', () => {
+  assert.deepEqual(normalizeProfile({}).view.falt, ['gas', 'bransle', 'varvtal']);
+  assert.deepEqual(normalizeFields(['tid', 'hologram', 'tid', 'gas']), ['tid', 'gas']);
+  assert.equal(normalizeFields(FIELD_IDS).length, MAX_FIELDS);
+  assert.deepEqual(normalizeFields([]), []);
+});
+
+test('redigera körvyn: ta bort, byt och lägg till delar', () => {
+  const v = normalizeProfile({ view: { nasta: 'nasta', matdata: 'fartkurva', hojd: 'av' } }).view;
+  assert.equal(removePart(v, 'nasta').nasta, 'av');
+  assert.equal(removePart(v, 'instr'), v);                 // instruktionen går inte att ta bort
+  assert.equal(swapPart(v, 'nasta').nasta, 'lista');
+  assert.equal(swapPart(swapPart(v, 'nasta'), 'nasta').nasta, 'nasta');
+  assert.equal(swapPart(v, 'matdata').matdata, 'gplatta');
+  assert.equal(swapPart(v, 'fart').fart, 'liten');
+  assert.equal(swapPart(v, 'hojd'), v);                    // bara ett val: inget att byta till
+  assert.equal(addPart(v, 'hojd', 'pa').hojd, 'pa');
+  assert.equal(addPart(v, 'hojd', 'hologram'), v);
+  const keys = addableParts(v).map(p => p.key);
+  assert.ok(keys.includes('hojd') && !keys.includes('nasta') && !keys.includes('matdata'));
+  // Med kartan som instruktion går den lilla kartan inte att lägga till
+  assert.ok(!addableParts({ ...v, instr: 'karta' }).some(p => p.key === 'minikarta'));
+  assert.equal(v.nasta, 'nasta');                          // den gamla vyn ändras inte
+});
+
+test('redigera körvyn: byt, lägg till och ta bort rutor', () => {
+  const v = normalizeProfile({ view: { bilvarden: 'allt' } }).view;
+  assert.deepEqual(setField(v, 1, 'tid').falt, ['gas', 'tid', 'varvtal']);
+  assert.deepEqual(setField(v, 0, 'varvtal').falt, ['varvtal', 'bransle', 'gas']);   // byter plats
+  assert.deepEqual(addField(v, 'lutning').falt, ['gas', 'bransle', 'varvtal', 'lutning']);
+  assert.equal(addField(addField(v, 'lutning'), 'tid').falt.length, MAX_FIELDS);
+  assert.equal(addField(v, 'gas'), v);
+  assert.equal(addField({ ...v, bilvarden: 'av' }, 'tid').bilvarden, 'allt');
+  assert.deepEqual(removeField(v, 1).falt, ['gas', 'varvtal']);
+  const empty = removeField(removeField(removeField(v, 0), 0), 0);
+  assert.equal(empty.bilvarden, 'av');
+  assert.deepEqual(empty.falt, ['gas', 'bransle', 'varvtal']);
+  // Sparas och läses tillbaka
+  assert.deepEqual(normalizeProfile({ view: setField(v, 2, 'kylvatska') }).view.falt, ['gas', 'bransle', 'kylvatska']);
 });
