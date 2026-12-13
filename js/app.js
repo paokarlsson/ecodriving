@@ -4,6 +4,7 @@ import { store, DEFAULT_SETTINGS, osmCache, netCache } from './store.js';
 import { getRoute, geocode, elevations, ApiError } from './api.js';
 import { buildRoute, headingAt, xyAt, curveTargets, gradeAt, gradeAvg, elevationAt, matchToRoute, latLonAt } from './route.js';
 import { fetchOsmAlongRoute, fetchOsmNetwork, cellsAround, assignLimits, buildTargets, countKinds, kindLabel } from './osm.js';
+import { drawSlappvy, SLAPP_KINDS } from './slappvy.js';
 import { buildNetwork, buildHorizon, HORIZON } from './horizon.js';
 import { FuelModel } from './fuelmodel.js';
 import { CoastSaving } from './fuelsave.js';
@@ -710,6 +711,7 @@ function handleCoastSegment(seg, t) {
 }
 
 function stopDrive() {
+  if (drive.focus) setFocus(false);
   drive.stops.forEach(f => f());
   drive.stops = [];
 }
@@ -1570,6 +1572,7 @@ function renderDrive(view, obs = null) {
   } else if (v.instr === 'block') renderBlock(ins);
   else if (v.instr === 'tidslinje') renderTimeline(view, ins);
   else if (v.instr === 'karta') renderMapCard(ins);
+  else if (SLAPP_KINDS.includes(v.instr)) renderSlappvy(view, ins, v.instr);
   renderSigns(view);
   renderObdDrive();
   if (!plan) return;
@@ -1594,6 +1597,26 @@ function renderDrive(view, obs = null) {
     const carY = big ? Math.max(0.45, 1 - 150 / Math.max(1, $('d-mapwrap').clientHeight)) : 0.8;
     drawDrive($('d-map'), plan.route, plan.targets, s, hd, { limits: plan.limits, curves: plan.curves, free, viewMeters, carY });
   }
+}
+
+/** Släppvyerna (fartmätare, rullkurva, släppljus): samma data som fartgrafen. */
+function renderSlappvy(view, ins, kind) {
+  const gd = plan ? speedGraphData(view) : null;
+  const s = view.s || 0;
+  let limit = gd?.limit ?? null;
+  if (limit == null && plan) {
+    const li = Math.min(plan.route.n - 1, Math.max(0, Math.round(s / plan.route.step)));
+    if (plan.limits?.[li] != null) limit = plan.limits[li] / 3.6;
+  }
+  const sub = view.mode === 'approach' && view.distToRelease != null ? `släpp om ${fmtDist(Math.max(0, view.distToRelease))}`
+    : view.mode === 'coasting' ? `${fmtDist(view.distToTarget)} till ${describeTarget(view.target, false)}`
+    : ins.note || ins.sub || '';
+  drawSlappvy($('d-cv'), kind, {
+    mode: view.mode, s, v: view.v || 0, target: gd?.target ?? null, profile: gd?.profile ?? null,
+    releaseS: gd?.releaseS ?? null, hist: drive.speedHist || [], limit, distToRelease: view.distToRelease,
+    fresh: Date.now() < (drive.flashUntil || 0), brakeNeeded: !!view.brakeNeeded, sub,
+    span: drive.engine?.approachDist ?? (drive.truck ? TRUCK.approachDist : 800),
+  });
 }
 
 function renderBlock(ins) {
@@ -1766,7 +1789,7 @@ function sizeInstr() {
     if (drive.blockSub !== sz.sub) { drive.blockSub = sz.sub; if (drive.lastView) renderDrive(drive.lastView); }
   }
   // Tidslinjens etiketter och kartan räknas i pixlar: rita om vid ny storlek
-  if ((kind === 'tidslinje' || kind === 'karta') && drive.lastView && drive.instrH !== box.clientHeight) {
+  if ((kind === 'tidslinje' || kind === 'karta' || SLAPP_KINDS.includes(kind)) && drive.lastView && drive.instrH !== box.clientHeight) {
     drive.instrH = box.clientHeight;
     renderDrive(drive.lastView);
   }
@@ -2695,6 +2718,7 @@ function applyDriveView(p) {
   $('d-block').hidden = v.instr !== 'block';
   $('d-tl').hidden = v.instr !== 'tidslinje';
   $('d-mapwrap').hidden = v.instr !== 'karta';
+  $('d-cvwrap').hidden = !SLAPP_KINDS.includes(v.instr);
   $('d-next').hidden = v.nasta !== 'nasta';
   $('d-list').hidden = v.nasta !== 'lista';
   $('d-gradewrap').hidden = v.hojd !== 'pa';
@@ -2711,9 +2735,10 @@ function applyDriveView(p) {
   renderEditUi();
 }
 
-/** Prickarna under instruktionen: vilken av de fyra som visas. */
+/** Prickarna under instruktionen: vilken av visningarna som visas. */
 function renderInstrDots(cur) {
   const list = VIEW_OPTIONS.instr;
+  if ($('d-dots').children.length !== list.length) $('d-dots').innerHTML = '<i></i>'.repeat(list.length);
   $('d-dots').querySelectorAll('i').forEach((el, i) => el.classList.toggle('on', list[i] === cur));
   const next = VIEW_LABELS.instr[nextInstr(cur, 1)];
   $('d-dots').setAttribute('aria-label', `Visning: ${VIEW_LABELS.instr[cur]}. Byt till ${next}.`);
@@ -2808,6 +2833,33 @@ function renderEditUi() {
 }
 
 $('d-edit').addEventListener('click', () => setEditing(!drive.editing));
+
+/**
+ * Helskärm: bara farten och instruktionen syns (övriga delar döljs, men
+ * finns kvar i körvyn). Där webbläsaren kan döljs även dess ramar.
+ */
+function setFocus(on) {
+  drive.focus = !!on;
+  $('drive').classList.toggle('focus', drive.focus);
+  $('d-full').setAttribute('aria-pressed', String(drive.focus));
+  $('d-full').setAttribute('aria-label', drive.focus ? 'Lämna helskärm' : 'Helskärm');
+  const el = document.documentElement;
+  try {
+    if (drive.focus && el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+    if (!drive.focus && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  } catch { /* helskärm stöds inte: bara layouten ändras */ }
+  requestAnimationFrame(() => {
+    sizeInstr();
+    if (drive.lastView) renderDrive(drive.lastView);
+  });
+}
+$('d-full').addEventListener('click', () => {
+  if (drive.editing) setEditing(false);
+  setFocus(!drive.focus);
+});
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && drive.focus) setFocus(false);
+});
 $('drive').addEventListener('click', e => {
   if (!drive.editing) return;
   // Farten: ett tryck byter mellan stor och liten

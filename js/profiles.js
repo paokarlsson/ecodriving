@@ -6,7 +6,7 @@ import { G } from './physics.js';
 
 /** Valen i körvyn. Första värdet är standard. */
 export const VIEW_OPTIONS = Object.freeze({
-  instr: ['ring', 'block', 'tidslinje', 'karta'],
+  instr: ['ring', 'block', 'tidslinje', 'karta', 'matare', 'zonkurva', 'slappljus'],
   fart: ['stor', 'liten'],
   nasta: ['nasta', 'lista', 'av'],
   hojd: ['av', 'pa'],
@@ -17,7 +17,7 @@ export const VIEW_OPTIONS = Object.freeze({
 
 /** Texter för valen, i den ordning de visas i Anpassa. */
 export const VIEW_LABELS = Object.freeze({
-  instr: { title: 'Instruktion', ring: 'Ring', block: 'Block', tidslinje: 'Tidslinje', karta: 'Karta' },
+  instr: { title: 'Instruktion', ring: 'Ring', block: 'Block', tidslinje: 'Tidslinje', karta: 'Karta', matare: 'Fartmätare', zonkurva: 'Rullkurva', slappljus: 'Släppljus' },
   fart: { title: 'Fart och gräns', stor: 'Stor', liten: 'Liten' },
   nasta: { title: 'Nästa mål', nasta: 'Bara nästa', lista: 'Lista', av: 'Av' },
   hojd: { title: 'Höjdprofil', av: 'Av', pa: 'På' },

@@ -455,6 +455,12 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .tl-card.urgent .tl-head { font-size: 36px; }
 
 /* Karta som instruktion */
+.instr-cv { align-self: stretch; flex: 1; min-height: 0; position: relative; border-radius: var(--r-md); overflow: hidden; background: var(--surface); }
+.instr-cv canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Helskärm: bara farten, instruktionen och prickarna */
+#d-full .fs-out, #drive.focus #d-full .fs-in { display: none; }
+#drive.focus #d-full .fs-out { display: inline; }
+#drive.focus .mod, #drive.focus .drive-foot, #drive.focus #d-edit, #drive.focus #d-preview { display: none !important; }
 .instr-map { align-self: stretch; flex: 1; min-height: 0; position: relative; border-radius: var(--r-md); overflow: hidden; background: var(--surface); }
 .instr-map .drive-map { position: absolute; inset: 0; width: 100%; height: 100%; }
 .map-card { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 1; border-radius: var(--r-md); padding: 16px; display: flex; flex-direction: column; gap: 2px; background: var(--bg); }
