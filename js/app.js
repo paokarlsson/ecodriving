@@ -31,6 +31,7 @@ import {
   normalizeProfile, vehicleProfiles, migrateProfiles, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
   resolveTheme, describeVehicle, describeView, truckChip, instrSize, upcoming, timeline, isTruck, isVehicleKind, nextInstr,
   VIEW_OPTIONS, VIEW_LABELS, VEHICLE_KINDS, VEHICLE_NAMES, DEFAULT_PROFILES, THEMES, TRUCK,
+  FIELDS, FIELD_IDS, MAX_FIELDS, normalizeFields, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
 } from './profiles.js';
 import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
@@ -1887,6 +1888,7 @@ $('d-sound').addEventListener('click', () => {
 });
 /** Avsluta körningen och visa sammanfattningen. */
 function endDrive() {
+  if (drive.editing) setEditing(false);
   if (drive.preview) { endPreview(); return; }
   const arrived = drive.lastView?.mode === 'arrived' || (!!drive.engine && !plan?.free && drive.engine.s >= plan.route.length - 50);
   const stats = drive.engine ? { ...drive.engine.stats, endT: drive.lastObs?.t ?? null } : null;
@@ -2373,35 +2375,113 @@ function fuelCell(f) {
 /** Exempelvärden för förhandsvisningen av körvyn. */
 const PREVIEW_OBD = { t: Infinity, pedal: 0, released: true, rpm: 1150, fuelCut: true, load: 14, coolant: 88 };
 
-/** Pedalbågen, brickan och bilens värden (OBD) i körvyn, efter profilens val. */
+/** Körtid i sekunder (GPS-tid sedan första positionen). */
+function driveSecs() {
+  const t0 = drive.engine?.stats?.startT;
+  return t0 != null && drive.lastObs ? Math.max(0, drive.lastObs.t - t0) : null;
+}
+/** Körd sträcka i meter. */
+function driveDist() {
+  if (plan?.free) return drive.free?.dist ?? null;
+  return drive.engine?.stats?.distance ?? null;
+}
+
+/** Exempelvärden för fälten i förhandsvisningen (de som inte kommer från PREVIEW_OBD). */
+const PREVIEW_FIELDS = { bransle: { v: '0', u: 'l/100 km' }, sparat: { v: '35', u: 'ml' }, snitt: { v: '54', u: 'km/h' }, tid: { v: '12:40', u: '' }, kord: { v: '11,4', u: 'km' } };
+
+/** Värde och enhet för ett fält i rutorna. s = senaste OBD-värden (eller null). */
+function fieldValue(id, s) {
+  const none = { v: '–', u: '' };
+  const n1 = x => x.toFixed(1).replace('.', ',');
+  if (drive.preview && PREVIEW_FIELDS[id]) return PREVIEW_FIELDS[id];
+  switch (id) {
+    case 'gas': return !s ? none : s.cruise ? { v: 'farthållare', u: '' } : s.pedal != null ? { v: `${Math.round(s.pedal)}`, u: '%' } : none;
+    case 'bransle': return s ? fuelCell(drive.fuelNow) : none;
+    case 'varvtal': return s?.rpm != null ? { v: Math.round(s.rpm).toLocaleString('sv-SE'), u: '' } : none;
+    case 'last': return s?.load != null ? { v: `${Math.round(s.load)}`, u: '%' } : none;
+    case 'kylvatska': return s?.coolant != null ? { v: `${Math.round(s.coolant)}`, u: '°C' } : none;
+    case 'sparat': {
+      if (!drive.saving || !drive.obdUsed) return none;
+      const ml = Math.round(drive.saving.totalL() * 1000);
+      return ml >= 1000 ? { v: n1(ml / 1000), u: 'l' } : { v: String(ml), u: 'ml' };
+    }
+    case 'lutning': {
+      const lv = drive.lastView;
+      if (!plan?.route || !lv) return none;
+      const g = gradeAvg(plan.route, lv.s || 0, 50) * 100;
+      const r = Math.round(g * 10) / 10;
+      return { v: (r > 0 ? '+' : r < 0 ? '−' : '') + n1(Math.abs(r)), u: '%' };
+    }
+    case 'snitt': {
+      const t = driveSecs(), d = driveDist();
+      return t > 10 && d != null ? { v: String(Math.round(d / t * 3.6)), u: 'km/h' } : none;
+    }
+    case 'tid': {
+      const t = driveSecs();
+      if (t == null) return none;
+      const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = Math.floor(t % 60);
+      return { v: h ? `${h}:${String(m).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`, u: h ? 'h' : '' };
+    }
+    case 'kord': {
+      const d = driveDist();
+      return d == null ? none : d < 1000 ? { v: String(Math.round(d / 10) * 10), u: 'm' } : { v: n1(d / 1000), u: 'km' };
+    }
+  }
+  return none;
+}
+
+/** Pedalbågen, brickan och värdena i körvyn, efter profilens val. */
 function renderObdDrive() {
   if (!drive.engine && !drive.preview) return;
   const mode = drive.view?.bilvarden || 'gas';
-  const on = mode !== 'av' && (drive.preview || obdActive());
-  const s = drive.preview ? PREVIEW_OBD : obd.last;
+  const falt = normalizeFields(drive.view?.falt);
+  const live = drive.preview || obdActive();
+  const s = drive.preview ? PREVIEW_OBD : live ? obd.last : null;
+  // Rutorna syns utan dosa om något fält inte behöver den, och alltid när körvyn redigeras
+  const on = mode !== 'av' && (live || drive.editing || (mode === 'allt' && falt.some(f => !FIELDS[f].obd)));
   const arc = $('d-pedalarc');
-  arc.toggleAttribute('hidden', !on);
+  arc.toggleAttribute('hidden', !live || mode === 'av');
   const row = $('d-obdrow');
   row.hidden = !on;
   row.classList.toggle('all', mode === 'allt');
-  if (on) {
+  if (live) {
     arc.classList.toggle('released', !!s.released);
     $('d-pedalfg').setAttribute('stroke-dasharray', `${(s.pedal ?? 0).toFixed(1)} 100`);
-    const ebrake = $('d-ebrake');
-    ebrake.hidden = !(s.fuelCut ?? engineBraking(s));
-    ebrake.textContent = s.fuelCut ? 'Bränsle av' : 'Motorbroms';
-    const rpm = s.rpm != null ? Math.round(s.rpm).toLocaleString('sv-SE') : '–';
-    const gas = s.cruise ? 'farthållare' : s.pedal != null ? `${Math.round(s.pedal)} %` : '–';
-    row.querySelectorAll('.obd-cell').forEach(c => c.remove());
-    if (mode === 'allt') {
-      const f = drive.preview ? { v: '0', u: 'l/100 km' } : fuelCell(drive.fuelNow);
-      // Text i stället för siffra (farthållare) får mindre stil för att rymmas i cellen
-      const cell = (label, val, unit = '') => `<span class="obd-cell"><span>${label}</span><b${/^[a-zåäö]/i.test(val) ? ' class="txt"' : ''}>${esc(val)}${unit ? `<small> ${esc(unit)}</small>` : ''}</b></span>`;
-      $('d-obdline').innerHTML = '';
-      row.insertAdjacentHTML('afterbegin', cell('Gas', gas) + cell('Bränsle', f.v, f.u) + cell('Varvtal', rpm));
-    } else {
-      $('d-obdline').innerHTML = `gas <b>${esc(gas)}</b> · <b>${esc(rpm)}</b> rpm`;
+  }
+  const ebrake = $('d-ebrake');
+  ebrake.hidden = !live || !(s.fuelCut ?? engineBraking(s));
+  if (live) ebrake.textContent = s.fuelCut ? 'Bränsle av' : 'Motorbroms';
+  if (on && mode === 'allt') {
+    const ed = !!drive.editing;
+    const plus = ed && falt.length < MAX_FIELDS;
+    // Samma rutor som förut: bara värdena byts, så att ett tryck på en ruta inte tappas
+    const key = `${falt.join(',')}|${ed}`;
+    if (row.dataset.cells !== key) {
+      row.dataset.cells = key;
+      row.querySelectorAll('.obd-cell').forEach(c => c.remove());
+      const label = id => esc(FIELDS[id].label);
+      const html = falt.map((id, i) => (ed
+        ? `<button type="button" class="obd-cell" data-slot="${i}" aria-label="${label(id)}: byt eller ta bort"><span>${label(id)}</span><b></b></button>`
+        : `<span class="obd-cell"><span>${label(id)}</span><b></b></span>`)).join('')
+        + (plus ? '<button type="button" class="obd-cell ed-plus" data-slot="add" aria-label="Lägg till ruta"><span>Lägg till</span><b>+</b></button>' : '');
+      row.style.setProperty('--cells', String(Math.max(1, falt.length + (plus ? 1 : 0))));
+      row.insertAdjacentHTML('afterbegin', html);
     }
+    const cells = row.querySelectorAll('.obd-cell:not(.ed-plus) > b');
+    falt.forEach((id, i) => {
+      const f = fieldValue(id, s);
+      // Text i stället för siffra (farthållare) får mindre stil för att rymmas i cellen
+      cells[i].className = /^[a-zåäö]/i.test(f.v) ? 'txt' : '';
+      cells[i].innerHTML = `${esc(f.v)}${f.u ? `<small> ${esc(f.u)}</small>` : ''}`;
+    });
+    $('d-obdline').innerHTML = '';
+  } else {
+    row.querySelectorAll('.obd-cell').forEach(c => c.remove());
+    delete row.dataset.cells;
+  }
+  if (on && mode !== 'allt') {
+    const gas = fieldValue('gas', s), rpm = fieldValue('varvtal', s);
+    $('d-obdline').innerHTML = `gas <b>${esc(gas.v)}${gas.u ? ' ' + esc(gas.u) : ''}</b> · <b>${esc(rpm.v)}</b> rpm`;
   }
   const b = drive.badge;
   const badge = $('d-badge');
@@ -2623,6 +2703,7 @@ function applyDriveView(p) {
   drive.instrH = null;
   $('d-dest').textContent = plan?.free ? 'Körning utan rutt' : (plan?.dest?.name || '');
   renderInstrDots(v.instr);
+  renderEditUi();
 }
 
 /** Prickarna under instruktionen: vilken av de fyra som visas. */
@@ -2640,27 +2721,132 @@ function renderInstrDots(cur) {
  */
 function switchInstr(dir) {
   if ($('drive').hidden) return;
-  const cur = profile();
-  const instr = nextInstr(drive.view?.instr || cur.view.instr, dir);
-  const p = { ...cur, view: { ...cur.view, instr } };
-  if (drive.preview) {
-    drive.previewProfile = p;
-    if (edit) edit.view.instr = instr;
-  } else {
-    saveProfile(p);
-    if (drive.engine) drive.log?.event(drive.lastObs?.t ?? Date.now() / 1000, 'view', { instr });
-  }
-  applyDriveView(profile());
+  const instr = nextInstr(drive.view?.instr || profile().view.instr, dir);
+  updateView(v => ({ ...v, instr }), { instr });
   const box = $('d-instr');
   box.classList.remove('switching');
   void box.offsetWidth;
   box.classList.add('switching');
   toast(VIEW_LABELS.instr[instr], false, 1500);
+}
+
+/**
+ * Ändrar körvyn under körningen (fn: gammal vy → ny vy) och visar den direkt.
+ * Ändringen sparas i fordonets körvy, så att nästa körning börjar med den.
+ * Under förhandsvisningen ändras bara det som förhandsvisas (och Anpassa).
+ */
+function updateView(fn, logData = null) {
+  const cur = profile();
+  const view = fn(cur.view);
+  if (view === cur.view) return;
+  const p = normalizeProfile({ ...cur, view });
+  if (drive.preview) {
+    drive.previewProfile = p;
+    if (edit) edit.view = { ...p.view };
+  } else {
+    saveProfile(p);
+    if (drive.engine) drive.log?.event(drive.lastObs?.t ?? Date.now() / 1000, 'view', logData || { view: p.view });
+  }
+  applyDriveView(profile());
+  requestAnimationFrame(() => {
+    sizeInstr();
+    if (drive.lastView) renderDrive(drive.lastView);
+    else renderObdDrive();
+  });
+}
+
+// ---------- Redigera körvyn (pennan) ----------
+// Varje del får knappar för att byta och ta bort, rutorna kan bytas,
+// tas bort och läggas till, och under delarna listas det som går att lägga till.
+const EDIT_TARGETS = [
+  ['d-instr', 'instr'], ['d-next', 'nasta'], ['d-list', 'nasta'], ['d-gradewrap', 'hojd'],
+  ['d-obdrow', 'bilvarden'], ['d-miniwrap', 'minikarta'], ['d-curvewrap', 'matdata'], ['d-gmod', 'matdata'],
+];
+const PART_NAMES = { instr: 'instruktionen', nasta: 'nästa mål', hojd: 'höjdprofilen', bilvarden: 'värdena', minikarta: 'kartan', matdata: 'mätdatan' };
+
+function setEditing(on) {
+  drive.editing = !!on;
+  $('drive').classList.toggle('editing', drive.editing);
+  const b = $('d-edit');
+  b.setAttribute('aria-pressed', String(drive.editing));
+  b.setAttribute('aria-label', drive.editing ? 'Klar med körvyn' : 'Redigera körvyn');
+  if (!drive.editing) closeFieldSheet();
+  renderEditUi();
+  renderObdDrive();
   requestAnimationFrame(() => {
     sizeInstr();
     if (drive.lastView) renderDrive(drive.lastView);
   });
 }
+
+/** Knapparna på delarna och listan Lägg till, efter körvyn som visas. */
+function renderEditUi() {
+  document.querySelectorAll('#drive .ed-tools').forEach(el => el.remove());
+  const v = drive.view;
+  $('d-edadd').hidden = !drive.editing || !v;
+  if (!drive.editing || !v) return;
+  for (const [id, key] of EDIT_TARGETS) {
+    const el = $(id);
+    if (el.hidden) continue;
+    const swap = VIEW_OPTIONS[key].filter(o => o !== 'av').length > 1;
+    const name = PART_NAMES[key];
+    const tools = document.createElement('div');
+    tools.className = 'ed-tools';
+    tools.innerHTML = (swap ? `<button type="button" data-swap="${key}" aria-label="Byt ${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg></button>` : '')
+      + (key !== 'instr' ? `<button type="button" data-remove="${key}" aria-label="Ta bort ${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>` : '');
+    el.appendChild(tools);
+  }
+  const parts = addableParts(v);
+  $('d-edchips').innerHTML = parts.length
+    ? parts.map(p => `<button type="button" class="pill" data-add="${p.key}" data-val="${p.value}">+ ${esc(p.label)}</button>`).join('')
+    : '<span class="ed-none">Allt är redan med.</span>';
+}
+
+$('d-edit').addEventListener('click', () => setEditing(!drive.editing));
+$('drive').addEventListener('click', e => {
+  if (!drive.editing) return;
+  // Farten: ett tryck byter mellan stor och liten
+  if (e.target.closest('.speed-now')) { updateView(v => swapPart(v, 'fart')); return; }
+  const t = e.target.closest('[data-swap], [data-remove], [data-add], [data-slot]');
+  if (!t) return;
+  e.stopPropagation();
+  if (t.dataset.swap === 'instr') switchInstr(1);
+  else if (t.dataset.swap) updateView(v => swapPart(v, t.dataset.swap));
+  else if (t.dataset.remove) updateView(v => removePart(v, t.dataset.remove));
+  else if (t.dataset.add) updateView(v => addPart(v, t.dataset.add, t.dataset.val));
+  else if (t.dataset.slot != null) openFieldSheet(t.dataset.slot === 'add' ? 'add' : Number(t.dataset.slot));
+});
+
+/** Väljaren för en ruta: vilket fält den visar (slot = index eller 'add'). */
+function openFieldSheet(slot) {
+  const falt = normalizeFields(drive.view?.falt);
+  const cur = slot === 'add' ? null : falt[slot];
+  $('d-edsheet').dataset.slot = String(slot);
+  $('d-edsheet-t').textContent = slot === 'add' ? 'Lägg till ruta' : `Byt ${FIELDS[cur].label.toLowerCase()} mot`;
+  $('d-edfields').innerHTML = FIELD_IDS
+    .filter(id => slot !== 'add' || !falt.includes(id))
+    .map(id => `<button type="button" class="pill" role="radio" aria-checked="${id === cur}" data-field="${id}">${esc(FIELDS[id].label)}${FIELDS[id].obd ? '<small> OBD</small>' : ''}</button>`).join('');
+  $('d-edsheet-rm').hidden = slot === 'add';
+  $('d-edsheet').hidden = false;
+  $('d-edfields').querySelector('[aria-checked="true"], .pill')?.focus();
+}
+function closeFieldSheet() { $('d-edsheet').hidden = true; }
+$('d-edfields').addEventListener('click', e => {
+  const b = e.target.closest('[data-field]');
+  if (!b) return;
+  e.stopPropagation();
+  const slot = $('d-edsheet').dataset.slot;
+  const id = b.dataset.field;
+  closeFieldSheet();
+  updateView(v => (slot === 'add' ? addField(v, id) : setField(v, Number(slot), id)));
+});
+$('d-edsheet-rm').addEventListener('click', e => {
+  e.stopPropagation();
+  const slot = Number($('d-edsheet').dataset.slot);
+  closeFieldSheet();
+  updateView(v => removeField(v, slot));
+});
+$('d-edsheet-x').addEventListener('click', e => { e.stopPropagation(); closeFieldSheet(); });
 
 // Svep åt sidan på instruktionen byter visning: åt vänster nästa, åt höger förra
 let instrSwipe = null;

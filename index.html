@@ -210,6 +210,10 @@
       <button class="obd-chip" id="d-obd" hidden aria-label="OBD-dosa">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-1.5 9a2 2 0 0 1-2 1.7h-7a2 2 0 0 1-2-1.7z"/><path d="M8 7V4M16 7V4"/></svg>OBD
       </button>
+      <!-- Pennan: redigera körvyn (lägg till, ta bort och byt delar och fält) -->
+      <button class="round-btn" id="d-edit" aria-label="Redigera körvyn" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="ed-pen" d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/><path class="ed-done" d="M5 12l5 5 9-10"/></svg>
+      </button>
       <button class="round-btn" id="d-sound" aria-label="Ljud på" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10z"/><path class="snd-on" d="M16 9a4 4 0 0 1 0 6"/><path class="snd-off" d="M16 9l5 6M21 9l-5 6"/></svg>
       </button>
@@ -302,7 +306,17 @@
       </div>
       <div class="gm-text"><b id="d-gtotal">0,00 g</b><span id="d-gparts"></span><span id="d-glimit"></span></div>
     </div>
+    <!-- Redigeringsläge: delar som går att lägga till, och väljaren för en ruta -->
+    <div class="ed-add" id="d-edadd" hidden>
+      <div class="eyebrow">Lägg till</div>
+      <div class="ed-chips" id="d-edchips"></div>
+    </div>
     <div class="drive-foot"><span id="d-dest"></span><span id="d-remaining"></span></div>
+    <div class="ed-sheet" id="d-edsheet" role="dialog" aria-labelledby="d-edsheet-t" hidden>
+      <div class="ed-sheet-head"><span class="eyebrow" id="d-edsheet-t">Välj fält</span><button type="button" class="link-btn" id="d-edsheet-x">Stäng</button></div>
+      <div class="ed-fields" id="d-edfields" role="radiogroup" aria-labelledby="d-edsheet-t"></div>
+      <button type="button" class="btn danger-outline" id="d-edsheet-rm">Ta bort rutan</button>
+    </div>
   </section>
 
   <!-- Sammanfattning -->
