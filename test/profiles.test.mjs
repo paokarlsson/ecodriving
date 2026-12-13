@@ -203,3 +203,28 @@ test('nextInstr: byter instruktion runt om', () => {
   assert.equal(nextInstr('tidslinje', -1), 'block');
   assert.equal(nextInstr('okänd', 1), 'block');
 });
+
+test('tidslinjens etiketter: lika mål i rad slås ihop', async () => {
+  const { groupMarks } = await import('../js/profiles.js');
+  const t = (kind, speed) => ({ kind, speed });
+  const marks = [t('give_way', 20), t('give_way', 20), t('limit', 50), t('give_way', 20)].map((target, i) => ({ target, dist: i * 100 }));
+  const g = groupMarks(marks, x => `${x.kind} ${x.speed}`);
+  assert.deepEqual(g.map(x => x.marks.length), [2, 1, 1]);
+  assert.equal(g[0].text, 'give_way 20');
+});
+
+test('tidslinjens etiketter hålls inom remsan och överlappar inte', async () => {
+  const { placeLabels } = await import('../js/profiles.js');
+  // Fyra mål tätt intill bilen i en låg remsa: tidigare hamnade de ovanför
+  const ys = placeLabels([140, 138, 135, 130], 150, 42);
+  const shown = ys.filter(y => y != null);
+  assert.equal(shown.length, 4);
+  for (const y of shown) assert.ok(y >= 0 && y <= 150);
+  for (let i = 1; i < shown.length; i++) assert.ok(shown[i - 1] - shown[i] >= 42);
+  // För låg remsa: bara det som får plats visas, närmast bilen först
+  const few = placeLabels([90, 88, 85, 80], 90, 42);
+  assert.deepEqual(few.map(y => y != null), [true, true, true, false]);
+  assert.ok(few.slice(0, 3).every(y => y >= 0 && y <= 90));
+  // Glesa mål ligger kvar där de ska
+  assert.deepEqual(placeLabels([200, 100, 10], 220, 42), [200, 100, 10]);
+});

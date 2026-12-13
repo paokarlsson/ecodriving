@@ -426,7 +426,7 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 
 /* Tidslinje */
 .instr-tl { align-self: stretch; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
-.tl-road { position: relative; flex: 1; min-height: 120px; }
+.tl-road { position: relative; flex: 1; min-height: 120px; overflow: hidden; }
 .tl-track { position: absolute; left: 40px; top: 13px; bottom: 21px; width: 6px; border-radius: var(--r-pill); background: var(--line); }
 .tl-marks { position: absolute; left: 0; right: 0; top: 13px; bottom: 56px; }
 .tl-coast { position: absolute; left: 34px; width: 18px; border-radius: var(--r-pill); background: var(--clay); }
@@ -434,6 +434,8 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .tl-mark.sq { border-radius: 6px; }
 .tl-mark.goal { border-color: var(--accent); }
 .tl-label { position: absolute; left: 80px; right: 0; margin-top: -14px; display: flex; flex-direction: column; line-height: 1.25; }
+.tl-label[hidden] { display: none; }
+.tl-label b, .tl-label span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tl-label b { font-size: 17px; font-weight: 500; }
 .tl-label.goal b { color: var(--accent); }
 .tl-label span { font-size: 14px; color: var(--muted); }
