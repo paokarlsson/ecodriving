@@ -297,6 +297,14 @@ export function upcoming(targets, s, { n = 3, within = 8000 } = {}) {
   return out;
 }
 
+/** Målet efter det som visas, om det ligger högst gap m efter det (annars null). shown = null: räknat från s. */
+export function nextAfter(ups, shown, s, gap = 1000) {
+  const after = (ups || []).find(u => !shown || u.target.s > shown.s + 1);
+  if (!after) return null;
+  const from = shown ? Math.max(shown.s, s) : s;
+  return after.target.s - from <= gap ? after : null;
+}
+
 /**
  * Etiketter för tidslinjen: mål i rad med samma text slås ihop till en
  * etikett (vid det närmaste) som visar alla avstånd. marks är sorterade

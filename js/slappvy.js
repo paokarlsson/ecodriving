@@ -75,7 +75,11 @@ function css(name, fallback) {
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   return v || fallback;
 }
-const FONT = (w, px) => `${w} ${px}px Jost, system-ui, sans-serif`;
+/** Telefonens textstorlek relativt 16 px (1 i node, där document saknas). */
+const rootScale = () => { try { return (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16; } catch { return 1; } };
+/** Canvastypsnitt: minst 14 px, skalat efter telefonens textstorlek (UI-09). */
+export const canvasFont = (w, px) => `${w} ${Math.round(Math.max(14, px) * rootScale())}px Jost, system-ui, sans-serif`;
+const FONT = canvasFont;
 const KEYVAR = { free: '--free', approach: '--approach', release: '--release', paused: '--paused', danger: '--danger' };
 
 function withAlpha(g, a, fn) { g.globalAlpha = a; fn(); g.globalAlpha = 1; }
@@ -174,7 +178,7 @@ function drawZonkurva(g, w, h, d, f, c) {
     g.fillStyle = c.free; withAlpha(g, 0.16, () => g.fill());
     g.restore();
   }
-  g.font = FONT(500, 11); g.textAlign = 'right'; g.fillStyle = c.danger; g.fillText('bromszon', w - R - 6, T + 11);
+  g.font = FONT(500, 11); g.textAlign = 'right'; g.fillStyle = c.danger; g.fillText('bromszon', w - R - 6, T + 14);
   g.textAlign = 'left'; g.fillStyle = c.free; g.fillText('rullzon', L + 6, h - B - 10);
   g.strokeStyle = c.muted; g.beginPath(); g.moveTo(X(t.s), T); g.lineTo(X(t.s), h - B); g.stroke();
   g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = c.muted; g.fillText('mål', X(t.s), h - 7);

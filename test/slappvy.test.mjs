@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { slappFas, lights, LIGHT_SECS } from '../js/slappvy.js';
+import { slappFas, lights, LIGHT_SECS, canvasFont } from '../js/slappvy.js';
 
 // Rullkurva: 30 m/s vid s = 0 ner till 10 m/s vid s = 1000 (rak linje räcker här)
 const profile = [[0, 30], [1000, 10]];
@@ -35,4 +35,10 @@ test('släppljuset: nedräkning och vattenpass', () => {
   assert.ok(fast.indexOf('danger') >= 7);                  // åt höger, mörkröd
   const slow = lights({ fas: 'under', dev: -9 }).lamps;
   assert.ok(slow.indexOf('approach') <= 2);               // åt vänster, senap
+});
+
+test('canvasFont: minst 14 px (UI-09), större storlekar orörda', () => {
+  assert.ok(canvasFont(500, 11).includes('14px'));
+  assert.ok(canvasFont(600, 26).includes('26px'));
+  assert.ok(canvasFont(600, 26).includes('Jost'));
 });

@@ -70,7 +70,7 @@ Loggarna läggs i en mapp utanför repot (de innehåller positioner). Kommandon,
 | --- | --- |
 | Instruktion | Ring · Block · Tidslinje · Karta · Fartmätare · Rullkurva · Släppljus |
 | Fart och gräns | Stor · Liten |
-| Nästa mål | Bara nästa · Lista (tre mål med avstånd) · Av |
+| Nästa mål | Bara nästa (kortet *→ Kurva 24 km/h · 1,8 km*, bara när nästa mål ligger inom ca 1 km från det som instruktionen visar) · Lista (tre mål med avstånd) · Av |
 | Höjdprofil | På (2 km framåt för bil, 5 km för lastbil, med släpp-punkt och mål) · Av |
 | Värden | Gas och varvtal (en rad) · Rutor (1–4 valfria fält, standard gas, förbrukning och varvtal) · Av |
 | Liten karta | På · Av |
@@ -107,9 +107,11 @@ Loggarna skickas under ett slumpat ID (t.ex. `K7F3-92QX`, se `js/anonid.js`), so
 
 **Inställningar → Integritet** har *Fråga efter körningen*, visar och byter ID, och har *Hämta en kopia av det jag delat* (laddar ner ID:t, de skickade loggarna och serverns lista som JSON) och *Ta bort allt jag har delat* (tar bort alla skickade loggar från servern, från alla ID:n telefonen har använt).
 
+*Inställningar → Övrigt → Radera allt i telefonen* raderar körningar och rådata (GPS-spår och sensordata i IndexedDB `bromsfri-raw`), inlärd rullning, favoriter, inställningar och sparad vägdata. Har något skickats till utvecklaren frågar appen först om det ska tas bort från servern. Annars sparas nycklarna (`bromsfri.shared`), så att *Ta bort allt jag har delat* fungerar efteråt (`js/wipe.js`, `deleteRawDb` i `js/rawstore.js`).
+
 ## Utseende
 
-Stil A, *Teak & Terrakotta*: varm sandbakgrund (`#F4EDE1`), bläckbrun text, mörk lera för knappar, senap och oliv i grafiken. Rubriker, siffror och knappar i Jost, brödtext i Newsreader; båda typsnitten ligger i `fonts/` så att appen ser likadan ut utan täckning. Knapparna är piller, korten har tunna linjer eller en mörkare sandyta, och inget har skugga. Det mörka temat har bläck som bakgrund och senap som accent; vilket som gäller väljs under Inställningar → Tema (standard: som telefonen). Lägesfärgerna har djupa toner för text och linjer (`--approach-ink`, `--release-ink`, `--paused-ink`), så att de har minst 3:1 mot bakgrund, kort och ringspår. Knappar, piller, fält och prickar har kanter i `--control-line` (minst 3:1), medan `--line` bara används för avdelare. Ringen är tjockare (20 av 200 i stället för 11) och gaspedalens båge i ringen använder `--approach-ink`. Kontrasten kontrolleras i `test/contrast.test.mjs` (med `js/contrast.js`).
+Stil A, *Teak & Terrakotta*: varm sandbakgrund (`#F4EDE1`), bläckbrun text, mörk lera för knappar, senap och oliv i grafiken. Rubriker, siffror och knappar i Jost, brödtext i Newsreader; båda typsnitten ligger i `fonts/` så att appen ser likadan ut utan täckning. I körvyn är all text i Jost (en medveten omprövning av Stil A för läsbarhet i farten), och ingen text är mindre än 16 px. Det som läses i farten (nästa mål) är 20 px, och text i canvas är minst 14 px och följer telefonens textstorlek. Newsreader används för brödtext utanför körvyn. Knapparna är piller, korten har tunna linjer eller en mörkare sandyta, och inget har skugga. Det mörka temat har bläck som bakgrund och senap som accent; vilket som gäller väljs under Inställningar → Tema (standard: som telefonen). Lägesfärgerna har djupa toner för text och linjer (`--approach-ink`, `--release-ink`, `--paused-ink`), så att de har minst 3:1 mot bakgrund, kort och ringspår. Knappar, piller, fält och prickar har kanter i `--control-line` (minst 3:1), medan `--line` bara används för avdelare. Ringen är tjockare (20 av 200 i stället för 11) och gaspedalens båge i ringen använder `--approach-ink`. Kontrasten kontrolleras i `test/contrast.test.mjs` (med `js/contrast.js`).
 
 ## Körskärmen och sammanfattningen
 
@@ -131,6 +133,7 @@ Stil A, *Teak & Terrakotta*: varm sandbakgrund (`#F4EDE1`), bläckbrun text, mö
 ## Kurvor
 
 - **Kurvradien** räknas hörn för hörn i ruttens linje: varje hörn får den största båge som ryms i linjens geometri (avviker högst 5 m från hörnet och får plats på halva sträckorna till grannhörnen). Glest ritade hörn blir då mjuka kurvor som på den verkliga vägen, tätt ritade kurvor får sin riktiga radie och tvära korsningar förblir skarpa. Varje punkt får också radien för cirkeln genom linjen 20 m före och efter, och den större gäller: en liten sidoförskjutning i en nästan rak väg (täta hörn åt var sitt håll) blir då ingen skarp kurva, medan en sväng på 90° i en korsning får ca 14 m. Mot uppmätta kurvor i körloggarna var radien förut ca 40 % av den körda, nu ca 80 %. Kurvor med mindre än 150 m emellan slås ihop.
+- **Kurvskylten** visar bara kurvfarten; avståndet till kurvan står i instruktionen.
 - **Rekommenderad kurvfart** räknas ur kurvradien och vald sidokraft (standard 0,25 g; 1 g = 9,81 m/s²). Över 50 km/h sänks sidokraften gradvis till 65 % vid 110 km/h.
 
 ## Uppmätt kurvkraft (gyro)
@@ -206,7 +209,7 @@ Varje riktig körning sparar också all rådata i telefonens databas (IndexedDB,
 | Utan rutt | `osmnet`: vägnätet som användes (celler, fel, alla element); `horizon`: varje väg framåt med geometri och mål | vid varje hämtning och omräkning |
 | OBD | se OBD-dosa ovan | varje värde från dosan |
 
-`t` är sekunder sedan starten. *Spara fil* / *Dela* i körloggarna ger loggen med rådatan under `raw`; *Kopiera för analys* är som förut kompakt utan rådata. Rådatan raderas tillsammans med sin logg, och de 10 senaste loggarna sparas.
+`t` är sekunder sedan starten. *Spara fil* / *Dela* i körloggarna ger loggen med rådatan under `raw`; *Kopiera för analys* är som förut kompakt utan rådata. Rådatan raderas tillsammans med sin logg, och de 10 senaste loggarna sparas. *Radera allt i telefonen* tar bort hela rådatabasen.
 
 ## Kör utan rutt
 

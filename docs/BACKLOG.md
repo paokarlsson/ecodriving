@@ -30,8 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 6 | [UI-09](#ui-09) Läsbar text i körvyn: Jost, golv på 16 px och bort med 'SEDAN' | Körvyn | hög | S | 0,4 M | förbättring |
-| 7 | [UI-10](#ui-10) Radera allt: behåll raderingsnycklarna och radera även rådatan | Inställningar | hög | S | 0,2 M | bugg |
 | 8 | [UI-11](#ui-11) Visa delningskortet även när körningen når målet | Sammanfattning | hög | S | 0,15 M | bugg |
 | 9 | [UI-13](#ui-13) Kasta inte ändringarna på Körvyn utan varning | Körvyn-anpassning | hög | S | 0,25 M | bugg |
 | 10 | [UI-14](#ui-14) Låt inte sökningen misslyckas tyst och visa när nätet saknas | Hem och sök | hög | S | 0,3 M | bugg |
@@ -80,28 +78,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 **Summa:** ca 47,1 M tokens för hela listan med Ultracode: 27,8 M för hög nytta, 15,7 M för medel och 3,6 M för låg.
 
 ## Nytta hög, insats S
-
-<a id="ui-09"></a>
-### 6. UI-09 Läsbar text i körvyn: Jost, golv på 16 px och bort med 'SEDAN'
-
-*Körvyn · nytta hög · insats S · ca 0,4 M tokens · förbättring*
-
-**Problem.** Hjälptexterna i körvyn (ring-note, nästa mål, ruttraden, OBD-raden) ärver Newsreader i serif på 14–17 px, fast README säger att etiketter och siffror ska vara i Jost. Kurvskyltens 'om 110 m' är 9 px och canvasetiketterna 11–13 px. Etiketten 'SEDAN' i spärrade versaler läses som karosstypen, särskilt direkt efter fordonsvalet.
-
-**Förslag.** Sätt font-family: var(--display) på .screen.drive, och inför ett golv på 16 px för allt som syns under körning (20 px för det som ska läsas i farten). Ta bort avståndsraden i kurvskylten, eftersom instruktionen redan visar avståndet. Byt 'SEDAN' mot en pil: '→ Kurva 24 km/h · 1,8 km'. Visa kortet bara när två mål ligger inom cirka 1 km. Canvastext minst 14 px, skalad efter rotens teckenstorlek. Newsreader ligger kvar utanför körvyn.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-09)
-
-<a id="ui-10"></a>
-### 7. UI-10 Radera allt: behåll raderingsnycklarna och radera även rådatan
-
-*Inställningar · nytta hög · insats S · ca 0,2 M tokens · bugg*
-
-**Problem.** Radera allt tar bort alla localStorage-nycklar som börjar med 'bromsfri.', även bromsfri.shared med de hemliga nycklar som krävs för 'Ta bort allt jag har delat'. Efteråt kan användaren alltså inte längre ta bort sina loggar på servern. GPS-spår och sensordata i IndexedDB (bromsfri-raw) raderas inte alls. Frågan nämner 'nyckel och kalibrering', som inte längre finns.
-
-**Förslag.** Om något har delats: erbjud först 'Ta bort det jag delat från servern', annars en tydlig varning om att det inte går i efterhand. Kör indexedDB.deleteDatabase('bromsfri-raw') och töm kartcachen. Skriv om frågan så att den räknar upp det som faktiskt raderas: körningar och rådata, inlärd rullning, favoriter och inställningar.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-10)
 
 <a id="ui-11"></a>
 ### 8. UI-11 Visa delningskortet även när körningen når målet
@@ -618,3 +594,5 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-04 Lås pennläget och svepet under färd och rensa toppraden
 - UI-07 Ta bort taket på ringens storlek och gör helskärm meningsfull
 - UI-08 Höj kontrasten för lägesfärger, linjer och ringspår
+- UI-09 Läsbar text i körvyn: Jost, golv på 16 px och bort med 'SEDAN'
+- UI-10 Radera allt: behåll raderingsnycklarna och radera även rådatan

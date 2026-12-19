@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_PROFILES, DEFAULT_VIEW, normalizeProfile, loadProfiles, activeProfile, vehicleSettings,
   capLimits, vehicleModel, coastKeyFor, resolveTheme, describeVehicle, describeView, truckChip,
-  instrSize, upcoming, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS, nextInstr,
+  instrSize, upcoming, nextAfter, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS, nextInstr,
   normalizeFields, FIELD_IDS, MAX_FIELDS, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
 } from '../js/profiles.js';
 import { DEFAULT_MODEL, coastDistance } from '../js/physics.js';
@@ -274,4 +274,16 @@ test('redigera körvyn: byt, lägg till och ta bort rutor', () => {
   assert.deepEqual(empty.falt, ['gas', 'bransle', 'varvtal']);
   // Sparas och läses tillbaka
   assert.deepEqual(normalizeProfile({ view: setField(v, 2, 'kylvatska') }).view.falt, ['gas', 'bransle', 'kylvatska']);
+});
+
+test('nextAfter: Sedan-kortet bara när nästa mål ligger inom ca 1 km (UI-09)', () => {
+  const t0 = { s: 1000, v: 10 }, near = { s: 1800, v: 8 }, far = { s: 2500, v: 8 };
+  const ups = (...ts) => upcoming(ts, 500, { n: 4, within: 5000 });
+  assert.equal(nextAfter(ups(t0, near), t0, 500).target, near);       // 800 m efter det som visas
+  assert.equal(nextAfter(ups(t0, far), t0, 500), null);               // 1500 m: dolt
+  assert.equal(nextAfter(ups(t0), t0, 500), null);                    // inget mål efter
+  assert.equal(nextAfter([], null, 500), null);
+  // Fri väg (shown = null): avståndet räknas från bilen
+  assert.equal(nextAfter(ups(t0), null, 500).target, t0);
+  assert.equal(nextAfter(ups(far), null, 500), null);
 });

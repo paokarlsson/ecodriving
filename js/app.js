@@ -1,10 +1,10 @@
 // Bromsfri körning – appens vyer och flöden.
 import { haversine, angleDiff, headingXY } from './geo.js';
-import { store, DEFAULT_SETTINGS, osmCache, netCache } from './store.js';
+import { store, osmCache, netCache } from './store.js';
 import { getRoute, geocode, elevations, ApiError } from './api.js';
 import { buildRoute, headingAt, xyAt, curveTargets, gradeAt, gradeAvg, elevationAt, matchToRoute, latLonAt } from './route.js';
 import { fetchOsmAlongRoute, fetchOsmNetwork, cellsAround, assignLimits, buildTargets, countKinds, kindLabel } from './osm.js';
-import { drawSlappvy, SLAPP_KINDS } from './slappvy.js';
+import { drawSlappvy, SLAPP_KINDS, canvasFont } from './slappvy.js';
 import { buildNetwork, buildHorizon, HORIZON } from './horizon.js';
 import { FuelModel } from './fuelmodel.js';
 import { CoastSaving } from './fuelsave.js';
@@ -14,7 +14,8 @@ import { describeModel } from './calibration.js';
 import { DriveEngine, releaseMessage, travelHeading, gpsSilence, PAUSE_TEXT } from './drive.js';
 import { LateralMeter, CurveTracker, isStraightAt } from './lateral.js';
 import { DriveLog, makeLogStore } from './logbook.js';
-import { RawRecorder, readRaw, deleteRaw, persistStorage } from './rawstore.js';
+import { RawRecorder, readRaw, deleteRaw, deleteRawDb, persistStorage } from './rawstore.js';
+import { keysToWipe, WIPE_QUESTION } from './wipe.js';
 import { CoastLearner, CoastStats, acceptSegment } from './coastlearn.js';
 import { ObdLink, chooseDevice, knownDevice, bleSupported, engineBraking } from './obd.js';
 
@@ -30,7 +31,7 @@ import { GRAPH, coastProfile, releaseOnProfile, drawSpeedGraph, drawEnvelope } f
 import { unlockAudio, sounds, speak } from './audio.js';
 import {
   normalizeProfile, vehicleProfiles, migrateProfiles, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
-  resolveTheme, describeVehicle, describeView, truckChip, instrSize, upcoming, timeline, groupMarks, placeLabels, isTruck, isVehicleKind, nextInstr,
+  resolveTheme, describeVehicle, describeView, truckChip, instrSize, upcoming, nextAfter, timeline, groupMarks, placeLabels, isTruck, isVehicleKind, nextInstr,
   VIEW_OPTIONS, VIEW_LABELS, VEHICLE_KINDS, VEHICLE_NAMES, DEFAULT_PROFILES, THEMES, TRUCK,
   FIELDS, FIELD_IDS, MAX_FIELDS, normalizeFields, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
   driveLocks,
@@ -1757,9 +1758,13 @@ function renderUpcoming(view) {
   if (v.nasta === 'nasta') {
     // Målet efter det som instruktionen visar: i fri väg närmaste målet, annars målet som styr
     const shown = view.mode === 'free' ? view.next : view.target;
-    const after = ups.find(u => !shown || u.target.s > shown.s + 1);
-    $('d-nextt').textContent = after ? describeTarget(after.target) : `Inga fler mål inom ${fmtDist(look)}`;
-    $('d-nextd').textContent = after ? fmtDist(after.dist) : '';
+    // UI-09: kortet visas bara när nästa mål ligger inom ca 1 km från det som visas
+    const after = nextAfter(ups, shown, s);
+    $('d-next').classList.toggle('far', !after);
+    if (after) {
+      $('d-nextt').textContent = describeTarget(after.target);
+      $('d-nextd').textContent = fmtDist(after.dist);
+    }
   } else {
     const rows = ups.slice(0, 3);
     $('d-listrows').innerHTML = rows.length ? rows.map(u => {
@@ -1814,9 +1819,9 @@ function drawGrade(view) {
     const rx = X(s0 + view.distToRelease);
     g.strokeStyle = col('--release'); g.setLineDash([4, 4]); g.lineWidth = 2;
     g.beginPath(); g.moveTo(rx, 4); g.lineTo(rx, h); g.stroke(); g.setLineDash([]);
-    g.fillStyle = col('--accent'); g.font = '600 12px Jost, system-ui, sans-serif'; g.textBaseline = 'top';
-    g.textAlign = rx > w - 50 ? 'right' : 'left';
-    g.fillText('SLÄPP', rx + (rx > w - 50 ? -6 : 6), 2);
+    g.fillStyle = col('--accent'); g.font = canvasFont(600, 14); g.textBaseline = 'top';
+    g.textAlign = rx > w - 60 ? 'right' : 'left';
+    g.fillText('SLÄPP', rx + (rx > w - 60 ? -6 : 6), 2);
   }
 }
 
@@ -1835,8 +1840,8 @@ function sizeInstr() {
     wrap.classList.toggle('no-note', !sz.note);
     if (sz.compact) {
       wrap.style.setProperty('--ring-dist', `${sz.dist}px`);
-      wrap.style.setProperty('--ring-head', `${sz.head}px`);
-      wrap.style.setProperty('--ring-note', `${sz.sub}px`);
+      wrap.style.setProperty('--ring-head', `${Math.max(16, sz.head)}px`);
+      wrap.style.setProperty('--ring-note', `${Math.max(16, sz.sub)}px`);
     }
   }
   if (kind === 'block') {
@@ -1944,7 +1949,6 @@ function renderSigns(view) {
     const inside = s >= cur.s;
     cs.querySelector('b').textContent = ck;
     cs.classList.toggle('left', cur.dir === 'left');
-    cs.querySelector('small').textContent = inside ? 'i kurvan' : `om ${fmtDist(cur.s - s)}`;
     if (inside) rec = rec == null ? ck : Math.min(rec, ck);
   }
   const over = view.paused !== 'nogps' && rec != null && vk > rec + 3;
@@ -2293,10 +2297,16 @@ $('set-test-sound').addEventListener('click', () => {
   if (store.settings.voice) setTimeout(() => speak('Släpp gasen, rulla mot ljuset'), 550);
 });
 $('set-safety').addEventListener('click', () => show('welcome'));
-$('set-reset').addEventListener('click', () => {
-  if (!confirm('Radera nyckel, kalibrering, favoriter och inställningar från telefonen?')) return;
-  try { Object.keys(localStorage).filter(k => k.startsWith('bromsfri.')).forEach(k => localStorage.removeItem(k)); } catch { /* blockerad lagring */ }
-  store.settings = { ...DEFAULT_SETTINGS };
+$('set-reset').addEventListener('click', async () => {
+  const s = readShared(store.shared);
+  let keepShared = s.ids.length > 0;
+  if (keepShared && confirm('Du har skickat körloggar till utvecklaren. Vill du ta bort dem från servern först? (Avbryt = behåll dem på servern; nycklarna för att ta bort dem senare sparas kvar i telefonen.)')) {
+    try { await deleteShared(store.shared); store.shared = null; keepShared = false; }
+    catch (e) { toast(e.message || 'Det gick inte att ta bort från servern. Inget är raderat.', true, 6000); return; }
+  }
+  if (!confirm(WIPE_QUESTION + (keepShared ? ' Nycklarna för det du har delat sparas, så att du kan ta bort det under Inställningar → Integritet.' : ''))) return;
+  try { keysToWipe(Object.keys(localStorage), { keepShared }).forEach(k => localStorage.removeItem(k)); } catch { /* blockerad lagring */ }
+  await deleteRawDb();
   location.reload();
 });
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RawRecorder, readRaw, deleteRaw, MOTION_FIELDS, GPS_FIELDS } from '../js/rawstore.js';
+import { RawRecorder, readRaw, deleteRaw, deleteRawDb, MOTION_FIELDS, GPS_FIELDS } from '../js/rawstore.js';
 import { makeLogStore, DriveLog } from '../js/logbook.js';
 
 function memSink() {
@@ -71,4 +71,15 @@ test('OBD-rådata med färre fält (äldre version) läses utan förskjutning', 
   const r3 = await readRaw('ny', { sink: sink2 });
   assert.equal(r3.obd.rows[1][1], 50);
   assert.equal(r3.obd.rows[1][f.indexOf('cruise')], null);
+});
+
+test('deleteRawDb tar bort databasen bromsfri-raw och löses när den är borta', async () => {
+  const calls = [];
+  const fake = { deleteDatabase(name) { calls.push(name); const req = {}; setTimeout(() => req.onsuccess?.(), 0); return req; } };
+  await deleteRawDb({ idb: fake });
+  assert.deepEqual(calls, ['bromsfri-raw']);
+});
+
+test('deleteRawDb löses även utan IndexedDB', async () => {
+  await deleteRawDb({ idb: undefined });
 });
