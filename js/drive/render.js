@@ -13,10 +13,12 @@ import { headingAt, xyAt, gradeAt, gradeAvg, elevationAt } from '../route.js';
 import { fmtDist, fmtTimeTo, brakeText } from '../format.js';
 import { instruction as buildInstruction, instrLine, instrSub, blockText, describeTarget } from './instruction.js';
 import { instrPart } from './parts.js';
-import { instrSize, bigLayout, upcoming, nextAfter, timeline, groupMarks, placeLabels, TRUCK, FIELDS, MAX_FIELDS, normalizeFields } from '../profiles.js';
+import { instrSize, fitBlockNum, bigLayout, upcoming, nextAfter, timeline, groupMarks, placeLabels, TRUCK, FIELDS, MAX_FIELDS, shownValues } from '../profiles.js';
 import { engineBraking } from '../obd.js';
 import { driveState } from '../drivestate.js';
 import { updateDriveLocks, renderEditUi } from './edit.js';   // edit.js har inga sidoeffekter och importerar inte render.js
+import { tok } from '../theme.js';
+import { applyTextTier } from '../ui/textscale.js';
 
 let ctx = null;
 let driveSession = null, driveUi = null;   // UI-33: körningens och körvyns tillstånd i app.js; byts aldrig ut
@@ -242,7 +244,7 @@ export function renderDrive(view, obs = null) {
     const viewMeters = big ? (driveUi.truck ? 1600 : 700) : (driveUi.truck ? 900 : 450);
     // Med kartan som instruktion ligger kortet längst ner: bilen ovanför det
     const carY = big ? Math.max(0.45, 1 - 150 / Math.max(1, $('d-mapwrap').clientHeight)) : 0.8;
-    drawDrive($('d-map'), plan.route, plan.targets, s, hd, { limits: plan.limits, curves: plan.curves, free, viewMeters, carY });
+    drawDrive($('d-map'), plan.route, plan.targets, s, hd, { limits: plan.limits, curves: plan.curves, signals: plan.signals, free, viewMeters, carY });
   }
 }
 
@@ -282,9 +284,22 @@ function renderBlock(ins) {
     const [n, u] = splitDist(ins.dist);
     $('d-bnum').innerHTML = `${esc(n)}<small> ${esc(u)}</small>`;
   } else $('d-bnum').textContent = '';
+  fitBnum();
   $('d-bsub').textContent = driveUi.blockSub === false ? '' : bt.sub;
   $('d-bbarlbl').textContent = bt.bar;
   $('d-bbar').style.width = `${Math.round(Math.max(0, Math.min(1, ins.progress)) * 100)}%`;
+}
+
+/** UI-43: krymp blockets siffra om raden ('→ 50 km/h') inte ryms i bredden, t.ex. vid stor text.
+ *  Mäter alltid från basstorleken (data-num), så siffran växer tillbaka när texten blir kortare. */
+function fitBnum() {
+  const el = $('d-bnum'); if (!el || !el.textContent) return;
+  const box = $('d-instr'); const base = parseFloat(box.dataset.num || '0'); if (!base) return;
+  const ratio = parseFloat(box.dataset.ratio || '0.4');
+  box.style.setProperty('--blk-num', `${base}px`); box.style.setProperty('--blk-unit', `${Math.round(base * ratio)}px`);
+  const f = fitBlockNum(base, el.scrollWidth, el.clientWidth, 28, ratio);
+  if (f.num === base) return;
+  box.style.setProperty('--blk-num', `${f.num}px`); box.style.setProperty('--blk-unit', `${f.unit}px`);
 }
 
 const SQUARE_KINDS = new Set(['traffic_signals', 'stop', 'give_way']);
@@ -401,7 +416,7 @@ function drawGrade(view) {
   let lo = Math.min(...pts.map(p => p[1])), hi = Math.max(...pts.map(p => p[1]));
   if (hi - lo < 20) { const m = (hi + lo) / 2; lo = m - 10; hi = m + 10; }
   const X = x => (x - s0) / range * w, Y = e => 8 + (1 - (e - lo) / (hi - lo)) * (h - 14);
-  const col = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const col = tok;
   g.beginPath(); g.moveTo(0, h);
   for (const [x, e] of pts) g.lineTo(X(x), Y(e));
   g.lineTo(X(end), h); g.closePath();
@@ -429,6 +444,7 @@ function drawGrade(view) {
 /** Instruktionens storlek efter utrymmet som blir kvar. */
 export function sizeInstr() {
   if (!ctx) return;
+  applyTextTier();
   const box = $('d-instr');
   if (!box || $('drive').hidden) return;
   const kind = driveUi.view?.instr || 'ring';
@@ -461,7 +477,9 @@ export function sizeInstr() {
       box.style.setProperty('--blk-num', `${sz.num}px`);
       box.style.setProperty('--blk-head', `${sz.head}px`);
       box.style.setProperty('--blk-unit', `${sz.unit}px`);
+      box.dataset.num = sz.num; box.dataset.ratio = sz.unit / sz.num;
       $('d-block').classList.toggle('compact', sz.compact);
+      fitBnum();
       if (driveUi.blockSub !== sz.sub) { driveUi.blockSub = sz.sub; if (driveUi.lastView) renderDrive(driveUi.lastView); }
     }
   }
@@ -619,7 +637,8 @@ function fieldValue(id, s) {
   const plan = drivePlan();
   const none = { v: '–', u: '' };
   const n1 = x => x.toFixed(1).replace('.', ',');
-  if (driveUi.preview && PREVIEW_FIELDS[id]) return PREVIEW_FIELDS[id];
+  // UI-31: utan sparad dosa får OBD-fälten inga exempelvärden i förhandsvisningen
+  if (driveUi.preview && PREVIEW_FIELDS[id] && (!FIELDS[id].obd || ctx.hasObd())) return PREVIEW_FIELDS[id];
   switch (id) {
     case 'gas': return !s ? none : s.cruise ? { v: 'farthållare', u: '' } : s.pedal != null ? { v: `${Math.round(s.pedal)}`, u: '%' } : none;
     case 'bransle': return s ? fuelCell(driveSession.fuelNow) : none;
@@ -660,12 +679,13 @@ function fieldValue(id, s) {
 export function renderObdDrive() {
   if (!ctx) return;
   if (!driveSession.engine && !driveUi.preview) return;
-  const mode = driveUi.view?.bilvarden || 'gas';
-  const falt = normalizeFields(driveUi.view?.falt);
-  const live = driveUi.preview || obdActive();
-  const s = driveUi.preview ? PREVIEW_OBD : live ? obd().last : null;
-  // Rutorna syns utan dosa om något fält inte behöver den, och alltid när körvyn redigeras
-  const on = mode !== 'av' && (live || driveUi.editing || (mode === 'allt' && falt.some(f => !FIELDS[f].obd)));
+  // UI-31: Värden som de blir i bilen. Utan sparad dosa visar förhandsvisningen inga påhittade OBD-värden
+  const hasObd = ctx.hasObd();
+  const { mode, falt, needsObd } = shownValues(driveUi.view, hasObd);
+  const live = driveUi.preview ? hasObd : obdActive();
+  const s = driveUi.preview ? (hasObd ? PREVIEW_OBD : null) : live ? obd().last : null;
+  // Rutorna syns utan dosa om något fält inte behöver den, och alltid i förhandsvisningen och när körvyn redigeras
+  const on = mode !== 'av' && (live || driveUi.preview || driveUi.editing || (mode === 'allt' && falt.some(f => !FIELDS[f].obd)));
   const arc = $('d-pedalarc');
   arc.toggleAttribute('hidden', !live || mode === 'av');
   const row = $('d-obdrow');
@@ -690,10 +710,11 @@ export function renderObdDrive() {
       row.dataset.cells = key;
       row.querySelectorAll('.obd-cell').forEach(c => c.remove());
       const label = id => esc(FIELDS[id].label);
+      const short = id => esc(FIELDS[id].short || FIELDS[id].label);
       const html = falt.map((id, i) => (ed
-        ? `<button type="button" class="obd-cell" data-slot="${i}" aria-label="${label(id)}: byt eller ta bort"><span>${label(id)}</span><b></b></button>`
-        : `<span class="obd-cell"><span>${label(id)}</span><b></b></span>`)).join('')
-        + (plus ? '<button type="button" class="obd-cell ed-plus" data-slot="add" aria-label="Lägg till ruta"><span>Lägg till</span><b>+</b></button>' : '');
+        ? `<button type="button" class="obd-cell" data-slot="${i}" aria-label="${label(id)}: byt eller ta bort"><span>${short(id)}</span><b></b></button>`
+        : `<span class="obd-cell"><span>${short(id)}</span><b></b></span>`)).join('')
+        + (plus ? `<button type="button" class="obd-cell ed-plus" data-slot="add" aria-label="Lägg till ruta"><span>${falt.length + 1 >= MAX_FIELDS ? 'Ny' : 'Lägg till'}</span><b>+</b></button>` : '');
       row.style.setProperty('--cells', String(Math.max(1, falt.length + (plus ? 1 : 0))));
       row.insertAdjacentHTML('afterbegin', html);
     }
@@ -703,12 +724,15 @@ export function renderObdDrive() {
       // Text i stället för siffra (farthållare) får mindre stil för att rymmas i cellen
       cells[i].className = /^[a-zåäö]/i.test(f.v) ? 'txt' : '';
       cells[i].innerHTML = `${esc(f.v)}${f.u ? `<small> ${esc(f.u)}</small>` : ''}`;
+      cells[i].parentElement.classList.toggle('needs-obd', FIELDS[id].obd && !hasObd);
     });
     $('d-obdline').innerHTML = '';
   } else {
     row.querySelectorAll('.obd-cell').forEach(c => c.remove());
     delete row.dataset.cells;
   }
+  row.classList.toggle('needs-obd', needsObd);
+  $('d-obdneed').hidden = !needsObd || !on;
   if (on && mode !== 'allt') {
     const gas = fieldValue('gas', s), rpm = fieldValue('varvtal', s);
     $('d-obdline').innerHTML = `gas <b>${esc(gas.v)}${gas.u ? ' ' + esc(gas.u) : ''}</b> · <b>${esc(rpm.v)}</b> rpm`;

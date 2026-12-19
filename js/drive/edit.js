@@ -4,8 +4,8 @@
 // renderObdDrive, updateView och switchInstr i app.js; allt kommer in via ctx.
 import { EDIT_TARGETS, partName, instrPart, thumbMods } from './parts.js';
 import {
-  VIEW_OPTIONS, VIEW_LABELS, FIELDS, FIELD_IDS, normalizeFields, removePart, swapPart, addPart,
-  setField, addField, removeField, partOptions, INSTR_HINTS, editRows, driveLocks,
+  VIEW_OPTIONS, VIEW_LABELS, FIELDS, FIELD_IDS, shownValues, removePart, swapPart, addPart,
+  setField, addField, removeField, partOptions, INSTR_HINTS, editRows, driveLocks, dotsDir,
 } from '../profiles.js';
 
 let ctx = null;
@@ -52,7 +52,10 @@ export function renderEditUi() {
       + (key !== 'instr' ? `<button type="button" data-remove="${key}" aria-label="Ta bort ${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>` : '');
     el.appendChild(tools);
   }
-  $('d-edchips').innerHTML = editRows(v).map(r => {
+  // UI-31: Värden som de visas (utan dosa blir Gas och varvtal till Rutor)
+  const sv = shownValues(v, ctx.hasObd());
+  $('d-edchips').innerHTML = editRows({ ...v, bilvarden: sv.mode }).map(r => {
+    if (r.key === 'bilvarden' && sv.needsObd) r = { ...r, label: `${r.label} · kräver OBD-dosa` };
     if (r.toggle) {
       return `<label class="ed-row"><span>${esc(r.title)}</span>`
         + (r.disabled ? `<b>${esc(r.label)}</b>` : `<input type="checkbox" role="switch" data-toggle="${r.key}"${r.on ? ' checked' : ''}>`)
@@ -105,8 +108,11 @@ export function setFocus(on) {
 /** UI-30: väljaren för en del. Instruktionen väljs i en karusell med miniatyrer, Av står sist. */
 function openPartSheet(key) {
   const { $, esc, driveUi } = ctx;
-  const v = driveUi.view;
-  if (!v || !VIEW_OPTIONS[key]) return;
+  const raw = driveUi.view;
+  if (!raw || !VIEW_OPTIONS[key]) return;
+  // UI-31: valt är det som visas; utan dosa märks Gas och varvtal med att den krävs
+  const noObd = key === 'bilvarden' && !ctx.hasObd();
+  const v = key === 'bilvarden' ? { ...raw, bilvarden: shownValues(raw, ctx.hasObd()).mode } : raw;
   const sheet = $('d-edsheet');
   sheet.dataset.part = key;
   delete sheet.dataset.slot;
@@ -117,7 +123,7 @@ function openPartSheet(key) {
     ? `<button type="button" class="ed-card" role="radio" aria-checked="${o === v.instr}" data-opt="${o}">`
       + `<span class="prof-thumb" data-thumb="${o}" aria-hidden="true"></span>`
       + `<b>${esc(VIEW_LABELS.instr[o])}</b><small>${esc(INSTR_HINTS[o])}</small></button>`
-    : `<button type="button" class="pill" role="radio" aria-checked="${o === v[key]}" data-opt="${o}">${esc(VIEW_LABELS[key][o])}</button>`)).join('');
+    : `<button type="button" class="choice pill" role="radio" aria-checked="${o === v[key]}" data-opt="${o}">${esc(VIEW_LABELS[key][o])}${noObd && o === 'gas' ? '<small> kräver OBD-dosa</small>' : ''}</button>`)).join('');
   box.querySelectorAll('[data-thumb]').forEach(el => renderThumb(el, { ...v, instr: el.dataset.thumb }));
   $('d-edsheet-rm').hidden = true;
   sheet.hidden = false;
@@ -129,7 +135,7 @@ function openPartSheet(key) {
 /** Väljaren för en ruta: vilket fält den visar (slot = index eller 'add'). */
 function openFieldSheet(slot) {
   const { $, esc, driveUi } = ctx;
-  const falt = normalizeFields(driveUi.view?.falt);
+  const falt = shownValues(driveUi.view, ctx.hasObd()).falt;
   const cur = slot === 'add' ? null : falt[slot];
   delete $('d-edsheet').dataset.part;
   $('d-edfields').classList.remove('carousel');
@@ -137,10 +143,16 @@ function openFieldSheet(slot) {
   $('d-edsheet-t').textContent = slot === 'add' ? 'Lägg till ruta' : `Byt ${FIELDS[cur].label.toLowerCase()} mot`;
   $('d-edfields').innerHTML = FIELD_IDS
     .filter(id => slot !== 'add' || !falt.includes(id))
-    .map(id => `<button type="button" class="pill" role="radio" aria-checked="${id === cur}" data-field="${id}">${esc(FIELDS[id].label)}${FIELDS[id].obd ? '<small> OBD</small>' : ''}</button>`).join('');
+    .map(id => `<button type="button" class="choice pill" role="radio" aria-checked="${id === cur}" data-field="${id}">${esc(FIELDS[id].label)}${FIELDS[id].obd ? '<small> kräver OBD-dosa</small>' : ''}</button>`).join('');
   $('d-edsheet-rm').hidden = slot === 'add';
   $('d-edsheet').hidden = false;
   $('d-edfields').querySelector('[aria-checked="true"], .pill')?.focus();
+}
+
+/** UI-31: vyn med de visade rutorna, så att rutans index pekar rätt när standard byts utan dosa. */
+function shownBase(v) {
+  const sv = shownValues(v, ctx.hasObd());
+  return { ...v, bilvarden: sv.mode === 'av' ? v.bilvarden : sv.mode, falt: sv.falt };
 }
 
 function closeFieldSheet() { ctx.$('d-edsheet').hidden = true; }
@@ -213,13 +225,13 @@ export function init(c) {
     const slot = $('d-edsheet').dataset.slot;
     const id = b.dataset.field;
     closeFieldSheet();
-    updateView(v => (slot === 'add' ? addField(v, id) : setField(v, Number(slot), id)));
+    updateView(v => (slot === 'add' ? addField(shownBase(v), id) : setField(shownBase(v), Number(slot), id)));
   });
   $('d-edsheet-rm').addEventListener('click', e => {
     e.stopPropagation();
     const slot = Number($('d-edsheet').dataset.slot);
     closeFieldSheet();
-    updateView(v => removeField(v, slot));
+    updateView(v => removeField(shownBase(v), slot));
   });
   $('d-edsheet-x').addEventListener('click', e => { e.stopPropagation(); closeFieldSheet(); });
   $('d-instr').addEventListener('pointerdown', e => {
@@ -234,7 +246,11 @@ export function init(c) {
     if (Math.abs(dx) >= 50 && Math.abs(dx) > 1.5 * Math.abs(dy) && performance.now() - sw.t < 1000) switchInstr(dx < 0 ? 1 : -1);
   });
   $('d-instr').addEventListener('pointercancel', () => { instrSwipe = null; });
-  $('d-dots').addEventListener('click', () => switchInstr(1));
+  $('d-dots').addEventListener('click', e => {
+    // UI-38: vänster halva förra, höger halva nästa. e.detail === 0: Enter/Space från tangentbordet, så nästa
+    const r = e.currentTarget.getBoundingClientRect();
+    switchInstr(e.detail === 0 ? 1 : dotsDir(e.clientX - r.left, r.width));
+  });
   document.addEventListener('keydown', e => {
     if ($('drive').hidden || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.target.closest?.('input, textarea, select')) return;

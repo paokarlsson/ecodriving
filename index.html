@@ -104,16 +104,17 @@
           <input type="checkbox" id="pv-ask">
         </label>
       </div>
-      <div class="card">
+      <p id="pv-none" class="hint" hidden>Du har inte skickat något.</p>
+      <div class="card" id="pv-id-card">
         <span class="eyebrow">Ditt anonyma ID</span>
         <div class="row-between"><b class="anon-id" id="pv-id">–</b><button class="btn small" id="pv-newid">Byt ID</button></div>
         <small class="hint">Nytt ID gör att ny data inte går att koppla till den gamla.</small>
       </div>
-      <div class="stack">
+      <div class="stack" id="pv-shared-btns">
         <button class="btn" id="pv-export">Hämta en kopia av det jag delat</button>
         <button class="btn danger-outline" id="pv-delete">Ta bort allt jag har delat</button>
       </div>
-      <p class="hint">Körloggar skickas bara när du själv trycker på Skicka, efter en körning eller under Exportera data, och ”Ta bort allt” tar bort dem från servern. Sökningar och rutter (söktexten, din position och målet) går via utvecklarens server till OpenRouteService; servern skickar dem vidare och sparar inget.</p>
+      <p class="hint">Körloggar skickas bara när du själv trycker på Skicka, efter en körning eller under Mina körningar, och ”Ta bort allt” tar bort dem från servern. Sökningar och rutter (söktexten, din position och målet) går via utvecklarens server till OpenRouteService; servern skickar dem vidare och sparar inget.</p>
     </div>
   </section>
 
@@ -151,6 +152,22 @@
       <ul id="favorites" class="list"></ul>
       <h2 class="section-title" id="recent-title" hidden>Senaste</h2>
       <ul id="recents" class="list"></ul>
+      <dialog id="place-sheet" class="sheet" aria-labelledby="ps-title">
+        <form method="dialog">
+          <h2 id="ps-title">Favorit</h2>
+          <p id="ps-addr" class="hint"></p>
+          <label id="ps-name-row">Namn <input id="ps-name" maxlength="24" autocomplete="off" enterkeyhint="done"></label>
+          <div id="ps-icon" class="seg" aria-label="Ikon"></div>
+          <div class="sheet-actions">
+            <button id="ps-save" class="btn primary" value="save">Spara</button>
+            <button id="ps-fav" class="btn" value="fav" hidden>Spara som favorit</button>
+            <button id="ps-del" class="btn danger" value="del">Ta bort</button>
+            <button class="btn" value="cancel">Avbryt</button>
+          </div>
+        </form>
+      </dialog>
+      <h2 class="section-title" id="trips-title" hidden>Mina körningar</h2>
+      <ul id="trips" class="list"></ul>
       <div id="try-card" class="card try" hidden>
         <p><b>Prova en simulerad körning (2 min)</b><br>Se hur appen säger till om att släppa gasen, utan att köra.</p>
         <button class="btn small primary" id="try-sim">Starta simulering</button>
@@ -183,16 +200,21 @@
   <!-- Ruttöversikt -->
   <section class="screen" id="overview" hidden>
     <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="ov-title">Rutt</h1></header>
-    <div class="content">
-      <div class="ov-mapwrap">
-        <canvas id="ov-map" class="map" aria-label="Karta över rutten"></canvas>
-        <ol class="ov-load" id="ov-load" aria-live="polite" hidden></ol>
-        <div class="ov-err" id="ov-err" role="alert" hidden>
-          <p class="ov-err-title">Rutten kunde inte laddas</p>
-          <p id="ov-err-text"></p>
-          <div class="ov-err-btns"><button class="btn primary" id="ov-retry">Försök igen</button><button class="btn" id="ov-free">Kör utan rutt</button></div>
-        </div>
+    <div class="ov-mapwrap">
+      <canvas id="ov-map" class="map" aria-label="Karta över rutten"></canvas>
+      <div class="ov-zoom" id="ov-zoom" hidden>
+        <button class="ov-zbtn" id="ov-zin" aria-label="Zooma in">+</button>
+        <button class="ov-zbtn" id="ov-zout" aria-label="Zooma ut">−</button>
+        <button class="ov-zbtn" id="ov-zreset" aria-label="Återställ kartan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></svg></button>
       </div>
+      <ol class="ov-load" id="ov-load" aria-live="polite" hidden></ol>
+      <div class="ov-err" id="ov-err" role="alert" hidden>
+        <p class="ov-err-title">Rutten kunde inte laddas</p>
+        <p id="ov-err-text"></p>
+        <div class="ov-err-btns"><button class="btn primary" id="ov-retry">Försök igen</button><button class="btn" id="ov-free">Kör utan rutt</button></div>
+      </div>
+    </div>
+    <div class="content">
       <div class="ov-env" id="ov-envwrap" hidden>
         <p class="ov-envlabel"><b>Så fort du kan köra och ändå bara rulla</b> <span id="ov-envnote"></span></p>
         <canvas id="ov-env" aria-label="Så fort du kan köra och ändå bara rulla, längs rutten"></canvas>
@@ -307,6 +329,8 @@
     <p class="brake-badge" id="d-brake" role="status" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M4.5 5.5a10 10 0 0 0 0 13M19.5 5.5a10 10 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M12 8.5v4.5M12 15.6v.1" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span id="d-braketxt"></span></p>
     <!-- UI-18: kvitto på signalen (✓ Rullar, Gas släppt efter x s, Gasen släpptes inte) i visningarna utan ring -->
     <p class="cue-receipt" id="d-receipt" role="status" hidden></p>
+    <!-- B-03: senaste repliken som lästes upp -->
+    <p class="said-line" id="d-said" aria-live="polite" hidden></p>
     <!-- Byt instruktion under körningen: svep åt sidan på instruktionen eller tryck här -->
     <button type="button" class="instr-dots" id="d-dots" aria-label="Byt visning"></button>
 
@@ -320,6 +344,7 @@
     <div class="mod obd-row" id="d-obdrow" aria-live="off" hidden>
       <span class="obd-state" id="d-ebrake" hidden>Motorbroms</span>
       <span id="d-obdline"></span>
+      <small class="obd-need" id="d-obdneed" hidden>kräver OBD-dosa</small>
     </div>
     <div class="mod mod-mini" id="d-miniwrap" hidden>
       <canvas id="d-map" class="drive-map" aria-hidden="true"></canvas>
@@ -371,9 +396,13 @@
         <h2 class="section-title">Signalerna</h2>
         <ol class="sig-list" id="sum-signal-list"></ol>
       </div>
+      <div id="sum-said" hidden>
+        <h2 class="section-title">Det här sades</h2>
+        <ol class="said-list" id="sum-said-list"></ol>
+      </div>
       <div class="card" id="sum-share" hidden>
         <span class="eyebrow">Frivilligt</span>
-        <p><b>Vill du skicka körningen till utvecklaren?</b> Den används bara för att kalibrera appen.</p>
+        <p><b id="sum-share-q">Vill du skicka körningen till utvecklaren?</b> Den används bara för att kalibrera appen.</p>
         <small class="hint">Med GPS följer var du har kört med, även start och mål. Utan GPS tas koordinater, färdriktning, resmål, vägnamn och kartdata bort; fart, höjd, tider, sensordata och OBD-värden följer med. Du kan ta bort allt du skickat under Inställningar → Integritet.</small>
         <div class="row" id="sum-share-btns">
           <button class="btn small" id="sum-send-gps">Skicka med GPS</button>
@@ -382,6 +411,12 @@
         <p id="sum-share-done" hidden></p>
         <button class="btn small ghost" id="sum-share-never">Fråga inte efter körningar</button>
       </div>
+      <details id="sum-dev" class="card" hidden>
+        <summary>För utvecklare</summary>
+        <div class="row"><button class="btn small" id="sum-copy">Kopiera JSON</button><button class="btn small" id="sum-file">Spara fil</button></div>
+        <textarea id="sum-json" class="json-box" readonly aria-label="Körningen som JSON"></textarea>
+      </details>
+      <button class="btn small ghost danger" id="sum-delete" hidden>Radera körningen</button>
     </div>
     <div class="actions">
       <button class="btn" id="sum-back" hidden>Kör tillbaka</button>
@@ -436,6 +471,10 @@
         <fieldset class="opt"><legend>Högsta fart</legend><div class="pills" id="set-maxkmh"></div></fieldset>
         <p class="hint">Lastbil planerar med högst 0,15 g i kurvor, ser 8 km framåt och räknar aldrig med högre fart än fordonets.</p>
       </div>
+      <h2 class="section-title">Vad kostar farten?</h2>
+      <div class="pills" id="set-speedcost-kmh" role="radiogroup" aria-label="Fart"></div>
+      <ul class="speedcost" id="set-speedcost"></ul>
+      <p class="hint" id="set-speedcost-src"></p>
     </div>
   </section>
 
@@ -446,6 +485,7 @@
       <label class="field check">
         <input type="checkbox" id="set-voice"> <span>Röst (annars bara ton)</span>
       </label>
+      <p class="hint" id="set-voice-status" aria-live="polite"></p>
       <button class="btn small" data-test-sound>Testa ljud</button>
     </div>
   </section>
@@ -495,20 +535,23 @@
           <li>Tryck på Anslut och välj dosan i Chromes lista.</li>
         </ol>
         <ul class="obd-test" id="obd-test" hidden></ul>
-        <div class="obd-live" id="obd-live" hidden>
-          <div class="obd-val"><span>Fart</span><b id="obd-kmh">–</b></div>
-          <div class="obd-val"><span>Varvtal</span><b id="obd-rpm">–</b></div>
-          <div class="obd-val wide"><span>Gaspedal <small>tryck lite på gasen för att testa</small></span>
-            <div class="obd-bar"><div id="obd-pedalbar"></div></div><b id="obd-pedal">–</b></div>
-          <div class="obd-val"><span>Kylvätska</span><b id="obd-coolant">–</b></div>
-          <div class="obd-val"><span>Motorlast</span><b id="obd-load">–</b></div>
-          <details class="obd-other wide" id="obd-other-box">
-            <summary>Övrigt <small id="obd-other-n"></small></summary>
-            <dl id="obd-other"></dl>
-          </details>
-        </div>
+        <details class="obd-diag" id="obd-live" hidden>
+          <summary>Diagnostik <small>levande värden</small></summary>
+          <div class="obd-live">
+            <div class="obd-val"><span>Fart</span><b id="obd-kmh">–</b></div>
+            <div class="obd-val"><span>Varvtal</span><b id="obd-rpm">–</b></div>
+            <div class="obd-val wide"><span>Gaspedal <small>tryck lite på gasen för att testa</small></span>
+              <div class="obd-bar"><div id="obd-pedalbar"></div></div><b id="obd-pedal">–</b></div>
+            <div class="obd-val"><span>Kylvätska</span><b id="obd-coolant">–</b></div>
+            <div class="obd-val"><span>Motorlast</span><b id="obd-load">–</b></div>
+            <details class="obd-other wide" id="obd-other-box">
+              <summary>PID:er <small id="obd-other-n"></small></summary>
+              <dl id="obd-other"></dl>
+            </details>
+          </div>
+        </details>
         <label class="field check" id="obd-auto-row" hidden>
-          <input type="checkbox" id="obd-auto"> <span>Anslut automatiskt när körningen startar</span>
+          <input type="checkbox" id="obd-auto"> <span>Anslut automatiskt när appen är öppen</span>
         </label>
         <div class="row">
           <button class="btn small primary" id="obd-connect">Anslut OBD-dosa</button>
@@ -536,7 +579,7 @@
       </div>
       <div class="rows rows-gap">
         <button class="row-item" id="set-sim"><span><b>Simulera körning</b><small>Kör en sparad rutt i körvyn utan GPS</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
-        <button class="row-item" id="set-logs"><span><b>Exportera data (JSON)</b><small>De 10 senaste körningarna</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="row-item" id="set-logs"><span><b>Mina körningar (JSON)</b><small>De 10 senaste körningarna</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
       <button class="btn danger-outline block" id="set-reset">Radera allt i telefonen</button>
     </div>
@@ -554,12 +597,16 @@
     </div>
   </section>
 
-  <!-- Exportera data (körloggar) -->
+  <!-- Mina körningar (körloggar) -->
   <section class="screen" id="logs" hidden>
-    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Exportera data</h1></header>
+    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Mina körningar</h1></header>
     <div class="content">
-      <p class="hint">”Kopiera för analys” ger en kompakt JSON (en mätpunkt var 5:e sekund, alla händelser) som går att klistra in i en chatt. ”Spara fil” ger alla mätpunkter.</p>
-      <p class="hint">”Skicka med GPS” och ”Skicka utan GPS” skickar loggen med rådata till utvecklaren, bara för att kalibrera appen. Utan GPS tas koordinater, färdriktning, resmål, vägnamn och kartdata bort.</p>
+      <div class="card fuel-curve" id="logs-fuel-card" hidden>
+        <h2>Förbrukning efter fart</h2>
+        <canvas id="logs-fuel-canvas" role="img" aria-label=""></canvas>
+        <p class="hint" id="logs-fuel-note"></p>
+      </div>
+      <p class="hint">Tryck på en körning för att se den, skicka den till utvecklaren eller radera den. JSON finns under För utvecklare.</p>
       <ul class="list logs" id="logs-list"></ul>
       <div class="card" id="logs-text-card" hidden>
         <p>Kopieringen gick inte automatiskt. Markera texten och kopiera:</p>

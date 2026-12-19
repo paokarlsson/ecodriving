@@ -4,6 +4,7 @@ import { vehicleSummary, soundSummary, styleSummary, obdStatusSummary } from '..
 import { readShared, deleteShared } from '../upload.js';
 import { keysToWipe, WIPE_QUESTION } from '../wipe.js';
 import { deleteRawDb } from '../rawstore.js';
+import { bleSupported } from '../obd.js';
 
 let ctx = null;
 
@@ -25,7 +26,7 @@ export function renderObdRow() {
   if (!ctx) return;
   const { $, store, obdLink } = ctx;
   const el = $('set-obd-text');
-  if (el) el.textContent = obdStatusSummary({ saved: store.obd, state: obdLink.state, name: obdLink.device?.name });
+  if (el) el.textContent = obdStatusSummary({ saved: store.obd, state: obdLink.state, name: obdLink.device?.name, ble: bleSupported() });
 }
 
 // Huvudsidan är en kort lista; varje rad öppnar en egen skärm (UI-29).

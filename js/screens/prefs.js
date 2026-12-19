@@ -1,16 +1,40 @@
 // Inställningars undersidor: Fordon, Ljud, Körstil, Avancerat och tema. Inga sidoeffekter vid import (UI-33).
 import { curveWord, resetStyle, isStyleDefault } from '../settingsummary.js';
 import { describeModel } from '../calibration.js';
-import { unlockAudio, sounds, speak } from '../audio.js';
+import { unlockAudio, sounds, speak, PRIO, voiceStatus, onVoices } from '../audio.js';
+import { voiceStatusText, VOICE_WAIT_MS } from '../speechq.js';
+import { releaseMessage } from '../drive.js';
 import { isTruck, VEHICLE_KINDS, VEHICLE_NAMES, THEMES, TRUCK } from '../profiles.js';
+import { FuelModel } from '../fuelmodel.js';
+import { choiceGroup, confirmButton } from '../ui/components.js';
+import { SPEED_COST, speedCost, speedCostText, speedCostSource, speedCostShown } from '../speedcost.js';
 
 let ctx = null;
+/** Vald fart i "Vad kostar farten?" (B-05). */
+let costKmh = SPEED_COST.defaultKmh;
 
 /** Ljud. Gör ingenting före init. */
 export function enterSound() {
   if (!ctx) return;
   ctx.$('set-voice').checked = ctx.store.settings.voice;
+  renderVoiceStatus();
 }
+
+/** Visar om telefonen har en svensk röst (UI-39). */
+let voiceRetry = 0;
+function renderVoiceStatus() {
+  if (!ctx) return;
+  const st = voiceStatus();
+  ctx.$('set-voice-status').textContent = voiceStatusText(st);
+  // Utan voiceschanged (t.ex. inga röster installerade) frågar vi igen när väntetiden gått,
+  // så att texten blir "saknas" i stället för "söker…" för alltid.
+  if (st === 'unknown' && !voiceRetry) {
+    voiceRetry = setTimeout(() => { voiceRetry = 0; renderVoiceStatus(); }, VOICE_WAIT_MS + 100);
+  }
+}
+
+/** Testfrasen är samma som under körning: "Släpp gasen, kurva 25". */
+export const TEST_PHRASE = releaseMessage({ target: { kind: 'curve', v: 25 / 3.6 } });
 
 /** Körstil. Gör ingenting före init. */
 export function enterStyle() {
@@ -83,6 +107,7 @@ export function enterVehicle() {
     </button>`).join('');
   const truck = isTruck(p);
   $('set-truck').hidden = !truck;
+  renderSpeedCost();
   if (!truck) return;
   $('set-weight').value = p.vehicle.weightT;
   $('set-weight-out').textContent = `${String(p.vehicle.weightT).replace('.', ',')} t`;
@@ -91,12 +116,33 @@ export function enterVehicle() {
     k => { saveProfile({ ...profile(), vehicle: { ...profile().vehicle, maxKmh: k } }); }, enterVehicle);
 }
 
+/** B-05: vad det sparar att köra 10 km/h långsammare och kostar att köra 10 km/h fortare. */
+function renderSpeedCost() {
+  const { $, store, model, profile, pillGroup } = ctx;
+  const p = profile();
+  const max = isTruck(p) ? p.vehicle.maxKmh : null;
+  const choices = SPEED_COST.choices.filter(k => max == null || k <= max);
+  if (!choices.includes(costKmh)) costKmh = choices[choices.length - 1];
+  pillGroup($('set-speedcost-kmh'), choices.map(k => [k, `${k} km/h`]), costKmh, k => { costKmh = k; }, renderSpeedCost);
+  const r = speedCost(new FuelModel(store.fuelModel, model()), costKmh, { maxKmh: max });
+  const shown = speedCostShown(r.learned, p.vehicle.kind);
+  $('set-speedcost-kmh').hidden = !shown;
+  const ul = $('set-speedcost');
+  ul.textContent = '';
+  ul.hidden = !shown;
+  for (const t of shown ? speedCostText(r) : []) {
+    const li = document.createElement('li');
+    li.textContent = t;
+    ul.append(li);
+  }
+  $('set-speedcost-src').textContent = speedCostSource(r.learned, p.vehicle.kind);
+}
+
 /** Temaväljaren (även på huvudsidan och när systemets tema ändras). Gör ingenting före init. */
 export function renderThemeSettings() {
   if (!ctx) return;
-  const cur = ctx.store.theme;
-  ctx.$('set-theme').innerHTML = THEMES.map(([id, label]) =>
-    `<button type="button" role="radio" aria-checked="${id === cur}" data-t="${id}">${label}</button>`).join('');
+  choiceGroup(ctx.$('set-theme'), THEMES, ctx.store.theme,
+    id => { ctx.store.theme = id; ctx.applyTheme(); }, { className: '' });
 }
 
 /**
@@ -106,6 +152,7 @@ export function renderThemeSettings() {
 export function init(c) {
   ctx = c;
   const { $, store, toast, profile, saveProfile, setVehicle, applyTheme, coastKey } = c;
+  onVoices(renderVoiceStatus); // Chrome laddar rösterna sent
 
   $('set-style-reset').addEventListener('click', () => {
     const prev = store.settings;
@@ -115,21 +162,20 @@ export function init(c) {
   });
   $('set-voice').addEventListener('change', e => { store.settings = { ...store.settings, voice: e.target.checked }; });
 
-  $('set-coast-reset').addEventListener('click', e => {
-    const b = e.currentTarget;
-    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tryck igen för att glömma'; return; }
-    delete b.dataset.sure;
-    b.textContent = 'Glöm inlärda rullningar';
-    const all = { ...(store.coastLearn || {}) };
-    delete all[coastKey()];
-    store.coastLearn = all;
-    renderCoastShow();
-    toast('De inlärda rullningarna är borttagna. Rullprovet gäller.');
+  confirmButton($('set-coast-reset'), {
+    confirmText: 'Tryck igen för att glömma',
+    onConfirm: () => {
+      const all = { ...(store.coastLearn || {}) };
+      delete all[coastKey()];
+      store.coastLearn = all;
+      renderCoastShow();
+      toast('De inlärda rullningarna är borttagna. Rullprovet gäller.');
+    },
   });
   document.querySelectorAll('[data-test-sound]').forEach(b => b.addEventListener('click', () => {
     unlockAudio();
     sounds.release();
-    if (store.settings.voice) setTimeout(() => speak('Släpp gasen, rulla mot ljuset'), 550);
+    if (store.settings.voice) setTimeout(() => speak(TEST_PHRASE, PRIO.release), 550);
   }));
 
   $('set-vehicle').addEventListener('click', e => {
@@ -149,12 +195,4 @@ export function init(c) {
     saveProfile({ ...profile(), vehicle: { ...profile().vehicle, trailer: e.target.checked } });
   });
 
-  $('set-theme').addEventListener('click', e => {
-    const b = e.target.closest('[data-t]');
-    if (!b) return;
-    store.theme = b.dataset.t;
-    applyTheme();
-    renderThemeSettings();
-    $('set-theme').querySelector(`[data-t="${b.dataset.t}"]`)?.focus();
-  });
 }

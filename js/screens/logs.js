@@ -1,58 +1,62 @@
 // Skärmen Körloggar (Inställningar → Övrigt → Körloggar). Inga sidoeffekter vid import (UI-33).
-import { fmtDist } from '../format.js';
 import { sentLabel } from '../upload.js';
+import { emptyState, listRow } from '../ui/components.js';
+import { tripMeta, tripWhen } from '../summary.js';
+import { fuelCurve, fuelTrips, fuelCurveLabel } from '../fuelcurve.js';
+import { drawFuelCurve } from '../fuelcurvegraph.js';
 
 let ctx = null;
+let curvePts = [];
 
-/** Metaraden för en logg i listan, som ren text (escapas av anroparen). */
+/** Metaraden för en körning i listan, som ren text (listRow lägger in den som text). UI-36: datum, sträcka, signaler. */
 export function logMeta(e, { when, sent }) {
-  const dist = e.kind === 'calibration' ? '' : (e.distanceM ? ` · ${fmtDist(e.distanceM)}` : '');
-  return `${when}${dist} · ${e.samples} mätpunkter · ${e.events} händelser`
-    + (e.raw ? ` · rådata: ${e.raw.gps} GPS, ${e.raw.motion} sensorvärden${e.raw.api ? `, ${e.raw.api} API-svar` : ''}` : '')
-    + (sent ? ` · skickad ${sent}` : '');
+  const m = e.kind === 'calibration' ? when : tripMeta(e, when);
+  return m + (sent ? ` · skickad ${sent}` : '');
 }
 
-/** ctx: { $, esc, toast, store, logStore, copyLog, downloadLog, shareLog, sendToDeveloper } från app.js. */
+/** ctx: { $, store, logStore, openTrip } från app.js. */
 export function init(c) { ctx = c; }
 
 export function enter() {
-  const { $, esc, toast, store, logStore, copyLog, downloadLog, shareLog, sendToDeveloper } = ctx;
+  const { $, store, logStore, openTrip } = ctx;
   $('logs-text-card').hidden = true;
   const ul = $('logs-list');
   ul.innerHTML = '';
   const list = logStore.list();
-  if (!list.length) { ul.innerHTML = '<li><span class="pick">Ingen data ännu. Varje körning sparas här.</span></li>'; return; }
+  renderFuelCurve(list);
+  if (!list.length) { emptyState(ul, 'Inga körningar ännu. Varje körning sparas här.'); return; }
+  // UI-36: en rad per körning; ett tryck öppnar sammanfattningen (skicka, JSON, radera)
   for (const e of list) {
-    const li = document.createElement('li');
-    const when = new Date(e.startedAt).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
-    const sent = sentLabel(store.shared, e.id);
-    li.innerHTML = `<span class="log-title">${esc(e.title)}</span>
-      <span class="log-meta">${esc(logMeta(e, { when, sent }))}</span>
-      <span class="log-btns">
-        <button class="btn small primary" data-a="copy">Kopiera för analys</button>
-        <button class="btn small" data-a="file">Spara fil</button>
-        ${navigator.canShare ? '<button class="btn small" data-a="share">Dela</button>' : ''}
-        <button class="btn small ghost danger" data-a="del">Radera</button>
-      </span>
-      <span class="log-btns">
-        <button class="btn small" data-a="send-gps">Skicka med GPS</button>
-        <button class="btn small" data-a="send-nogps">Skicka utan GPS</button>
-      </span>`;
-    li.querySelectorAll('button[data-a]').forEach(b => b.addEventListener('click', async () => {
-      const log = logStore.load(e.id);
-      if (!log) { toast('Loggen gick inte att läsa.', true); return; }
-      const a = b.dataset.a;
-      if (a === 'copy') copyLog(log);
-      if (a === 'file') downloadLog(log);
-      if (a === 'share') shareLog(log);
-      if (a === 'send-gps' || a === 'send-nogps') sendToDeveloper(log, a === 'send-gps', b);
-      if (a === 'del') {
-        if (b.dataset.sure) { logStore.remove(e.id); enter(); }
-        else { b.dataset.sure = '1'; b.textContent = 'Tryck igen för att radera'; }
-      }
-    }));
-    ul.appendChild(li);
+    const meta = logMeta(e, { when: tripWhen(e.startedAt), sent: sentLabel(store.shared, e.id) });
+    ul.appendChild(listRow({ title: e.title, meta, onClick: () => openTrip(e.id) }));
   }
+}
+
+/** B-04: grafen fart mot förbrukning ur alla sparade körningar (utan rullprov). Dold utan körningar. */
+function renderFuelCurve(list) {
+  const { $, logStore } = ctx;
+  const card = $('logs-fuel-card'), canvas = $('logs-fuel-canvas'), note = $('logs-fuel-note');
+  card.hidden = !list.length;
+  if (!list.length) { curvePts = []; return; }
+  const logs = list.filter(e => e.kind !== 'calibration').map(e => logStore.load(e.id)).filter(Boolean);
+  curvePts = fuelCurve(logs);
+  if (curvePts.length >= 2) {
+    canvas.hidden = false;
+    canvas.setAttribute('aria-label', fuelCurveLabel(curvePts));
+    const n = fuelTrips(logs);
+    note.textContent = `Ur ${n} ${n === 1 ? 'körning' : 'körningar'} med OBD-dosa. Kurvan blir säkrare ju mer du kör.`;
+    drawFuelCurve(canvas, curvePts);
+  } else {
+    canvas.hidden = true;
+    canvas.setAttribute('aria-label', '');
+    note.textContent = 'Grafen visas när du har kört med OBD-dosa i några olika farter.';
+  }
+}
+
+/** Ritar om grafen (t.ex. när skärmen vrids) om skärmen är öppen. */
+export function redraw() {
+  if (!ctx || ctx.$('logs').hidden || curvePts.length < 2) return;
+  drawFuelCurve(ctx.$('logs-fuel-canvas'), curvePts);
 }
 
 /** Ritar om listan om skärmen är öppen (efter att en logg skickats). */

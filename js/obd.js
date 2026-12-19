@@ -528,6 +528,14 @@ export async function knownDevice(id) {
   catch { return null; }
 }
 
+/** Ska appen ansluta den sparade dosan av sig själv nu? Bara när den är synlig, utan simulering och när inget försök pågår (B-02). */
+export function shouldAutoConnect({ saved, ble, getDevices, state, visible, sim = false }) {
+  return !!(saved?.auto && saved.id && !saved.manualOff && ble && getDevices && visible && !sim && state === 'off');
+}
+
+/** Väntetid före försök nummer n+1: 2, 4, 8, sedan var 10:e s (dosan får ofta ström först när tändningen slås på). */
+export const retryDelay = n => Math.min(10000, 2000 * 2 ** n);
+
 /**
  * Anslutningen till dosan: ansluter, startar dosan, läser i en slinga och
  * ansluter igen av sig själv om den tappas. onState får
@@ -546,29 +554,56 @@ export class ObdLink {
     this.retry = 0;
     this.retryTimer = null;
     this.error = null;
+    this.adAbort = null;
+    this.onAd = null;
+    this.opening = null;     // pågående försök (löfte), så att annonser och timer inte startar fler samtidigt
+    this.openedAt = 0;       // när senaste försöket startade (ms)
+    this.wasConnected = false; // ansluten sedan connect(): 'lost' betyder då tappad, annars väntar på tändningen
     this.onDisc = () => this.lost(new Error('Anslutningen bröts'));
   }
 
   setState(s) { this.state = s; this.onState(s, this); }
 
   async connect(device) {
-    if (this.device && this.device !== device) this.device.removeEventListener('gattserverdisconnected', this.onDisc);
+    if (this.device && this.device !== device) {
+      this.unwatchPower();
+      this.device.removeEventListener('gattserverdisconnected', this.onDisc);
+    }
+    if (this.device !== device) this.wasConnected = false;
     this.device = device;
     this.wanted = true;
     device.addEventListener('gattserverdisconnected', this.onDisc);
     return this.open();
   }
 
-  async open() {
+  open() {
+    // Ett försök i taget: dosan annonserar flera gånger i sekunden
+    if (this.opening && this.opening.device === this.device) return this.opening;
+    const p = this.openOnce().finally(() => { if (this.opening === p) this.opening = null; });
+    p.device = this.device;
+    this.opening = p;
+    return p;
+  }
+
+  async openOnce() {
     clearTimeout(this.retryTimer);
+    this.openedAt = Date.now();
     this.setState(this.state === 'lost' ? 'lost' : 'connecting');
     try {
       const tr = await bleTransport(this.device);
       this.session = new ElmSession(tr);
       this.setState('testing');
       const info = await this.session.init(step => this.onStep(step));
+      // Kopplades från medan försöket pågick (t.ex. appen i bakgrunden): släpp dosan i stället för att börja läsa
+      if (!this.wanted) {
+        try { this.device?.gatt?.connected && this.device.gatt.disconnect(); } catch { /* redan frånkopplad */ }
+        this.setState('off');
+        return info;
+      }
       this.retry = 0;
       this.error = null;
+      this.unwatchPower();
+      this.wasConnected = true;
       this.setState('connected');
       this.poller = new ObdPoller(this.session, s => this.onSample(s));
       this.poller.loop().catch(e => this.lost(e));
@@ -587,14 +622,41 @@ export class ObdLink {
     if (!this.wanted) { this.setState('off'); return; }
     this.setState('lost');
     clearTimeout(this.retryTimer);
-    // Dosan får ofta ström först när tändningen slås på: försök tätt (2, 4, 8, sedan var 10:e s)
-    const wait = Math.min(10000, 2000 * 2 ** this.retry++);
-    this.retryTimer = setTimeout(() => { if (this.wanted) this.open().catch(() => {}); }, wait);
+    // Dosan får ofta ström först när tändningen slås på: försök tätt, och direkt när den hörs (watchPower)
+    const wait = retryDelay(this.retry++);
+    this.retryTimer = setTimeout(() => { if (this.wanted && !this.opening) this.open().catch(() => {}); }, wait);
+    this.watchPower();
+  }
+
+  /** Lyssnar efter dosans annonser, så att den ansluts direkt när den får ström (där Chrome stöder watchAdvertisements). */
+  watchPower() {
+    const d = this.device;
+    if (!d?.watchAdvertisements || this.adAbort) return;
+    const ac = this.adAbort = new AbortController();
+    // Inte under ett pågående försök, och högst var retryDelay(0) så att en dosa som hörs men inte startar inte ger en tät slinga
+    this.onAd = () => {
+      if (!this.wanted || this.state !== 'lost' || this.opening || Date.now() - this.openedAt < retryDelay(0)) return;
+      this.retry = 0;
+      this.open().catch(() => {});
+    };
+    d.addEventListener('advertisementreceived', this.onAd);
+    // Saknas stödet (flagga) eller avvisas det gäller de vanliga försöken som förut
+    const stop = () => { if (this.adAbort === ac) this.unwatchPower(); };
+    try { d.watchAdvertisements({ signal: ac.signal }).catch(stop); } catch { stop(); }
+  }
+
+  unwatchPower() {
+    this.adAbort?.abort();
+    this.adAbort = null;
+    if (this.onAd) this.device?.removeEventListener('advertisementreceived', this.onAd);
+    this.onAd = null;
   }
 
   disconnect() {
     this.wanted = false;
+    this.wasConnected = false;
     clearTimeout(this.retryTimer);
+    this.unwatchPower();
     this.poller?.stop();
     this.poller = null;
     try { this.device?.gatt?.connected && this.device.gatt.disconnect(); } catch { /* redan frånkopplad */ }

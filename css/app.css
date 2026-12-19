@@ -18,11 +18,8 @@
   --line: #CDBB9C;        /* hairline */
   --accent: #9C3B1B;      /* clay-deep: knappar och liten accenttext */
   --accent-fg: #F4EDE1;
-  --fill: #9C3B1B;        /* "Släpp gasen" som fylld yta */
-  --on-fill: #F4EDE1;
   --clay: #C4562F;
   --teak: #8C5A36;
-  --warn-bg: #E7D9C2;
   --warn-line: #D6A029;
   --danger: #9C3B1B;
   --route: #5B4A38;
@@ -38,7 +35,6 @@
   --paused-ink: #8C5A36;
   --control-line: #857358; /* kanter på knappar, piller, fält och prickar (--line bara för avdelare) */
   --zone-green: #4F5D36;
-  --zone-yellow: #D6A029;
   /* UI-19: körlägenas eget färgsystem, skilt från --accent (knappar). Släpp mot rulla
      och snart mot rulla minst 1,8:1; släpp mot snart skiljs med kulör och form. */
   --state-fri: #4F5D36;    /* oliv */
@@ -50,35 +46,51 @@
   --display: 'Jost', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
   --text: 'Newsreader', Georgia, 'Times New Roman', serif;
   --r-sm: 6px; --r-md: 20px; --r-pill: 999px;
-  --radius: 20px;
+  /* UI-35: fasta palettfärger (ändras inte av mörkt tema) */
+  --c-ink: #241C14; --c-ink-2: #372F27; --c-paper: #F4EDE1; --c-paper-2: #E7D9C2;
+  --c-hair: #CDBB9C; --c-ink-muted: #5B4A38; --c-clay: #C4562F; --c-mustard: #D6A029;
+  /* Vägmärken: lika i båda temana, som riktiga skyltar */
+  --sign-bg: #F4EDE1; --sign-ring: #C4562F; --sign-ink: #241C14; --sign-yellow: #D6A029;
+  --sign-unknown-bg: #E4DED5; --sign-unknown-line: #8A8278; --sign-unknown-ink: #5E574F;
+  /* Kartans måltyper (per tema) */
+  --kind-signals: #8A8278; --kind-stop: #C4562F; --kind-give-way: #D6A029; --kind-roundabout: #8C5A36;
+  --kind-curve: #4F5D36; --kind-limit: #5B4A38; --kind-end: #CDBB9C;
+  /* Typskala i rem (13–22 px vid 16 px rot) och avståndsskala (ännu inte införd överallt) */
+  --fs-xs: .8125rem; --fs-sm: .875rem; --fs-base: .9375rem; --fs-md: 1rem;
+  --fs-lg: 1.0625rem; --fs-xl: 1.125rem; --fs-2xl: 1.25rem; --fs-3xl: 1.375rem;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;
   color-scheme: light;
 }
 /* Mörkt tema (härlett): bläck som bakgrund, senap som accent och fyllnad. */
 :root[data-theme="dark"] {
   --bg: #241C14; --surface: #372F27; --fg: #F4EDE1; --muted: #CDBB9C; --line: #5B4A38;
-  --accent: #D6A029; --accent-fg: #241C14; --fill: #D6A029; --on-fill: #241C14;
-  --warn-bg: #372F27; --warn-line: #D6A029; --danger: #E39672;
+  --accent: #D6A029; --accent-fg: #241C14;
+  --warn-line: #D6A029; --danger: #E39672;
   --route: #E7D9C2; --route-done: #5B4A38; --ring-bg: #372F27;
   --free: #A3B07A; --approach: #D6A029; --release: #C4562F; --paused: #8C5A36;
   --approach-ink: #D6A029; --release-ink: #E0703F; --paused-ink: #BC875B; --control-line: #8E7A5F;
-  --zone-green: #A3B07A; --zone-yellow: #D6A029;
+  --zone-green: #A3B07A;
   --state-fri: #A3B07A; --state-snart: #EFCB6E; --state-slapp: #F29A6A; --state-rulla: #6E7C86;
   --state-over: #F29A6A; --on-state: #241C14;
+  --kind-signals: #B5AC9F; --kind-stop: #E0703F; --kind-give-way: #D6A029; --kind-roundabout: #BC875B;
+  --kind-curve: #A3B07A; --kind-limit: #CDBB9C; --kind-end: #5B4A38;
   color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
+/* UI-43: följer Dynamisk text på iPhone */
+@supports (font: -apple-system-body) { html { font: -apple-system-body; } }
 body {
   background: var(--bg);
   color: var(--fg);
-  font: 17px/1.5 var(--text);
+  font: var(--fs-lg)/1.5 var(--text);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
 /* Körvyn: allt i Jost (omprövning av Stil A, se README) */
 #drive { font-family: var(--display); }
-#drive .eyebrow { font-size: 16px; }
+#drive .eyebrow { font-size: var(--fs-md); }
 [hidden] { display: none !important; }
 a { color: var(--accent); }
 code { font-size: 0.9em; background: var(--surface); padding: 1px 5px; border-radius: var(--r-sm); }
@@ -89,10 +101,10 @@ h2 { font-size: 1.05rem; font-weight: 600; margin: 0 0 6px; }
 b, strong { font-weight: 600; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .eyebrow, .section-title {
-  display: block; font-family: var(--display); font-size: 13px; font-weight: 500;
+  display: block; font-family: var(--display); font-size: var(--fs-xs); font-weight: 500;
   letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted);
 }
-.brand { font-size: 13px; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; color: var(--teak); flex: 1; }
+.brand { font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; color: var(--teak); flex: 1; }
 :root[data-theme="dark"] .brand { color: var(--approach); }
 .spacer { flex: 1; }
 .row-between { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
@@ -110,7 +122,7 @@ b, strong { font-weight: 600; }
 .actions.row2 { flex-direction: row; }
 .actions.row2 .btn { flex: 1; }
 .bar { display: flex; align-items: center; gap: 16px; padding: 16px 24px 8px; min-height: 76px; }
-.bar h1 { flex: 1; font-size: 1.65rem; }
+.bar h1 { flex: 1; font-size: 1.65rem; min-width: 0; overflow-wrap: break-word; hyphens: auto; }
 
 /* Vyer som ska rymmas på en skärm utan skroll (dimensionerat för 360×670).
    Blir det ändå för trångt skrollar bara texten, knapparna ligger kvar. */
@@ -124,17 +136,17 @@ b, strong { font-weight: 600; }
 /* Knappar: piller. Primär = fylld mörk lera, vanlig = bläckkant, ghost = tunn linje. */
 .btn {
   appearance: none; border: 1.5px solid var(--fg); background: transparent; color: var(--fg);
-  font: 500 17px/1.2 var(--display); padding: 12px 24px; border-radius: var(--r-pill);
+  font: 500 var(--fs-lg)/1.2 var(--display); padding: 12px 24px; border-radius: var(--r-pill);
   cursor: pointer; min-height: 56px; text-align: center;
 }
 .btn:active { transform: scale(0.99); }
-.btn:focus-visible, .round-btn:focus-visible, .pill:focus-visible, .link-btn:focus-visible, .row-item:focus-visible {
+.btn:focus-visible, .round-btn:focus-visible, .choice:focus-visible, .pill:focus-visible, .link-btn:focus-visible, .row-item:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;
 }
 .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .btn.ghost { border: 1px solid var(--control-line); }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
-.btn.small { min-height: 44px; padding: 8px 16px; font-size: 15px; }
+.btn.small { min-height: 44px; padding: 8px 16px; font-size: var(--fs-base); }
 .btn.danger { color: var(--danger); }
 .btn.danger-outline { color: var(--danger); border-color: var(--danger); }
 .btn:disabled { opacity: 0.5; cursor: default; }
@@ -148,13 +160,13 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .round-btn.fill svg { width: 22px; height: 22px; }
 .link-btn {
   appearance: none; border: 0; background: none; padding: 8px 0; cursor: pointer;
-  font: 500 15px var(--display); color: var(--accent); text-align: left;
+  font: 500 var(--fs-base) var(--display); color: var(--accent); text-align: left;
 }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .stack { display: grid; gap: 8px; margin: 16px 0; }
 
 .logo { width: 56px; height: 56px; color: var(--clay); margin: 16px 0 8px; }
-.lead { font-size: 17px; line-height: 26px; margin: 8px 0 16px; }
+.lead { font-size: var(--fs-lg); line-height: 1.55; margin: 8px 0 16px; }
 .card {
   background: var(--surface); border: 0; border-radius: var(--r-md);
   padding: 16px 24px; margin: 12px 0;
@@ -169,20 +181,27 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .card.warn { background: var(--surface); border-left: 4px solid var(--warn-line); }
 .card .btn + .btn { margin-left: 6px; }
 .card .eyebrow { margin-bottom: 8px; }
-ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; font-size: 15px; line-height: 22px; }
-.hint { color: var(--muted); font-size: 14px; line-height: 22px; }
+ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; font-size: var(--fs-base); line-height: 1.45; }
+.hint { color: var(--muted); font-size: var(--fs-sm); line-height: 1.55; }
 .section-title { margin: 32px 0 8px; }
 
 .field { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; }
 .field > span { font-family: var(--display); font-weight: 500; display: flex; justify-content: space-between; gap: 8px; }
-.field small { color: var(--muted); font-size: 14px; line-height: 20px; }
+.field small { color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
 .field input[type=text], .search input {
-  font: 17px var(--text); padding: 0 16px; height: 52px; border-radius: var(--r-sm); border: 1px solid var(--control-line);
+  font: var(--fs-lg) var(--text); padding: 0 16px; height: 52px; border-radius: var(--r-sm); border: 1px solid var(--control-line);
   background: var(--surface); color: var(--fg); width: 100%; min-width: 0;
 }
 .field.check { flex-direction: row; align-items: center; gap: 12px; }
 .field.check input, .row-item input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--accent); flex: none; }
 .field.range input { width: 100%; accent-color: var(--accent); }
+/* UI-38: reglagen har 44 px träffyta och ett runt tumgrepp på 28 px */
+.field.range input[type=range] { -webkit-appearance: none; appearance: none; height: 44px; margin: 0; background: transparent; cursor: pointer; }
+.field.range input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--control-line); }
+.field.range input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -11px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); }
+.field.range input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--control-line); }
+.field.range input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); }
+.field.range input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
 .status { padding: 12px 16px; border-radius: var(--r-sm); margin-top: 8px; font-family: var(--display); font-weight: 500; }
 .status.ok { background: color-mix(in srgb, var(--free) 16%, transparent); color: var(--free); }
 .status.err { background: color-mix(in srgb, var(--danger) 13%, transparent); color: var(--danger); }
@@ -222,7 +241,7 @@ body { --cut: var(--bg); }
 .veh-pill {
   appearance: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px 0 12px; flex: none;
   border: 1px solid var(--control-line); border-radius: var(--r-pill); background: transparent; color: var(--fg);
-  font: 500 15px var(--display); cursor: pointer;
+  font: 500 var(--fs-base) var(--display); cursor: pointer;
 }
 .veh-pill svg { height: 18px; width: auto; }
 #home .brand { white-space: nowrap; min-width: 0; }
@@ -245,8 +264,8 @@ body { --cut: var(--bg); }
 .offline { margin: 0 0 8px; }
 .cu-preview { display: flex; gap: 16px; padding: 16px; border-radius: var(--r-md); background: var(--surface); margin-top: 16px; }
 .prof-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.prof-info b { font-size: 18px; }
-.prof-info span { font-size: 14px; line-height: 20px; color: var(--muted); }
+.prof-info b { font-size: var(--fs-xl); }
+.prof-info span { font-size: var(--fs-sm); line-height: 1.4; color: var(--muted); }
 .prof-info .link-btn, .prof-info .btn { margin-top: auto; align-self: flex-start; }
 .cu-preview .btn { margin-top: 8px; }
 
@@ -256,8 +275,8 @@ body { --cut: var(--bg); }
   background: var(--bg); padding: 6px; display: flex; flex-direction: column; gap: 4px; overflow: hidden;
 }
 .prof-thumb.big { width: 76px; height: 140px; }
-.prof-thumb.dark { background: #241C14; border-color: #5B4A38; --tf: #F4EDE1; --ta: #D6A029; --tl: #5B4A38; --td: #372F27; }
-.prof-thumb { --tf: #241C14; --ta: #C4562F; --tl: #CDBB9C; --td: #E7D9C2; }
+.prof-thumb.dark { background: var(--c-ink); border-color: var(--c-ink-muted); --tf: var(--c-paper); --ta: var(--c-mustard); --tl: var(--c-ink-muted); --td: var(--c-ink-2); }
+.prof-thumb { --tf: var(--c-ink); --ta: var(--c-clay); --tl: var(--c-hair); --td: var(--c-paper-2); }
 .prof-thumb i { display: block; border-radius: 2px; background: var(--tl); flex: none; }
 .prof-thumb .t-top { height: 6px; width: 60%; background: var(--tf); }
 .prof-thumb .t-main { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: none; }
@@ -265,22 +284,25 @@ body { --cut: var(--bg); }
 .prof-thumb .t-block { width: 100%; height: 100%; border-radius: 4px; background: var(--ta); }
 .prof-thumb .t-tl { width: 100%; height: 100%; background: linear-gradient(var(--ta), var(--ta)) 30% 30% / 4px 40% no-repeat, linear-gradient(var(--tl), var(--tl)) 30% 0 / 2px 100% no-repeat; }
 .prof-thumb .t-map { width: 100%; height: 100%; border-radius: 4px; background: linear-gradient(115deg, transparent 45%, var(--ta) 45% 52%, transparent 52%), var(--td); }
-.prof-thumb .t-meter { width: 80%; aspect-ratio: 2 / 1; border-radius: 999px 999px 0 0; border: 4px solid var(--td); border-bottom: 0; border-left-color: var(--ta); background: none; }
+.prof-thumb .t-meter { width: 80%; aspect-ratio: 2 / 1; border-radius: var(--r-pill) var(--r-pill) 0 0; border: 4px solid var(--td); border-bottom: 0; border-left-color: var(--ta); background: none; }
 .prof-thumb .t-zon { width: 100%; height: 100%; background: linear-gradient(160deg, transparent 48%, var(--ta) 48% 56%, transparent 56%), var(--td); border-radius: 4px; }
-.prof-thumb .t-light { width: 60%; height: 100%; border-radius: 6px; background: radial-gradient(circle at 50% 30%, var(--ta) 22%, transparent 23%), var(--td); }
+.prof-thumb .t-light { width: 60%; height: 100%; border-radius: var(--r-sm); background: radial-gradient(circle at 50% 30%, var(--ta) 22%, transparent 23%), var(--td); }
 .prof-thumb .t-mod { height: 8px; background: var(--td); }
 .prof-thumb .t-foot { height: 3px; }
 
 /* Anpassa */
 fieldset.opt { border: 0; padding: 0; margin: 24px 0 0; }
-fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); padding: 0; margin-bottom: 8px; }
+fieldset.opt legend { font: 500 var(--fs-xs) var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); padding: 0; margin-bottom: 8px; }
 .pills { display: flex; flex-wrap: wrap; gap: 8px; }
 .pill {
   appearance: none; min-height: 44px; padding: 0 16px; border-radius: var(--r-pill); cursor: pointer;
-  border: 1px solid var(--control-line); background: transparent; color: var(--fg); font: 500 15px var(--display);
+  border: 1px solid var(--control-line); background: transparent; color: var(--fg); font: 500 var(--fs-base) var(--display);
 }
-.pill[aria-checked="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+/* Valt tillstånd för alla val (UI-34b): piller, temasegment och Anpassa i körvyn. .pill och .seg button ger bara formen. */
+.choice[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .truck-box { margin-top: 16px; padding: 8px 16px 16px; border-radius: var(--r-md); background: var(--surface); }
+.speedcost { margin: 8px 0 0; padding-left: 1.1em; }
+.speedcost li { margin: 6px 0; line-height: 1.4; overflow-wrap: anywhere; }
 
 /* Fordon och tema i inställningar */
 .section-title.first { margin-top: 8px; }
@@ -288,7 +310,7 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .vrow {
   appearance: none; display: grid; grid-template-columns: minmax(0, 1fr) auto 28px; align-items: center; gap: 14px;
   width: 100%; min-height: 64px; padding: 10px 16px 10px 18px; border: 0; border-top: 1px solid var(--line);
-  background: transparent; color: var(--fg); text-align: left; cursor: pointer; font: 500 17px/1.2 var(--display);
+  background: transparent; color: var(--fg); text-align: left; cursor: pointer; font: 500 var(--fs-lg)/1.2 var(--display);
 }
 .vrow:first-child { border-top: 0; }
 .vrow svg.art { height: 26px; width: auto; justify-self: end; }
@@ -299,10 +321,9 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .vrow[aria-checked="true"] .dot svg { opacity: 1; }
 .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--control-line); border-radius: var(--r-pill); }
 .seg button {
-  appearance: none; border: 0; background: transparent; color: var(--fg); font: 500 15px/1.15 var(--display);
+  appearance: none; border: 0; background: transparent; color: var(--fg); font: 500 var(--fs-base)/1.15 var(--display);
   min-height: 44px; padding: 4px 6px; border-radius: var(--r-pill); cursor: pointer;
 }
-.seg button[aria-checked="true"] { background: var(--accent); color: var(--accent-fg); }
 .rows.rows-gap { margin-top: 24px; }
 
 /* Rader i inställningar och integritet */
@@ -314,8 +335,8 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 }
 .row-item:last-child { border-bottom: 1px solid var(--line); }
 .row-item > span { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.row-item b { font-size: 17px; font-weight: 500; }
-.row-item small { font-size: 14px; line-height: 20px; color: var(--muted); }
+.row-item b { font-size: var(--fs-lg); font-weight: 500; }
+.row-item small { font-size: var(--fs-sm); line-height: 1.4; color: var(--muted); }
 /* Rad med en knapp bredvid (Ljud och röst · Testa) */
 .row-split { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); }
 .row-split > .row-item { flex: 1; min-width: 0; width: auto; border-top: 0; border-bottom: 0; }
@@ -323,22 +344,27 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .row-split > .btn { flex: none; min-height: 44px; }
 /* Tema som kompakt rad: etikett till vänster, val till höger */
 .row-theme { padding: 8px 0; min-height: 60px; }
-.row-theme > .row-label { flex: 1; min-width: 0; font: 500 17px/22px var(--display); }
+.row-theme > .row-label { flex: 1; min-width: 0; font: 500 var(--fs-lg)/1.3 var(--display); }
 .row-theme > .seg { flex: none; grid-template-columns: repeat(3, auto); }
-.row-theme > .seg button { font-size: 14px; padding: 4px 10px; }
+.row-theme > .seg button { font-size: var(--fs-sm); padding: 4px 10px; }
+/* UI-43: vid stor text bryts temaväljaren till en egen rad under 'Tema' */
+.row-theme { flex-wrap: wrap; row-gap: 8px; }
+.row-theme > .seg { flex: 0 1 auto; max-width: 100%; }
+.row-theme > .seg button { min-width: 0; overflow-wrap: anywhere; }
 /* Huvudsidan i Inställningar ska få plats på en skärm */
 #settings .rows { margin: 4px 0 8px; }
 #settings .row-item { padding: 6px 0; min-height: 52px; }
 #settings .row-item > span { gap: 0; }
-#settings .row-item b { line-height: 22px; }
-#settings .row-item small { line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* UI-43: enhetslös radhöjd och radbrytning, så att titel och undertext inte överlappar vid stor text */
+#settings .row-item b { line-height: 1.3; overflow-wrap: anywhere; hyphens: auto; }
+#settings .row-item small { line-height: 1.3; white-space: normal; overflow-wrap: break-word; }
 #settings .row-theme { padding: 4px 0; min-height: 52px; }
 #settings .section-title { margin-top: 12px; }
 #settings .hint { margin: 8px 0 0; }
 #settings .row-theme > .seg { padding: 2px; }
 #set-reset { width: 100%; margin-top: 32px; min-height: 48px; }
 #set-style-reset { margin-top: 16px; }
-.anon-id { font-size: 20px; letter-spacing: .06em; }
+.anon-id { font-size: var(--fs-2xl); letter-spacing: .06em; }
 
 /* Samtycke */
 
@@ -346,12 +372,37 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .list { list-style: none; padding: 0; margin: 4px 0; }
 .list li { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); margin: 0; padding: 0; }
 .list li:last-child { border-bottom: 1px solid var(--line); }
-.list li > button.pick, .list li > span.pick {
-  flex: 1; text-align: left; background: none; border: 0; color: inherit; font: 17px var(--text);
+/* Listrad (listRow): .pick är knapp eller textrad, .meta en grå rad under, .del ett × till höger */
+.list-row > .pick {
+  flex: 1; text-align: left; background: none; border: 0; color: inherit; font: var(--fs-lg) var(--text);
   padding: 14px 0; cursor: pointer; min-width: 0; overflow-wrap: anywhere;
 }
-.list li > button.pick .meta { display: block; margin-top: 2px; font-size: 14px; color: var(--muted); }
-.list li > button.del { background: none; border: 0; color: var(--muted); font-size: 1.3rem; padding: 0 8px; cursor: pointer; min-height: 44px; min-width: 44px; }
+.list-row .pick .meta { display: block; margin-top: 2px; font-size: var(--fs-sm); color: var(--muted); }
+.list-row > button.del { background: none; border: 0; color: var(--muted); font-size: 1.3rem; padding: 0 8px; cursor: pointer; min-height: 44px; min-width: 44px; }
+/* UI-44: ikon före titeln, avstånd till höger, stjärna (toggle) och ⋯ (Ändra) */
+.list-row .row-icon { flex: none; width: 24px; text-align: center; font-size: 1.2rem; color: var(--muted); }
+.list-row > .aside { flex: none; white-space: nowrap; font-size: var(--fs-sm); color: var(--muted); }
+.list-row > button.star, .list-row > button.more {
+  flex: none; background: none; border: 0; color: var(--muted); font-size: 1.3rem; padding: 0 8px; cursor: pointer;
+  min-height: 44px; min-width: 44px; border-radius: var(--r-sm);
+}
+.list-row > button.star[aria-pressed="true"] { color: var(--accent); }
+.list-row > button.star:focus-visible, .list-row > button.more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Ändra-dialogen (UI-44): ett blad nerifrån på mobil */
+dialog.sheet {
+  margin: auto auto 0; width: 100%; max-width: 520px; box-sizing: border-box;
+  background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-bottom: 0;
+  border-radius: var(--r-md) var(--r-md) 0 0; padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+}
+dialog.sheet::backdrop { background: color-mix(in srgb, var(--c-ink) 55%, transparent); }
+dialog.sheet h2 { margin: 0 0 4px; font-family: var(--display); }
+dialog.sheet label { display: block; margin: 12px 0; }
+dialog.sheet input {
+  display: block; width: 100%; box-sizing: border-box; margin-top: 4px; height: 52px; padding: 0 16px;
+  font: var(--fs-lg) var(--text); border-radius: var(--r-sm); border: 1px solid var(--control-line); background: var(--surface); color: var(--fg);
+}
+dialog.sheet .seg { margin: 8px 0 16px; }
+dialog.sheet .sheet-actions { display: flex; flex-direction: column; gap: 8px; }
 
 .map {
   width: 100%; height: 300px; display: block;
@@ -359,16 +410,25 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 }
 .ov-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; margin: 12px 0 2px; }
 .ov-stat { background: var(--surface); border-radius: var(--r-md); padding: 8px 10px; min-width: 0; }
-.ov-stat b { display: block; font: 600 23px/1.1 var(--display); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ov-stat span { display: block; font-size: 14px; line-height: 1.25; color: var(--muted); }
+.ov-stat b { display: block; font: 600 1.4375rem/1.1 var(--display); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ov-stat span { display: block; font-size: var(--fs-sm); line-height: 1.25; color: var(--muted); }
 #overview .bar h1 { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#overview .content { display: flex; flex-direction: column; padding-bottom: 0; }
+#overview .content { display: flex; flex-direction: column; padding-top: 0; padding-bottom: 0; flex: 0 1 auto; }
+/* UI-41: kartan är ett eget barn till #overview, så att den kan stå i egen kolumn liggande */
+#overview > .ov-mapwrap { margin: 8px 24px 0; flex: 1 1 0; min-height: 150px; }
 /* UI-25: kartytan bär checklistan under laddning och felkortet */
 .ov-mapwrap { position: relative; flex: 1; min-height: 150px; display: flex; }
 .ov-mapwrap .map { flex: 1; height: auto; min-height: 150px; min-width: 0; }
+/* UI-37: zoom och panorering i ruttöversikten */
+#ov-map { touch-action: none; cursor: grab; }
+.ov-zoom { position: absolute; right: 8px; bottom: 8px; z-index: 1; display: flex; flex-direction: column; gap: 6px; }
+.ov-zoom[hidden] { display: none; }
+.ov-zbtn { width: 44px; height: 44px; padding: 0; border-radius: var(--r-md); background: var(--bg); color: var(--fg); border: 1px solid var(--control-line); font: 600 var(--fs-3xl)/1 var(--display); display: grid; place-items: center; }
+.ov-zbtn:disabled { opacity: .45; }
+.ov-zbtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ov-load {
   position: absolute; left: 10px; top: 10px; margin: 0; padding: 8px 12px; list-style: none;
-  background: var(--surface); border-radius: var(--r-md); font-size: 15px; line-height: 1.6;
+  background: var(--surface); border-radius: var(--r-md); font-size: var(--fs-base); line-height: 1.6;
 }
 .ov-load li { white-space: nowrap; display: flex; align-items: center; gap: 8px; }
 .ov-load li > i { width: 18px; text-align: center; font-style: normal; flex: none; }
@@ -384,18 +444,29 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .ov-err .ov-err-title { font-weight: 600; font-size: 1.1rem; }
 .ov-err-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .ov-err-btns .btn { min-height: 44px; flex: 1 1 auto; }
-#overview .hint { font-size: 14px; margin: 2px 0; line-height: 1.35; }
+#overview .hint { font-size: var(--fs-sm); margin: 2px 0; line-height: 1.35; }
 .ov-env { margin-top: 10px; }
-.ov-envlabel { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
+.ov-envlabel { margin: 0 0 4px; font-size: var(--fs-sm); color: var(--muted); }
 .ov-envlabel b { color: var(--fg); font-weight: 600; }
 #ov-env { width: 100%; height: 130px; display: block; background: var(--surface); border-radius: var(--r-md); }
-#overview .legend { font-size: 14px; gap: 2px 12px; margin: 4px 0; }
+#overview .legend { font-size: var(--fs-sm); gap: 2px 12px; margin: 4px 0; }
 #overview .actions { flex-direction: row; }
 #overview .actions .btn { flex: 1; }
 #overview .actions .btn.ghost { flex: 0 0 auto; }
 .legend { list-style: none; padding: 0; margin: 8px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
 .legend li { display: flex; align-items: center; gap: 8px; }
-.legend i { width: 12px; height: 12px; border-radius: 6px; display: inline-block; flex: none; }
+.legend i { width: 12px; height: 12px; border-radius: var(--r-sm); display: inline-block; flex: none; }
+/* UI-37: teckenförklaringens ikoner har samma former som kartans markörer */
+.legend i.mk { background: var(--c); border-radius: 0; }
+.legend i.mk-circle { border-radius: 50%; }
+.legend i.mk-octagon { clip-path: polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%); }
+.legend i.mk-triangle { clip-path: polygon(0 0,100% 0,50% 100%); }
+.legend i.mk-diamond { clip-path: polygon(50% 0,100% 50%,50% 100%,0 50%); }
+.legend i.mk-signal { background: var(--kind-signals); border-radius: 3px; width: 10px; }
+.legend i.mk-limit { background: var(--sign-bg); border-radius: 50%; box-shadow: inset 0 0 0 3px var(--sign-ring); }
+.legend i.mk-start { background: var(--accent); color: var(--bg); border-radius: 50%; width: 16px; height: 16px; font: 600 10px Jost, system-ui, sans-serif; line-height: 1.6; text-align: center; font-style: normal; }
+.legend i.mk-flag { background: none; width: 12px; height: 16px; border-left: 2px solid var(--fg); position: relative; }
+.legend i.mk-flag::after { content: ''; position: absolute; left: 0; top: 0; width: 10px; height: 8px; background: var(--fg); clip-path: polygon(0 0,100% 50%,0 100%); }
 
 /* ---------- Körvyn ----------
    Huvud, instruktion (tar resten av höjden) och profilens moduler under. */
@@ -414,17 +485,17 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 #d-edit[aria-pressed="true"] .ed-done { display: inline; stroke-width: 2.2; }
 .speed-now { display: flex; align-items: baseline; gap: 4px; font: 600 44px/46px var(--display); font-variant-numeric: tabular-nums; transition: color 0.2s; }
 .drive.small-speed .speed-now { font-size: 28px; line-height: 32px; }
-.speed-now small { font: 400 16px var(--display); color: var(--muted); }
+.speed-now small { font: 400 var(--fs-md) var(--display); color: var(--muted); }
 .speed-now.over, .ring-speed.over { color: var(--state-over); outline: 3px solid var(--state-over); outline-offset: 2px; border-radius: var(--r-sm); }
 /* UI-19: överskottet ('+9') bredvid farten, så att för fort syns med form och inte bara färg */
-.speed-over { font: 600 20px var(--display); color: var(--state-over); margin-left: 4px; }
+.speed-over { font: 600 var(--fs-2xl) var(--display); color: var(--state-over); margin-left: 4px; }
 .speed-over[hidden] { display: none; }
 /* UI-19: överskottet (+N) tar enhetens plats så att det inte klipps i den smala fartrutan. */
 .speed-now.over small { display: none; }
-.drive-top > .speed-now .speed-over { font-size: 16px; margin-left: 0; }
+.drive-top > .speed-now .speed-over { font-size: var(--fs-md); margin-left: 0; }
 /* UI-07: i helskärm med ringen står farten under ringen */
 .ring-speed { display: none; justify-content: center; align-items: baseline; gap: 4px; margin-top: 8px; font: 600 44px/46px var(--display); font-variant-numeric: tabular-nums; transition: color 0.2s; }
-.ring-speed small { font: 400 16px var(--display); color: var(--muted); }
+.ring-speed small { font: 400 var(--fs-md) var(--display); color: var(--muted); }
 .signs { grid-area: signs; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
 .signs .obd-chip { margin-left: auto; }
 /* Smal skärm: skyltarna får en egen rad under. Raden har fast höjd, så att
@@ -441,37 +512,55 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
   .drive-btns { justify-self: end; }
 }
 @media (max-width: 380px) { .screen.drive { padding-left: 16px; padding-right: 16px; } }
-.sign-limit {
-  flex: none; width: 44px; height: 44px; border-radius: 50%; background: #F4EDE1; color: #241C14;
-  border: 5px solid #C4562F; display: flex; align-items: center; justify-content: center;
-  font: 600 17px var(--display); font-variant-numeric: tabular-nums;
+/* UI-43: stor text (data-text sätts av js/ui/textscale.js) på smal skärm: farten får
+   inte plats bredvid knapparna, så samma uppdelning som under 339 px. */
+@media (max-width: 479px) {
+  /* Knapparna på egen rad, farten och gränsskylten bredvid varandra under dem */
+  :root[data-text] .drive-top { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "btns btns" "speed signs"; }
+  :root[data-text] .drive-btns { justify-self: end; }
+  /* Vyn skrollar inte (foten med resmålet ska alltid synas): nästa mål blir tätare och
+     vid 200 % visas Värden bara i liggande läge, så att instruktionen får plats. */
+  :root[data-text] .mod-next { padding: 8px 16px; gap: 0 12px; }
+  :root[data-text] .next-arrow { display: none; }
+  :root[data-text] :is(.next-t, .next-d) { font-size: var(--fs-xl); line-height: 1.25; }
+  :root[data-text="xl"] #drive:not(.focus):not(.editing) > #d-obdrow { display: none; }
 }
-.drive.small-speed .sign-limit { width: 36px; height: 36px; border-width: 4px; font-size: 16px; }
+.sign-limit {
+  flex: none; width: auto; height: auto; min-width: max(44px, 2.5em); min-height: max(44px, 2.5em); padding: 0 .15em; box-sizing: border-box;
+  border-radius: 50%; background: var(--sign-bg); color: var(--sign-ink);
+  border: 5px solid var(--sign-ring); display: flex; align-items: center; justify-content: center;
+  font: 600 var(--fs-lg) var(--display); font-variant-numeric: tabular-nums;
+}
+.drive.small-speed .sign-limit { min-width: max(36px, 2.25em); min-height: max(36px, 2.25em); border-width: 4px; font-size: var(--fs-md); }
 /* UI-20: okänd gräns (grå skylt med ?) och prick medan vägdata hämtas */
-.sign-limit.unknown { background: #E4DED5; border-color: #8A8278; color: #5E574F; }
+.sign-limit.unknown { background: var(--sign-unknown-bg); border-color: var(--sign-unknown-line); color: var(--sign-unknown-ink); }
 .osm-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .6; animation: osmdot 1.2s ease-in-out infinite; align-self: center; }
 .osm-dot[hidden] { display: none; }
 @keyframes osmdot { 50% { opacity: .15; } }
 @media (prefers-reduced-motion: reduce) { .osm-dot { animation: none; } }
 .sign-curve {
-  flex: none; min-width: 44px; height: 44px; border-radius: var(--r-sm); background: #D6A029; color: #241C14;
+  flex: none; min-width: 44px; height: 44px; border-radius: var(--r-sm); background: var(--sign-yellow); color: var(--sign-ink);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   padding: 2px 6px; line-height: 1; font-family: var(--display);
 }
 .sign-curve svg { width: 14px; height: 14px; }
 .sign-curve.left svg { transform: scaleX(-1); }
-.sign-curve b { font-size: 18px; font-variant-numeric: tabular-nums; }
-.truck-chip { padding: 4px 10px; border-radius: var(--r-sm); white-space: nowrap; background: #D6A029; color: #241C14; font: 600 16px var(--display); }
+.sign-curve b { font-size: var(--fs-xl); font-variant-numeric: tabular-nums; }
+.truck-chip { padding: 4px 10px; border-radius: var(--r-sm); white-space: nowrap; background: var(--sign-yellow); color: var(--sign-ink); font: 600 var(--fs-md) var(--display); }
 #d-sound .snd-off { display: none; }
 #d-sound[aria-pressed="true"] .snd-on { display: none; }
 #d-sound[aria-pressed="true"] .snd-off { display: inline; }
-.preview-note { margin: -8px 0 0; font: 500 16px var(--display); color: var(--accent); }
+/* UI-39: webbläsaren har stängt av ljudet; ett tryck slår på det igen */
+#d-sound.blocked { background: var(--state-over); color: var(--on-state); }
+#d-sound.blocked .snd-on { display: none; }
+#d-sound.blocked .snd-off { display: inline; }
+.preview-note { margin: -8px 0 0; font: 500 var(--fs-md) var(--display); color: var(--accent); }
 /* UI-04: i fart visas bara ljud och ✕ */
 #drive.moving #d-full, #drive.moving #d-edit { display: none; }
 /* Neutral simuleringsbricka i stället för en röd rad */
 .preview-note.sim-badge { justify-self: start; align-self: flex-start; width: fit-content; margin: -4px 0 0;
-  padding: 2px 8px; border: 1px solid var(--control-line); border-radius: 999px;
-  font: 600 16px var(--display); letter-spacing: .06em; color: var(--muted); }
+  padding: 2px 8px; border: 1px solid var(--control-line); border-radius: var(--r-pill);
+  font: 600 var(--fs-md) var(--display); letter-spacing: .06em; color: var(--muted); }
 
 .instr { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
 .instr > * { flex: none; }
@@ -486,16 +575,23 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .gps-note {
   flex: none; align-self: center; margin: -8px 0; max-width: 100%;
   padding: 6px 14px; border-radius: var(--r-pill); background: var(--fg); color: var(--bg);
-  font: 600 16px var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+  font: 600 var(--fs-md) var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
 }
 .gps-note[hidden] { display: none; }
 .instr-dots {
-  align-self: center; flex: none; display: flex; gap: 8px; margin: -12px 0 -8px; padding: 8px 16px;
+  /* UI-38: träffytan är 44 px hög; de negativa marginalerna håller platsen i flödet som förut */
+  align-self: center; flex: none; display: flex; gap: 8px; justify-content: center; align-items: center;
+  min-height: 44px; min-width: 144px; margin: -23px 0 -19px; padding: 0 16px; position: relative; z-index: 1;
   background: none; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
 .instr-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--control-line); transition: width .18s, background .18s; }
 .instr-dots i.on { width: 18px; background: var(--accent); }
 .instr-dots:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+/* UI-15: visningens namn en kort stund i prickarnas rad (switchInstr); antalet prickar ändras inte */
+.instr-dots[data-label]::after {
+  content: attr(data-label); position: absolute; left: 100%; white-space: nowrap; pointer-events: none;
+  font: 600 var(--fs-xs) var(--display); color: var(--muted);
+}
 
 /* UI-19: körskärmens läge (data-state, driveState i js/drivestate.js) ger lägesfärgen --sc
    som ring, block, tidslinje och karta delar. Bara släpp fyller ytan. */
@@ -525,17 +621,22 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .screen.drive[data-state="rulla"] .ring-main { color: var(--sc); }
 .ring-sub { font: 600 calc(var(--d) * 0.2) / 1 var(--display); letter-spacing: -0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ring-sub:empty { display: none; }
-.ring-note { font-size: max(16px, calc(var(--d) * 0.055)); line-height: 1.3; color: var(--muted); max-width: 100%; }
+.ring-note { font-size: max(var(--fs-md), calc(var(--d) * 0.055)); line-height: 1.3; color: var(--muted); max-width: 100%; }
 /* UI-06: fylld bricka "broms kan behövas" med skäl, under instruktionen */
 .brake-badge { align-self: center; display: flex; align-items: center; gap: 8px; margin: 6px 0 0; padding: 8px 14px;
-  border-radius: 20px; background: var(--danger); color: var(--bg); font: 600 20px/1.2 var(--display); max-width: 100%; text-align: left; text-wrap: balance; }
+  border-radius: var(--r-md); background: var(--danger); color: var(--bg); font: 600 var(--fs-2xl)/1.2 var(--display); max-width: 100%; text-align: left; text-wrap: balance; }
 .brake-badge[hidden] { display: none; }
-.cue-receipt { align-self: center; margin: 6px 0 0; font: 600 16px var(--display); color: var(--free); }
+.cue-receipt { align-self: center; margin: 6px 0 0; font: 600 var(--fs-md) var(--display); color: var(--free); }
 .cue-receipt[hidden] { display: none; }
 .cue-receipt.late { color: var(--release-ink); }
 .cue-receipt.muted { color: var(--muted); font-weight: 500; }
+.said-line { align-self: center; max-width: 100%; margin: 4px 12px 0; font: 500 var(--fs-sm) var(--display); color: var(--muted); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.said-line[hidden] { display: none; }
+.said-list { list-style: none; margin: 0; padding: 0; }
+.said-list li { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.said-list .said-at { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 3.2em; }
 .brake-badge svg { width: 24px; height: 24px; flex: none; }
-.ring-badge { font: 600 16px var(--display); color: var(--free); }
+.ring-badge { font: 600 var(--fs-md) var(--display); color: var(--free); }
 /* Släpp om och Rullar: siffran (tid, SLÄPP, målfart) först, vad den gäller under (UI-05) */
 .ring-wrap.lead-num .ring-sub { order: 1; }
 .ring-wrap.lead-num .ring-main { order: 2; color: var(--fg); }
@@ -559,7 +660,7 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .ring-wrap.compact .ring-sub { font-size: var(--ring-dist); line-height: 1; }
 .ring-wrap.compact[data-mode="coasting"] .ring-sub { font-size: calc(var(--ring-dist) * 0.8); }
 .ring-wrap.compact .ring-note { font-size: var(--ring-note); line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ring-wrap.compact .ring-badge { font-size: 16px; line-height: 16px; }
+.ring-wrap.compact .ring-badge { font-size: var(--fs-md); line-height: 16px; }
 .ring-wrap.compact.no-note .ring-note { display: none; }
 .pedal-arc.released .pedal-dot { fill: var(--zone-green); }
 
@@ -574,12 +675,12 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .blk-num { font: 600 var(--blk-num, 96px) / 0.95 var(--display); letter-spacing: -0.03em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .blk-num small { font-size: var(--blk-unit, 38px); letter-spacing: 0; font-weight: 600; }
 .blk-num:empty { display: none; }
-.blk-sub { font-size: 17px; line-height: 26px; }
+.blk-sub { font-size: var(--fs-lg); line-height: 26px; }
 .blk-sub:empty { display: none; }
 .blk-bar { height: 8px; border-radius: var(--r-pill); margin-top: 8px; background: var(--surface); overflow: hidden; }
 .blk-bar div { height: 100%; width: 0; border-radius: var(--r-pill); background: var(--sc, var(--clay)); transition: width .6s linear; }
 /* UI-48: etikett under förloppsraden (till släpp, kurva om 110 m, sent – släpp nu) */
-.blk-barlbl { font-size: 16px; line-height: 20px; margin-top: 4px; color: var(--muted); }
+.blk-barlbl { font-size: var(--fs-md); line-height: 20px; margin-top: 4px; color: var(--muted); }
 .blk-barlbl:empty, .instr-block.compact .blk-barlbl { display: none; }
 .instr-block.urgent .blk-barlbl { color: var(--on-state); }
 .blk-head:empty { display: none; }
@@ -592,9 +693,10 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 /* Kompakt: lite utrymme kvar. Rubrik och siffra på en rad, stapeln längs kortets nederkant */
 .instr-block { overflow: hidden; position: relative; }
 .instr-block.compact { padding: 10px 20px 16px; justify-content: center; gap: 2px; }
-.instr-block.compact .eyebrow { font-size: 16px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.instr-block.compact .blk-body { flex-direction: row; flex-wrap: nowrap; align-items: baseline; gap: 10px; }
-.instr-block.compact .blk-head { white-space: nowrap; }
+.instr-block.compact .eyebrow { font-size: var(--fs-md); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.instr-block.compact .blk-body { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+/* UI-43: vid stor text bryts siffran ('→ 50 km/h') till egen rad i stället för att hamna utanför kortet */
+.instr-block.compact .blk-head { white-space: nowrap; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 /* Luft så att prickarna på stora Ä/Å/Ö inte når rubriken ovanför (UI-48) */
 .instr-block.compact .blk-body { margin-top: 6px; }
 .instr-block.compact .blk-bar { position: absolute; left: 20px; right: 20px; bottom: 8px; height: 4px; margin: 0; }
@@ -606,21 +708,21 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .tl-marks { position: absolute; left: 0; right: 0; top: 13px; bottom: 56px; }
 .tl-coast { position: absolute; left: 34px; width: 18px; border-radius: var(--r-pill); background: var(--clay); }
 .tl-mark { position: absolute; left: 30px; width: 26px; height: 26px; margin-top: -13px; border-radius: 50%; border: 3px solid var(--fg); background: var(--bg); }
-.tl-mark.sq { border-radius: 6px; }
+.tl-mark.sq { border-radius: var(--r-sm); }
 .tl-mark.goal { border-color: var(--accent); }
 .tl-label { position: absolute; left: 80px; right: 0; margin-top: -14px; display: flex; flex-direction: column; line-height: 1.25; }
 .tl-label[hidden] { display: none; }
 .tl-label b, .tl-label span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tl-label b { font-size: 17px; font-weight: 500; }
+.tl-label b { font-size: var(--fs-lg); font-weight: 500; }
 .tl-label.goal b { color: var(--accent); }
-.tl-label span { font-size: 16px; color: var(--muted); }
+.tl-label span { font-size: var(--fs-md); color: var(--muted); }
 .tl-car { position: absolute; left: 22px; bottom: 0; width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--fg); color: var(--bg); }
 .tl-car svg { width: 22px; height: 22px; fill: currentColor; }
-.tl-scale { position: absolute; left: 0; top: 0; font: 500 16px var(--display); color: var(--muted); }
+.tl-scale { position: absolute; left: 0; top: 0; font: 500 var(--fs-md) var(--display); color: var(--muted); }
 .tl-card { border-radius: var(--r-md); padding: 16px 24px; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; background: var(--surface); }
 .tl-card > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .tl-head { font: 600 40px/42px var(--display); white-space: nowrap; }
-.tl-side { font-size: 16px; line-height: 20px; text-align: right; color: var(--muted); }
+.tl-side { font-size: var(--fs-md); line-height: 20px; text-align: right; color: var(--muted); }
 .tl-card.urgent { background: var(--sc); color: var(--on-state); }
 .tl-card.urgent .eyebrow, .tl-card.urgent .tl-side { color: var(--on-state); }
 .tl-card.urgent .tl-head { font-size: 36px; }
@@ -657,11 +759,21 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
   /* contain: size, så att ringens egen höjd inte gör raderna högre än skärmen */
   #drive:not(.focus):not(.editing) > .instr { grid-column: 1; grid-row: 1 / -1; align-self: stretch; min-height: 0; contain: size; margin-bottom: 0; }
   #drive:not(.focus):not(.editing) > .drive-foot { grid-row: -2; align-self: end; margin-bottom: 0; }
-  #drive:not(.focus):not(.editing) > .instr-dots { justify-self: center; margin: 0 0 12px; }
+  /* UI-38: "> *" ovan nollställer min-width; prickarna behåller 144 px (2 × 72 px träffyta) */
+  #drive:not(.focus):not(.editing) > .instr-dots { justify-self: center; min-width: 144px; margin: -11px 0 1px; }
   #drive:not(.focus):not(.editing) .preview-note { margin: 0; }
   /* Högerkolumnen är ca 380 px: toppraden som på smal telefon (fart | knappar, skyltar under) */
   #drive:not(.focus):not(.editing) .drive-top { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "speed btns" "signs signs"; row-gap: 8px; }
   #drive:not(.focus):not(.editing) .signs { min-height: 44px; }
+  /* UI-43: stor text. Farten på egen rad under knapparna, foten under instruktionen i
+     vänsterkolumnen (instruktionen har contain: size och krymper) och högerkolumnen skrollar. */
+  :root[data-text] #drive:not(.focus):not(.editing) .drive-top { grid-template-columns: minmax(0, 1fr); grid-template-areas: "btns" "speed" "signs"; }
+  :root[data-text] #drive:not(.focus):not(.editing) .drive-btns { justify-self: end; }
+  :root[data-text] #drive:not(.focus):not(.editing) { height: 100dvh; overflow-y: auto; }
+  /* Högerkolumnen kan bli högre än skärmen; instruktionen och foten står kvar (sticky) i
+     vänsterkolumnen. 4rem räcker åt foten med resmålet på två rader. */
+  :root[data-text] #drive:not(.focus):not(.editing) > .instr { align-self: start; position: sticky; top: 0; height: calc(100dvh - 48px - 4rem); }
+  :root[data-text] #drive:not(.focus):not(.editing) > .drive-foot { grid-column: 1; grid-row: 1 / -1; align-self: end; position: sticky; bottom: 16px; }
 }
 /* UI-24, smal liggande skärm (640×360): halva bredden (ca 285 px) lämnar bara ca 76 px
    åt farten bredvid knapparna (200 px), så att "km/h" klipptes. Högerkolumnen får minst
@@ -670,11 +782,40 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
   #drive:not(.focus):not(.editing) { grid-template-columns: minmax(0, 1fr) minmax(330px, 1fr); }
   #drive:not(.focus):not(.editing):not(.small-speed) .drive-top > .speed-now { font-size: 34px; line-height: 38px; }
 }
+/* UI-41: liggande telefon. Kartan i vänster kolumn i full höjd; rubrik, siffror, graf
+   och Starta i höger kolumn (samma media query som UI-24). Högerkolumnen skrollar. */
+@media (orientation: landscape) and (max-height: 500px) {
+  #overview {
+    max-width: none; margin: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    column-gap: 16px;
+    padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
+  }
+  #overview > .ov-mapwrap { grid-column: 1; grid-row: 1 / -1; margin: 16px 0 16px 24px; min-height: 0; }
+  #overview > .bar, #overview > .content, #overview > .actions { grid-column: 2; min-width: 0; }
+  #overview > .bar { min-height: 0; padding: 12px 24px 4px 0; }
+  #overview > .content { padding: 0 24px 0 0; }
+  #overview > .actions { padding: 8px 24px 16px 0; }
+  /* Siffrorna överst i högerkolumnen, före grafen, så att de syns utan skroll */
+  #overview .ov-summary { order: -1; margin: 4px 0 8px; }
+  #ov-env { height: 110px; }
+}
+@media (orientation: landscape) and (max-height: 380px) {
+  #ov-env { height: 80px; }
+}
 .instr-map { align-self: stretch; flex: 1; min-height: 0; position: relative; border-radius: var(--r-md); overflow: hidden; background: var(--surface); }
 .instr-map .drive-map { position: absolute; inset: 0; width: 100%; height: 100%; }
 .map-card { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 1; border-radius: var(--r-md); padding: 16px; display: flex; flex-direction: column; gap: 2px; background: var(--bg); }
 .map-card .eyebrow { color: var(--accent); }
 .map-head { font: 600 34px/38px var(--display); white-space: nowrap; }
+/* UI-43: vid stor text får kartan en minsta höjd och kortens rubriker bryts i stället för … */
+/* Kortet står under kartan i stället för ovanpå, så att kartan syns */
+:root[data-text] .instr-map { display: flex; flex-direction: column; }
+:root[data-text] .instr-map .drive-map { position: relative; inset: auto; flex: 1 1 0; min-height: 0; height: auto; }
+:root[data-text] .map-card { position: static; margin-top: 8px; padding: 8px 12px; }
+:root[data-text] :is(.instr-block.compact .blk-head, .map-head, .tl-head) { white-space: normal; text-overflow: clip; overflow-wrap: break-word; }
 .map-card.urgent { background: var(--sc); color: var(--on-state); }
 .map-card.urgent .eyebrow { color: var(--on-state); }
 
@@ -682,16 +823,16 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .mod { flex: none; }
 .mod-row { display: flex; justify-content: space-between; gap: 8px; }
 .mod-next.far { display: none; }
-.mod-next { display: flex; align-items: center; gap: 16px; padding: 16px 24px; border-radius: var(--r-md); background: var(--surface); }
-.next-arrow { font: 600 20px var(--display); color: var(--muted); }
-.next-t { flex: 1; font-size: 20px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.next-d { font: 500 20px var(--display); white-space: nowrap; }
+.mod-next { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 16px 24px; border-radius: var(--r-md); background: var(--surface); }
+.next-arrow { font: 600 var(--fs-2xl) var(--display); color: var(--muted); }
+.next-t { flex: 1 1 0; font-size: var(--fs-2xl); min-width: min-content; /* UI-43: avståndet bryts till egen rad hellre än att ordet delas */ overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; text-wrap: balance; overflow-wrap: break-word; word-break: normal; hyphens: manual; }
+.next-d { font: 500 var(--fs-2xl) var(--display); white-space: nowrap; flex: none; }
 .mod-list ul { list-style: none; margin: 8px 0 0; padding: 0; }
 .mod-list li { display: flex; align-items: center; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); }
-.mod-list li > b { width: 72px; flex: none; font-size: 17px; }
+.mod-list li > b { width: 72px; flex: none; font-size: var(--fs-lg); }
 .mod-list li.go > b { color: var(--accent); }
 .mod-list li > span { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.mod-list li small { font-size: 16px; line-height: 20px; color: var(--muted); }
+.mod-list li small { font-size: var(--fs-md); line-height: 20px; color: var(--muted); }
 .mod-grade canvas, .mod-curve canvas { display: block; width: 100%; height: 88px; margin-top: 8px; }
 .mod-curve canvas { height: 100px; }
 .graph-key { display: flex; gap: 12px; }
@@ -700,30 +841,43 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .graph-key .key-coast { background: var(--release); }
 .graph-key .key-you { background: var(--fg); }
 .graph-key .key-env { background: var(--release); opacity: .3; height: 7px; }
-.mod-hint { margin: 8px 0 0; height: 100px; display: flex; align-items: center; justify-content: center; border-radius: var(--r-md); border: 1px dashed var(--line); color: var(--muted); font-size: 16px; }
+.mod-hint { margin: 8px 0 0; height: 100px; display: flex; align-items: center; justify-content: center; border-radius: var(--r-md); border: 1px dashed var(--line); color: var(--muted); font-size: var(--fs-md); }
 .mod-mini { position: relative; height: 116px; border-radius: var(--r-md); overflow: hidden; background: var(--surface); }
 .drive-map { display: block; width: 100%; height: 100%; }
 .obd-row {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px;
-  color: var(--muted); font-size: 16px; font-variant-numeric: tabular-nums;
+  color: var(--muted); font-size: var(--fs-md); font-variant-numeric: tabular-nums;
 }
 .obd-row b { color: var(--fg); }
 .obd-row.all { display: grid; grid-template-columns: repeat(var(--cells, 3), minmax(0, 1fr)); gap: 0; border-radius: var(--r-md); border: 1px solid var(--line); }
-.obd-row.all .obd-cell { padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.obd-row.all .obd-cell { padding: 12px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .obd-row.all .obd-cell + .obd-cell { border-left: 1px solid var(--line); }
-.obd-row.all .obd-cell span { font: 500 16px var(--display); letter-spacing: .16em; text-transform: uppercase; }
-.obd-row.all .obd-cell b { font-size: 22px; white-space: nowrap; color: var(--fg); }
-.obd-row.all .obd-cell b.txt { font-size: 16px; line-height: 28px; overflow: hidden; text-overflow: ellipsis; }
-.obd-row.all .obd-cell b small { font-size: 16px; font-weight: 500; color: var(--muted); }
+.obd-row.all .obd-cell span { font: 500 var(--fs-md) var(--display); letter-spacing: .1em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.obd-row.all .obd-cell b { font-size: min(var(--fs-3xl), 26px); white-space: nowrap; color: var(--fg); }
+.obd-row.all .obd-cell b.txt { font-size: var(--fs-md); line-height: 28px; overflow: hidden; text-overflow: ellipsis; }
+.obd-row.all .obd-cell b small { font-size: var(--fs-md); font-weight: 500; color: var(--muted); }
 .obd-row.all #d-obdline:empty { display: none; }
+/* UI-31: OBD-fält utan sparad dosa: nedtonad ruta med – och raden säger kräver OBD-dosa */
+.obd-row.all .obd-cell.needs-obd { opacity: .5; }
+/* UI-31: fyra rutor på en rad: tätare etiketter så att de inte kapas på smala skärmar */
+.obd-row.all:has(> .obd-cell ~ .obd-cell ~ .obd-cell ~ .obd-cell) .obd-cell { padding-inline: 8px; }
+.obd-row.all:has(> .obd-cell ~ .obd-cell ~ .obd-cell ~ .obd-cell) .obd-cell span { font-size: var(--fs-sm); letter-spacing: .03em; }
+.obd-row .obd-need { flex-basis: 100%; font-size: var(--fs-xs); color: var(--muted); }
+.obd-row.all .obd-need { grid-column: 1 / -1; margin: 0 16px 8px; }
 .obd-row.all .obd-state { grid-column: 1 / -1; justify-self: start; margin: 8px 16px 0; }
-.obd-state { font: 600 16px var(--display); padding: 3px 10px; border-radius: var(--r-pill); background: var(--free); color: var(--bg); }
+/* UI-43: vid stor text två kolumner (från tre rutor) och hela etiketter */
+:root[data-text] .obd-row.all:has(> .obd-cell ~ .obd-cell ~ .obd-cell) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:root[data-text] .obd-row.all .obd-cell + .obd-cell { border-left: 0; }
+:root[data-text] .obd-row.all .obd-cell:nth-child(even) { border-left: 1px solid var(--line); }
+:root[data-text] .obd-row.all .obd-cell:nth-child(n+3) { border-top: 1px solid var(--line); }
+:root[data-text] .obd-row.all .obd-cell span { white-space: normal; overflow-wrap: anywhere; letter-spacing: .03em; }
+.obd-state { font: 600 var(--fs-md) var(--display); padding: 3px 10px; border-radius: var(--r-pill); background: var(--free); color: var(--bg); }
 .mod-g { display: flex; align-items: center; gap: 24px; }
-.gm-text { display: flex; flex-direction: column; gap: 4px; font-size: 16px; color: var(--muted); }
-.gm-text b { font-size: 22px; color: var(--fg); }
-.drive-foot { display: flex; justify-content: space-between; gap: 16px; font-size: 16px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); }
-.drive-foot span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.drive-foot span:last-child { font: 500 16px var(--display); color: var(--fg); white-space: nowrap; }
+.gm-text { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-md); color: var(--muted); }
+.gm-text b { font-size: var(--fs-3xl); color: var(--fg); }
+.drive-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; row-gap: 4px; font-size: var(--fs-md); padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); }
+.drive-foot span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; flex: 1 1 12em; }
+.drive-foot span:last-child { font: 500 var(--fs-md) var(--display); color: var(--fg); white-space: nowrap; }
 
 /* Redigera körvyn (pennan, UI-30): delarna får streckad ram med en rubrikrad
    (namn, Byt, ×) inuti; rutorna går att trycka på; panelen Delar listar alla delar. */
@@ -741,7 +895,7 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
   position: absolute; top: 0; left: 0; right: 0; z-index: 3; display: flex; align-items: center; gap: 4px; padding: 0 0 0 10px;
   background: color-mix(in srgb, var(--bg) 82%, transparent); border-radius: var(--r-md) var(--r-md) 0 0;
 }
-.ed-tools .ed-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 600; color: var(--muted); }
+.ed-tools .ed-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); font-weight: 600; color: var(--muted); }
 .ed-tools button {
   appearance: none; flex: none; width: 44px; height: 44px; border-radius: 50%; padding: 0; cursor: pointer;
   border: 0; background: none; color: var(--fg); display: inline-flex; align-items: center; justify-content: center;
@@ -761,7 +915,7 @@ button.obd-cell {
 .ed-chips { display: grid; gap: 0; border-radius: var(--r-md); overflow: hidden; }
 .ed-row {
   appearance: none; display: flex; align-items: center; gap: 12px; min-height: 48px; width: 100%; padding: 0 14px;
-  border: 0; border-bottom: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; font-size: 16px; text-align: left; cursor: pointer;
+  border: 0; border-bottom: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; font-size: var(--fs-md); text-align: left; cursor: pointer;
 }
 .ed-row:last-child { border-bottom: 0; }
 .ed-row > span:first-child { flex: 1; }
@@ -778,7 +932,7 @@ button.obd-cell {
 .ed-row input[role=switch]:checked { background: var(--accent); }
 .ed-row input[role=switch]:checked::after { transform: translateX(18px); }
 .ed-row input[role=switch]:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
-.ed-none { color: var(--muted); font-size: 16px; }
+.ed-none { color: var(--muted); font-size: var(--fs-md); }
 .ed-sheet {
   position: fixed; left: 0; right: 0; bottom: 0; max-width: 600px; margin: 0 auto; z-index: 5; display: grid; gap: 14px;
   padding: 20px 24px calc(20px + env(safe-area-inset-bottom)); background: var(--surface);
@@ -793,15 +947,15 @@ button.obd-cell {
   border: 1.5px solid var(--line); border-radius: var(--r-md); background: var(--bg); color: var(--fg); font: inherit; text-align: center; cursor: pointer;
 }
 .ed-card[aria-checked="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.ed-card b { font-size: 16px; }
-.ed-card small { font-size: 16px; line-height: 1.3; color: var(--muted); }
-.ed-fields .pill small { font-size: 16px; letter-spacing: .08em; opacity: .7; }
+.ed-card b { font-size: var(--fs-md); }
+.ed-card small { font-size: var(--fs-md); line-height: 1.3; color: var(--muted); }
+.ed-fields .pill small { font-size: var(--fs-md); letter-spacing: .08em; opacity: .7; }
 
 /* G-plattan: färgfältet ritas i canvas (app.js drawGField), axlar och boll i SVG ovanpå. */
 .gm-pad { position: relative; flex: none; width: 100px; height: 100px; border-radius: 50%; overflow: hidden; background: var(--surface); }
 .gm-pad canvas, .gm-pad svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .gm-pad canvas { opacity: .55; }
-.gm-pad text { font: 600 16px var(--display); fill: var(--fg); letter-spacing: .06em; }
+.gm-pad text { font: 600 var(--fs-md) var(--display); fill: var(--fg); letter-spacing: .06em; }
 .gm-axis { stroke: var(--line); stroke-width: 2; }
 .gm-coast { stroke: var(--fg); stroke-width: 3; stroke-dasharray: 6 4; opacity: .8; }
 .gm-ball { fill: var(--clay); stroke: var(--bg); stroke-width: 3; transition: cx 0.15s linear, cy 0.15s linear; }
@@ -817,25 +971,34 @@ button.obd-cell {
 #d-stop.holding .hold-ring circle { opacity: 1; stroke-dashoffset: 0; transition: stroke-dashoffset var(--hold-ms, .9s) linear; }
 
 /* Körloggar */
-.list.logs li { flex-wrap: wrap; padding: 12px 0; gap: 8px; }
-.log-title { font-family: var(--display); font-weight: 500; flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.log-meta { color: var(--muted); font-size: 14px; width: 100%; font-variant-numeric: tabular-nums; }
+.list.logs .list-row { flex-wrap: wrap; padding: 12px 0; gap: 8px; }
+.list.logs .list-row:not(.empty) > .pick { padding: 0; cursor: default; font-family: var(--display); font-weight: 500; }
+.list.logs .pick .meta { font-family: var(--text); font-weight: 400; font-variant-numeric: tabular-nums; }
+/* B-04: förbrukning efter fart */
+.fuel-curve canvas { display: block; width: 100%; height: 200px; }
+.fuel-curve canvas[hidden] { display: none; }
+@media (orientation: landscape) and (max-height: 450px) { .fuel-curve canvas { height: 160px; } }
 .log-btns { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
 .rec-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--release); animation: recblink 1.2s ease-in-out infinite; }
 .rec-dot.small { display: inline-block; width: 9px; height: 9px; margin-right: 5px; vertical-align: 1px; }
 @keyframes recblink { 50% { opacity: 0.25; } }
-.share-link { width: 100%; margin-top: 8px; font: 13px/1.4 ui-monospace, Menlo, monospace; padding: 10px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+.share-link { width: 100%; margin-top: 8px; font: var(--fs-xs)/1.4 ui-monospace, Menlo, monospace; padding: 10px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
 #set-share { display: grid; gap: 6px; }
-.json-box { width: 100%; min-height: 160px; font: 12px/1.4 ui-monospace, Menlo, monospace; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg); color: var(--fg); padding: 8px; }
+.json-box { width: 100%; min-height: 160px; font: var(--fs-xs)/1.4 ui-monospace, Menlo, monospace; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg); color: var(--fg); padding: 8px; }
+/* UI-36: Mina körningar i sammanfattningen */
+#sum-dev summary { cursor: pointer; font-weight: 600; }
+#sum-dev[open] summary { margin-bottom: 8px; }
+#sum-dev .json-box { display: block; margin-top: 8px; max-width: 100%; resize: vertical; }
+#sum-delete { align-self: flex-start; }
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 .stat { background: var(--surface); border-radius: var(--r-md); padding: 16px; min-width: 0; }
 .stat b { display: block; font-size: 1.9rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.stat span { display: block; color: var(--muted); font-size: 14px; line-height: 1.3; margin-top: 4px; }
+.stat span { display: block; color: var(--muted); font-size: var(--fs-sm); line-height: 1.3; margin-top: 4px; }
 .stats .stat:last-child:nth-child(odd) { grid-column: span 2; }
 /* UI-28: återkoppling i sammanfattningen. Färgen följer listans text: följd = rulla, sent = snart, missad = över */
 .sum-map { display: block; width: 100%; height: 180px; margin-top: 12px; background: var(--surface); border-radius: var(--r-md); }
 .sum-map[hidden] { display: none; }
-.sum-map-key { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.sum-map-key { margin: 6px 0 0; font-size: var(--fs-xs); color: var(--muted); }
 .sum-map-key .key-start, .sum-map-key .key-end { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; box-sizing: border-box; }
 .sum-map-key .key-start { border: 3px solid var(--accent); border-radius: 50%; }
 .sum-map-key .key-end { background: var(--fg); margin-left: 6px; }
@@ -848,7 +1011,7 @@ button.obd-cell {
 .sig-row.missed .sig-dot { background: var(--state-over); }
 .sig-what { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .sig-rt { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
-.sig-out { grid-column: 2 / 4; color: var(--muted); font-size: 14px; }
+.sig-out { grid-column: 2 / 4; color: var(--muted); font-size: var(--fs-sm); }
 @media (orientation: landscape) and (max-height: 500px) { .sum-map { height: 140px; } }
 #summary .actions { flex-direction: row; }
 #summary .actions .btn { flex: 1; }
@@ -856,44 +1019,62 @@ button.obd-cell {
 .toast {
   position: fixed; left: 16px; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 10;
   max-width: 528px; margin: 0 auto;
-  background: var(--fg); color: var(--bg); padding: 14px 16px; border-radius: var(--r-md); font: 500 15px/1.4 var(--display);
+  background: var(--fg); color: var(--bg); padding: 14px 16px; border-radius: var(--r-md); font: 500 var(--fs-base)/1.4 var(--display);
   display: flex; align-items: center; gap: 12px;
 }
 .toast[hidden] { display: none; }
 .toast-act {
   margin: -12px -4px -12px auto; min-height: 44px; padding: 0 12px; flex: none; background: none; border: 0; cursor: pointer;
-  color: inherit; font: 600 15px var(--display); text-decoration: underline;
+  color: inherit; font: 600 var(--fs-base) var(--display); text-decoration: underline;
 }
 .toast.err { background: var(--danger); color: var(--bg); }
+/* UI-15: fel ligger kvar tills de stängs med ✕; bottom/top sätts i placeToast (ovanför .actions, i körvyn under farten) */
+.toast-x {
+  margin: -12px -8px -12px 0; min-width: 44px; min-height: 44px; flex: none; background: none; border: 0; cursor: pointer;
+  color: inherit; font: 600 var(--fs-xl) var(--display);
+}
+.toast-act + .toast-x { margin-left: 0; }
+.toast:not(:has(.toast-act)) .toast-x { margin-left: auto; }
+.toast.in-drive {
+  left: 50%; right: auto; bottom: auto; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px);
+  padding: 8px 14px; border-radius: var(--r-pill); font-size: var(--fs-md); /* 16 px-golvet i körvyn (UI-09) */
+}
+/* Statusraden under farten: placeToast sätter --toast-h, så att instruktionen och prickarna flyttar ner i stället för att täckas */
+#drive.has-toast .drive-top { padding-bottom: var(--toast-h, 0px); }
 
 .spinner {
   width: 22px; height: 22px; border: 3px solid var(--line); border-top-color: var(--accent);
   border-radius: 50%; animation: spin 0.8s linear infinite; display: inline-block; vertical-align: middle; margin-right: 8px;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-.list li > button.pick:disabled { opacity: 0.55; cursor: default; }
+.list-row > button.pick:disabled { opacity: 0.55; cursor: default; }
 
 /* OBD-dosa i inställningar */
 .obd-card { display: grid; gap: 12px; }
 .obd-card.off { background: transparent; border: 1px solid var(--accent); }
+/* UI-32: utan Web Bluetooth: neutral ram, inga steg och ingen knapp */
+.obd-card.unsupported { background: transparent; border: 1px solid var(--control-line); }
 .obd-head { display: flex; gap: 10px; align-items: flex-start; }
 .obd-head p { margin: 0; }
 .obd-title { font-family: var(--display); font-weight: 600; }
-.obd-sub { color: var(--muted); font-size: 15px; }
+.obd-sub { color: var(--muted); font-size: var(--fs-base); }
 .obd-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; margin-top: 8px; background: var(--paused); }
 .obd-dot.on { background: var(--zone-green); }
 .obd-dot.busy { background: var(--approach); }
-.obd-steps { margin: 0; padding: 10px 12px 10px 32px; background: var(--bg); border-radius: var(--r-sm); font-size: 15px; display: grid; gap: 4px; }
+.obd-steps { margin: 0; padding: 10px 12px 10px 32px; background: var(--bg); border-radius: var(--r-sm); font-size: var(--fs-base); display: grid; gap: 4px; }
 .obd-test { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .obd-test li { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .obd-test li span:nth-child(2) { flex: 1; }
-.obd-test li .v { color: var(--muted); font-size: 14px; }
+.obd-test li .v { color: var(--muted); font-size: var(--fs-sm); }
 .obd-test .mark { width: 20px; text-align: center; font-family: var(--display); font-weight: 600; }
 .obd-test .mark.yes { color: var(--free); }
 .obd-test .mark.no { color: var(--muted); }
+.obd-diag > summary { font: 500 var(--fs-base) var(--display); color: var(--muted); cursor: pointer; }
+.obd-diag > summary small { font: 400 var(--fs-xs) var(--text); }
+.obd-diag[open] > summary { margin-bottom: 8px; }
 .obd-live { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .obd-val { background: var(--bg); border-radius: var(--r-sm); padding: 8px 12px; display: grid; gap: 2px; }
-.obd-val span { font-size: 13px; color: var(--muted); }
+.obd-val span { font-size: var(--fs-xs); color: var(--muted); }
 .obd-val b { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
 .obd-val.wide { grid-column: span 2; grid-template-columns: 1fr auto; align-items: center; column-gap: 10px; }
 .obd-val.wide span { grid-column: span 2; }
@@ -902,17 +1083,17 @@ button.obd-cell {
 .obd-bar div { height: 100%; width: 0; background: var(--approach); border-radius: var(--r-pill); transition: width .15s linear; }
 .obd-bar div.released { background: var(--zone-green); }
 .obd-other { grid-column: span 2; background: var(--bg); border-radius: var(--r-sm); padding: 8px 12px; }
-.obd-other summary { font: 500 14px var(--display); color: var(--muted); cursor: pointer; }
-.obd-other dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin: 6px 0 0; font-size: 14px; }
+.obd-other summary { font: 500 var(--fs-sm) var(--display); color: var(--muted); cursor: pointer; }
+.obd-other dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin: 6px 0 0; font-size: var(--fs-sm); }
 .obd-other dt { color: var(--muted); overflow-wrap: anywhere; }
 .obd-other dd { margin: 0; font-family: var(--display); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .obd-chip {
-  display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 3px 10px; border-radius: var(--r-pill);
-  border: 1px solid var(--control-line); font: 600 13px var(--display); background: transparent; color: var(--muted); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; border-radius: var(--r-pill);
+  border: 1px solid var(--control-line); font: 600 var(--fs-xs) var(--display); background: transparent; color: var(--muted); cursor: pointer;
 }
 .obd-chip svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .obd-chip.on { border-color: var(--free); color: var(--free); }
-.obd-chip.lost { text-decoration: line-through; }
+.obd-chip.lost { text-decoration: line-through; border-style: dashed; color: var(--accent); }
 .obd-chip.busy { color: var(--approach); }
 
 @media (prefers-reduced-motion: reduce) {

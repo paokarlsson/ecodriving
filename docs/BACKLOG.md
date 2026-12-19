@@ -29,218 +29,15 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 32 | [UI-31](#ui-31) Låt förhandsvisningen visa Värden som de blir utan OBD-dosa | Körvyn-anpassning | medel | S | 0,2 M | bugg |
-| 33 | [UI-32](#ui-32) Visa inte OBD-kortet som ett fel när Bluetooth saknas | Inställningar | medel | S | 0,25 M | förbättring |
-| 34 | [UI-38](#ui-38) Tryckytor på minst 44 px i körvyn och i reglagen | Genomgående | medel | S | 0,3 M | förbättring |
-| 35 | [B-05](#b-05) Vad sparas om man kör 10 km/h långsammare (eller snabbare)? | Statistik | medel | S | 0,4 M | ny funktion |
-| 36 | [UI-15](#ui-15) Flytta toasten från knapparna och ge fel en åtgärd | Genomgående | medel | M | 0,75 M | omtag |
-| 37 | [UI-34](#ui-34) Gemensamma UI-komponenter för listrader, tomlägen och val | Kod | medel | M | 1,25 M | teknisk skuld |
-| 38 | [UI-35](#ui-35) Samla färger, textstorlekar och mått i tokens, även i canvas | Kod | medel | M | 1 M | teknisk skuld |
-| 39 | [UI-36](#ui-36) Lägg till 'Mina körningar' och gör loggexporten till en enkel lista | Hem och sök | medel | M | 1,25 M | ny funktion |
-| 40 | [B-02](#b-02) OBD-dosan ansluter av sig själv | OBD | medel | M | 1 M | förbättring |
-| 41 | [UI-39](#ui-39) Gör ljudet pålitligt och låt släpp-signalen gå före andra meddelanden | Genomgående | medel | M | 0,75 M | förbättring |
-| 42 | [B-03](#b-03) Visa alla repliker som läses upp | Körvyn | medel | M | 0,75 M | ny funktion |
-| 43 | [UI-41](#ui-41) Ruttöversikten i två kolumner i liggande läge | Ruttöversikt | medel | M | 0,75 M | förbättring |
-| 44 | [UI-44](#ui-44) Favoriter och senaste: korta namn, avstånd och ångra | Hem och sök | medel | M | 0,75 M | förbättring |
-| 45 | [B-04](#b-04) Graf: hastighet mot momentan bränsleförbrukning | Statistik | medel | M | 1,25 M | ny funktion |
-| 46 | [UI-37](#ui-37) Ge ruttöversikten en riktig karta med begripliga markörer | Ruttöversikt | medel | L | 2,5 M | omtag |
-| 47 | [UI-43](#ui-43) Gör texten skalbar utanför körvyn och testa körvyn med 150–200 % systemtext | Genomgående | medel | L | 2 M | teknisk skuld |
 | 48 | [UI-40](#ui-40) Rätta inaktuella texter om rullprov och visa inlärningen | Inställningar | låg | S | 0,2 M | bugg |
 | 49 | [UI-42](#ui-42) Skärmläsare och rörelse: aria-live vid lägesbyte och reduced-motion i släppljuset | Körvyn | låg | S | 0,25 M | förbättring |
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
-
-**Summa:** ca 18,8 M tokens för de 20 punkter som är kvar, med Ultracode: 15,15 M för medel nytta och 3,65 M för låg (inga punkter med hög nytta kvar).
-
-## Nytta medel, insats S
-
-<a id="ui-31"></a>
-### 32. UI-31 Låt förhandsvisningen visa Värden som de blir utan OBD-dosa
-
-*Körvyn-anpassning · nytta medel · insats S · ca 0,2 M tokens · bugg*
-
-**Problem.** Förhandsvisningen visar alltid påhittade OBD-värden (gas 0 %, 1 150 rpm). Under riktig körning utan dosa, alltså alltid på iPhone, döljs Värden helt, eftersom alla standardfält kräver OBD. Användaren väljer något som aldrig syns i bilen.
-
-**Förslag.** Skriv 'kräver OBD-dosa' vid Värden och vid OBD-fälten. Har ingen dosa anslutits: visa delen nedtonad med '–' och använd standardfält som fungerar utan dosa (snittfart, körtid, lutning).
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-31)
-
-<a id="ui-32"></a>
-### 33. UI-32 Visa inte OBD-kortet som ett fel när Bluetooth saknas
-
-*Inställningar · nytta medel · insats S · ca 0,25 M tokens · förbättring*
-
-**Problem.** OBD-kortet är den största delen av Inställningar. Det har en röd ram och en aktiv knapp 'Anslut OBD-dosa' även i webbläsare utan Web Bluetooth, till exempel alla iPhone, där det först längst ner står att det inte fungerar. När dosan tappar anslutningen under körning syns det bara i en toast i 4 s.
-
-**Förslag.** Utan Bluetooth: neutral ram och bara texten 'Kräver Chrome på Android', utan steg och knapp. Med Bluetooth: en rad med status på huvudsidan och en undersida för anslutningen, med levande värden och PID:er hopfällda under Diagnostik. När dosan tappas i körvyn visar OBD-chipet ett överstruket läge så länge det gäller.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-32)
-
-<a id="ui-38"></a>
-### 34. UI-38 Tryckytor på minst 44 px i körvyn och i reglagen
-
-*Genomgående · nytta medel · insats S · ca 0,3 M tokens · förbättring*
-
-**Problem.** Prickarna under instruktionen är en enda knapp på 134×22 px som bara stegar framåt. OBD-chipet är 32 px, Lägg till-pillren 40 px och reglagen i Inställningar 16 px höga.
-
-**Förslag.** Prickarna: 44 px höjd, där vänster halva går till förra visningen och höger till nästa. Chip och piller: min-height 44 px. Reglagen: ett tumgrepp på 28 px med 44 px träffyta.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-38)
-
-<a id="b-05"></a>
-### 35. B-05 Vad sparas om man kör 10 km/h långsammare (eller snabbare)?
-
-*Statistik · nytta medel · insats S · ca 0,4 M tokens · ny funktion*
-
-Räkna ut hur mycket bränsle (och pengar) föraren sparar på att sänka farten
-med 10 km/h vid högre hastigheter, till exempel från 110 till 100 km/h, och
-hur mycket det kostar att höja den lika mycket. Bygger på samma kurva som
-punkt 4 och kan visas bredvid grafen.
-
-**Anmärkning.** Görs efter B-04, som ger kurvan.
-
-## Nytta medel, insats M
-
-<a id="ui-15"></a>
-### 36. UI-15 Flytta toasten från knapparna och ge fel en åtgärd
-
-*Genomgående · nytta medel · insats M · ca 0,75 M tokens · omtag*
-
-**Problem.** Det finns en enda toast. Den sitter fast 18 px från nederkanten och täcker huvudknappen: 'Kör utan rutt' på Hem (direkt efter fordonsvalet, med texten 'Personbil är valt…' som bara upprepar pillret), Starta i översikten och delarna i körvyn. I liggande läge täcker den instruktionen. Ett nytt meddelande skriver över det förra, och felmeddelanden försvinner utan knapp för att försöka igen.
-
-**Förslag.** Utanför körvyn: lägg toasten ovanför .actions eller under headern. I körvyn: visa meddelanden i statusraden under farten och visningens namn i prickarnas rad. Inför en kö och toast(msg, {action:{label, fn}}). Fel ligger kvar tills de trycks bort. Ta bort fordonstoasten efter onboardingen.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-15)
-
-<a id="ui-34"></a>
-### 37. UI-34 Gemensamma UI-komponenter för listrader, tomlägen och val
-
-*Kod · nytta medel · insats M · ca 1,25 M tokens · teknisk skuld*
-
-**Problem.** Listrader byggs för hand med createElement, innerHTML och esc på minst fem ställen. Tomlägen är fria HTML-strängar, och CSS har sex varianter av rader och val. Varje tryck på ett piller i Anpassa bygger om hela formuläret, och då tappas fokus. Radera-knappen i loggarna står kvar på 'Tryck igen för att radera'. Varje visuell ändring måste därför göras på många ställen.
-
-**Förslag.** Skapa js/ui/components.js med listRow, emptyState, choiceGroup (som bara byter aria-checked) och confirmButton (som återställs efter 3 s). Samla CSS i .list-row och .choice, med samma valda tillstånd överallt (i dag har fordon bock, tema accentfyllt segment och körvyn bläckfyllda piller).
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-34)
-
-<a id="ui-35"></a>
-### 38. UI-35 Samla färger, textstorlekar och mått i tokens, även i canvas
-
-*Kod · nytta medel · insats M · ca 1 M tokens · teknisk skuld*
-
-**Problem.** CSS:en har 61 hex-värden, varav flera utanför :root, 23 textstorlekar, sju radier och 516 px-värden mot 11 rem. mapview.js har 28 hårdkodade färger från ljust tema (KIND_COLOR syns fel i mörk ruttöversikt), och speedgraph.js har en gammal blå reservpalett. --radius, --warn-bg och --zone-yellow används aldrig. Följden blir att mörkt tema och omdesignen i UI-08 och UI-19 missar ställen.
-
-**Förslag.** Inför en typskala (--fs-*), en avståndsskala och tre radier, med rem för text. Lägg alla canvasfärger i en gemensam theme() som läser tokens, och ge kartans måltyper tokens per tema. Ta bort de oanvända variablerna, och lägg till en stylelint-regel mot hex utanför :root.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-35)
-
-<a id="ui-36"></a>
-### 39. UI-36 Lägg till 'Mina körningar' och gör loggexporten till en enkel lista
-
-*Hem och sök · nytta medel · insats M · ca 1,25 M tokens · ny funktion*
-
-**Problem.** Körningarna sparas, men de syns bara under Inställningar → Data → Exportera data, i en utvecklarlista med 'mätpunkter', 'rådata: 52000 sensorvärden' och sex knappar per rad. Primärknappen är 'Kopiera för analys', och Radera ligger bredvid. En vanlig förare har ingen historik. Integritetssidan visar ett ensamt '–' som ID och delningsknappar innan något har delats.
-
-**Förslag.** Lägg till 'Mina körningar' på hemskärmen med datum, mål, sträcka och andel följda signaler. Ett tryck öppnar sammanfattningen (UI-28), med 'Skicka till utvecklaren', Radera längst ner och en hopfälld del 'För utvecklare' med JSON. Formatera talen med sv-SE. Utan delning visar Integritet 'Du har inte skickat något' och döljer ID-knapparna.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-36)
-
-<a id="b-02"></a>
-### 40. B-02 OBD-dosan ansluter av sig själv
-
-*OBD · nytta medel · insats M · ca 1 M tokens · förbättring*
-
-Appen ska själv koppla in OBD-dosan när den behövs, till exempel när en
-körning startar eller dosan får ström vid tändningen, utan att föraren trycker
-på OBD-knappen. Dosan som användes senast ska kommas ihåg och anslutas
-automatiskt. I dag ansluter `js/obd.js` först när föraren valt dosan, och
-försöker sedan igen (`retryTimer`) bara så länge `wanted` är satt. Web
-Bluetooth kräver normalt en knapptryckning första gången, men en redan
-godkänd dosa kan nås via `navigator.bluetooth.getDevices()`.
-
-**Anmärkning.** Inställningen *Anslut automatiskt när körningen startar* (README, OBD-dosa) använder redan `getDevices()` vid Starta. Det som saknas är att ansluta utan att körningen startar, och att märka när dosan får ström. Svårt att testa utan dosa, så det tar extra omgångar.
-
-<a id="ui-39"></a>
-### 41. UI-39 Gör ljudet pålitligt och låt släpp-signalen gå före andra meddelanden
-
-*Genomgående · nytta medel · insats M · ca 0,75 M tokens · förbättring*
-
-**Problem.** AudioContext kan vara pausad, till exempel på iOS efter ett samtal, och det kontrolleras inte. Saknas svensk röst används standardrösten utan att användaren får veta det. speak() kör cancel(), så 'Pausad' eller 'Ny rutt' kan klippa av 'Släpp gasen'. 'Testa ljud' säger en fras som appen aldrig använder under körning.
-
-**Förslag.** Kontrollera ctx.state vid körstart och visibilitychange, och visa 'Ljudet är avstängt – tryck för att slå på' på ljudknappen. Lägg meddelandena i en kö med prioritet, där en släpp-signal aldrig avbryts. Visa 'Svensk röst: hittad/saknas' i ljudinställningen. Testfrasen blir 'Släpp gasen, kurva 25'.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-39)
-
-<a id="b-03"></a>
-### 42. B-03 Visa alla repliker som läses upp
-
-*Körvyn · nytta medel · insats M · ca 0,75 M tokens · ny funktion*
-
-Allt som appen säger med rösten (`speak` i `js/audio.js`) ska också stå
-utskrivet på skärmen, så att det går att läsa i efterhand. Till exempel en
-textrad i körvyn och en lista över replikerna i sammanfattningen och
-körloggen.
-
-**Anmärkning.** Hör ihop med UI-39 (pålitligt ljud) och UI-42 (aria-live vid lägesbyte): samma textrad kan läsas av skärmläsare.
-
-<a id="ui-41"></a>
-### 43. UI-41 Ruttöversikten i två kolumner i liggande läge
-
-*Ruttöversikt · nytta medel · insats M · ca 0,75 M tokens · förbättring*
-
-**Problem.** I liggande läge tar Starta-raden en fjärdedel av höjden. Kartan krymper till cirka 150 px, grafen kapas, och siffrorna syns först efter skroll.
-
-**Förslag.** Med samma media query som UI-24: kartan till vänster i full höjd, och statistik, graf och Starta i en egen kolumn till höger.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-41)
-
-<a id="ui-44"></a>
-### 44. UI-44 Favoriter och senaste: korta namn, avstånd och ångra
-
-*Hem och sök · nytta medel · insats M · ca 0,75 M tokens · förbättring*
-
-**Problem.** Favoriterna visar hela adressen och kan inte döpas om. × tar bort direkt utan ångra och ligger nära raden man trycker på för att köra. Senaste kan inte tas bort, och en favorit kan bara sparas från ruttöversikten.
-
-**Förslag.** Ge favoriter ett kort namn och en ikon (Hem, Jobb) med adressen som undertext. Ersätt × med långtryck eller svep och toasten 'Borttagen · Ångra'. Visa avståndet till höger. Lägg en stjärna på sökträffar och senaste. Förhämta rutten för favoriterna när positionen är känd, så att översikten öppnas direkt (rest från UI-25).
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-44)
-
-<a id="b-04"></a>
-### 45. B-04 Graf: hastighet mot momentan bränsleförbrukning
-
-*Statistik · nytta medel · insats M · ca 1,25 M tokens · ny funktion*
-
-Rita en graf med hastighet (km/h) på ena axeln och momentan
-bränsleförbrukning (l/100 km eller l/h) på den andra. Kurvan beräknas ur alla
-sparade körningar tillsammans, inte bara den senaste, och blir bättre ju mer
-föraren kör. Data finns i körloggarna (OBD-bränsleflöde) och
-bränslemodellen (`js/fuelmodel.js`).
-
-**Anmärkning.** Passar i *Mina körningar* (UI-36). Analysverktyget har redan `steady` (förbrukning per fart på plan väg) att jämföra mot.
-
-## Nytta medel, insats L
-
-<a id="ui-37"></a>
-### 46. UI-37 Ge ruttöversikten en riktig karta med begripliga markörer
-
-*Ruttöversikt · nytta medel · insats L · ca 2,5 M tokens · omtag*
-
-**Problem.** Kartan är en linje på sandbakgrund utan gator, namn eller skala, så föraren kan inte se om rutten går den väg hen tänkt sig. Start och mål saknar förklaring. Etiketterna 'R 15 m' är kurvradier, alltså ingenjörsspråk, och krockar i liggande läge. Måltyperna skiljs bara med färg, och oliv mot gränsbrunt är i praktiken samma färg vid färgblindhet. Gränsprickens färg är identisk med ruttlinjen.
-
-**Förslag.** Lägg en dämpad rasterbakgrund i temats färger under linjen, cachad som vägdatan, med zoom och panorering. Markera start och mål tydligt (A, flagga). Rita målen med de skyltformer som redan finns i mapview.js (triangel, åttahörning, gränsskylt). Visa 'kurva 20 km/h' i stället för R-etiketter, och bara för de 3–5 viktigaste. Rita också trafikljusen (plan.signals, från UI-20) som neutrala grå markörer utan signal, både i översikten och på kartan i körvyn.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-37)
-
-<a id="ui-43"></a>
-### 47. UI-43 Gör texten skalbar utanför körvyn och testa körvyn med 150–200 % systemtext
-
-*Genomgående · nytta medel · insats L · ca 2 M tokens · teknisk skuld*
-
-**Problem.** All text är satt i px, så appen följer inte Dynamisk text på iPhone. På Android vid 150 % bryts körvyn: '70' går utanför gränsskylten och nästa mål och foten kapas. Canvastexten skalas aldrig.
-
-**Förslag.** Använd rem för text på alla skärmar utom körvyn, och -apple-system-body bakom @supports. I körvyn: tillåt radbrytning i kortet för nästa mål, ge .sign-limit min-width i em och skala canvasfonterna med rotens teckenstorlek. Ta skärmbilder vid 130, 150 och 200 % i UI-16. Rätta också att '50 km/h' klipps i block-kortet i Rullar vid 360 px (syns i npm run shots).
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-43)
+| 52 | [UI-44b](#ui-44b) Förhämta rutten för favoriterna när positionen är känd | Hem | låg | S | 0,2 M | förbättring |
+| 53 | [UI-37b](#ui-37b) Fler gator i ruttöversiktens bakgrund | Ruttöversikt | låg | S | 0,3 M | förbättring |
+| 54 | [UI-43b](#ui-43b) Finputs av körvyn vid stor systemtext | Körvyn | låg | S | 0,25 M | förbättring |
+
+**Summa:** ca 4,4 M tokens för de 7 punkter som är kvar, med Ultracode: 4,4 M för låg nytta.
 
 ## Nytta låg, insats S
 
@@ -276,6 +73,39 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-42)
 **Förslag.** Återuppta automatiskt bara stage 'driving', inom cirka 30 minuter. För 'overview': visa hemskärmen med raden 'Fortsätt till Stortorget?'.
 
 Bevis: [backlogg/README.md](backlogg/README.md#ui-45)
+
+<a id="ui-44b"></a>
+### 52. UI-44b Förhämta rutten för favoriterna när positionen är känd
+
+*Hem · nytta låg · insats S · ca 0,2 M tokens · förbättring*
+
+**Problem.** Rest från UI-44 (och tidigare UI-25): ett tryck på en favorit väntar på ruttberäkningen, fast målet är känt i förväg.
+
+**Förslag.** När Hem visas och positionen är känd, hämta rutten till de första favoriterna i bakgrunden (bara på nät, med en enkel cache per mål och startpunkt), så att ruttöversikten öppnas direkt.
+
+Bevis: [backlogg/README.md](backlogg/README.md#ui-44)
+
+<a id="ui-37b"></a>
+### 53. UI-37b Fler gator i ruttöversiktens bakgrund
+
+*Ruttöversikt · nytta låg · insats S · ca 0,3 M tokens · förbättring*
+
+**Problem.** Rest från UI-37. Bakgrunden ritas ur den OSM-data som redan hämtas, men i ruttläge hämtar `overpassQuery` (js/osm.js) bara vägar med maxspeed-tagg, rondeller och skyltnoder i celler på ca 500 m längs rutten. Kartan visar därför få gator utöver rutten, och föraren ser sämre om rutten går den väg hen tänkt sig.
+
+**Förslag.** Hämta alla körbara vägar (DRIVABLE, som `networkQuery` gör) i ruttens celler, gärna med lite större marginal, från samma Overpass-tjänst och med samma cache. Ingen ny kartleverantör. Håll svaret litet (bara geometri, namn och vägklass för vägar utan gräns).
+
+Bevis: [backlogg/README.md](backlogg/README.md#ui-37)
+
+<a id="ui-43b"></a>
+### 54. UI-43b Finputs av körvyn vid stor systemtext
+
+*Körvyn · nytta låg · insats S · ca 0,25 M tokens · förbättring*
+
+**Problem.** Rest från UI-43. Ringens undertext 'Sänkt gräns · 50 km/h' bryts på flera rader vid 200 % (360 px). Vid 150 % i 360×780 syns bara ca 70 px karta ovanför kartkortet när Värden visas. Vid 200 % i stående läge döljs Värden (snitt, tid, lutning) helt för att foten ska rymmas.
+
+**Förslag.** Korta ringens undertext vid `data-text="xl"` (t.ex. bara '→ 50 km/h'), gör kartkortet tätare vid 150 %, och visa Värden vid 200 % som en enda rad med två värden i stället för att dölja dem, om föraren vill ha dem kvar (beslut: är färre värden vid stor text bättre för en förare som behöver stor text?).
+
+Bevis: [backlogg/README.md](backlogg/README.md#ui-43)
 
 ## Nytta låg, insats L
 
@@ -318,7 +148,7 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-22 Bryt ut instruction() till en ren, testad modul (instruction() i js/drive/instruction.js med enhetstester; att dela drive i driveSession och driveUi och att ge förhandsvisningen en egen plan är inte gjort, flyttat till UI-33)
 - UI-23 Färre instruktionsvisningar med ett gemensamt språk (svepet Ring, Släppljus, Karta; samma rubrik överallt; resten i UI-48)
 - UI-48 Ring och Block som en visning (Stor), blockets etiketter och rullkurvans axlar
-- UI-25 Ruttöversikten: rita rutten direkt, visa laddningen i steg och stanna kvar vid fel (förhämtning av rutt för favoriter flyttad till UI-44)
+- UI-25 Ruttöversikten: rita rutten direkt, visa laddningen i steg och stanna kvar vid fel (förhämtning av rutt för favoriter flyttad till UI-44b)
 - UI-28 Sammanfattningen som återkoppling på körningen (minikarta med släpp-punkter, en rad per signal med utfall och reaktionstid, sena släpp och bromsvarningar, inlärningsraden och jämförelse med förra körningen till samma mål; "Kör tillbaka" gjordes i UI-49)
 - UI-49 Knappen 'Kör tillbaka' i sammanfattningen
 - UI-29 Dela upp Inställningar i en kort huvudsida, undersidor och Avancerat
@@ -326,3 +156,20 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-24 Ge körvyn en egen layout för liggande telefon
 - UI-33 Dela upp js/app.js per skärm och ta bort sidoeffekter vid import (12 steg: js/screens/*, js/ui/nav.js, js/drive/{render,edit,preview,state}.js; förhandsvisningen med egen plan, leave i navigeringen, drive delat i driveSession och driveUi)
 - UI-26 Gör siffrorna och grafen i ruttöversikten begripliga
+- UI-31 Förhandsvisningen visar Värden som de blir utan OBD-dosa
+- UI-32 OBD-kortet utan Bluetooth: neutral ram och Kräver Chrome på Android, Diagnostik hopfälld
+- UI-38 Tryckytor på minst 44 px i körvyn och i reglagen
+- B-05 Vad sparas om man kör 10 km/h långsammare (eller snabbare)?
+- UI-15 Flytta toasten från knapparna och ge fel en åtgärd
+- UI-34 Gemensamma UI-komponenter för listrader, tomlägen och val (choiceGroup, emptyState, confirmButton, listRow för sökträffarna; gemensam CSS .list-row/.choice och resterande listrader är kvar i UI-34b)
+- UI-34b Gemensam CSS för rader och val (.list-row/.choice) och resterande listrader
+- UI-35 Samla färger, textstorlekar och mått i tokens, även i canvas
+- UI-36 Mina körningar på hemskärmen och loggexporten som en enkel lista
+- B-02 OBD-dosan ansluter av sig själv
+- UI-39 Pålitligt ljud och en släpp-signal som inte avbryts
+- B-03 Visa alla repliker som läses upp
+- UI-41 Ruttöversikten i två kolumner i liggande läge
+- UI-44 Favoriter och senaste: korta namn, ikon, avstånd, stjärna och Ångra (förhämtning av rutt för favoriter flyttad till UI-44b)
+- B-04 Graf: hastighet mot momentan bränsleförbrukning
+- UI-37 Ruttöversikten: begripliga markörer (A, flagga, skyltformer, kurvetiketter, trafikljus) och dämpad vägbakgrund med zoom och panorering (fler gator flyttat till UI-37b)
+- UI-43 Texten följer telefonens textstorlek i hela appen och körvyn klarar 150–200 % (data-text-nivåer, egen rad för knapparna, foten syns, kartan under kortet, röktester vid 150/200 %; finputs i UI-43b)

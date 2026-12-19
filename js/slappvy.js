@@ -6,6 +6,7 @@
 // slappFas är ren logik (testas i Node); ritningen behöver en canvas.
 import { profileAt } from './speedgraph.js';
 import { modeToColor } from './drivestate.js';
+import { tok } from './theme.js';
 
 export const SLAPP_KINDS = Object.freeze(['matare', 'zonkurva', 'slappljus']);
 
@@ -88,10 +89,6 @@ export function lights(f, n = 10) {
 
 // ---------- Ritning ----------
 
-function css(name, fallback) {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return v || fallback;
-}
 /** Telefonens textstorlek relativt 16 px (1 i node, där document saknas). */
 const rootScale = () => { try { return (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16; } catch { return 1; } };
 /** Canvastypsnitt: minst 14 px, skalat efter telefonens textstorlek (UI-09). */
@@ -248,7 +245,7 @@ function drawSlappljus(g, w, h, d, f, c, on) {
   const { lamps, blink } = lights(f, n);
   for (let i = 0; i < n; i++) {
     const lit = lamps[i] && (!blink || on);
-    g.fillStyle = lit ? css(KEYVAR[lamps[i]], '#888') : c.line;
+    g.fillStyle = lit ? tok(KEYVAR[lamps[i]]) : c.line;
     g.beginPath(); g.arc(x0 + i * (dd + gap) + dd / 2, y, dd / 2, 0, Math.PI * 2); g.fill();
   }
   // Mitten, för vattenpasset
@@ -295,9 +292,9 @@ function paint(canvas) {
   g.clearRect(0, 0, w, h);
   const f = slappFas(d);
   const c = {
-    fg: css('--fg', '#241C14'), muted: css('--muted', '#5B4A38'), line: css('--line', '#CDBB9C'),
-    bg: css('--bg', '#F4EDE1'), surface: css('--surface', '#E7D9C2'), free: css('--state-fri', '#4F5D36'),
-    release: css('--state-slapp', '#C4562F'), rulla: css('--state-rulla', '#2E353B'), danger: css('--state-over', '#C4562F'), phase: css(f.color, '#5B4A38'),
+    fg: tok('--fg'), muted: tok('--muted'), line: tok('--line'),
+    bg: tok('--bg'), surface: tok('--surface'), free: tok('--state-fri'),
+    release: tok('--state-slapp'), rulla: tok('--state-rulla'), danger: tok('--state-over'), phase: tok(f.color),
   };
   const blinking = kind === 'slappljus' && lights(f).blink;
   const on = !blinking || Math.floor(performance.now() / 170) % 2 === 0;

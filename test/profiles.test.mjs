@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_PROFILES, DEFAULT_VIEW, normalizeProfile, loadProfiles, activeProfile, vehicleSettings,
   capLimits, vehicleModel, coastKeyFor, resolveTheme, describeVehicle, describeView, truckChip,
-  instrSize, bigLayout, normalizeInstr, upcoming, nextAfter, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS, nextInstr, SWIPE_INSTR, VIEW_OPTIONS,
-  normalizeFields, FIELD_IDS, MAX_FIELDS, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
+  instrSize, fitBlockNum, bigLayout, normalizeInstr, upcoming, nextAfter, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS, nextInstr, dotsDir, SWIPE_INSTR, VIEW_OPTIONS,
+  normalizeFields, FIELD_IDS, MAX_FIELDS, FIELDS, DEFAULT_FIELDS, NO_OBD_FIELDS, shownValues, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
 } from '../js/profiles.js';
 import { DEFAULT_MODEL, coastDistance } from '../js/physics.js';
 import { DEFAULT_SETTINGS } from '../js/store.js';
@@ -221,6 +221,17 @@ test('nextInstr (UI-23): svepet går runt Ring, Släppljus och Karta', () => {
   assert.ok(SWIPE_INSTR.every(i => VIEW_OPTIONS.instr.includes(i)));
 });
 
+test('dotsDir (UI-38): vänster halva förra, höger nästa', () => {
+  assert.equal(dotsDir(10, 144), -1);
+  assert.equal(dotsDir(71.9, 144), -1);
+  assert.equal(dotsDir(72, 144), 1);
+  assert.equal(dotsDir(140, 144), 1);
+  assert.equal(dotsDir(NaN, 144), 1);
+  assert.equal(dotsDir(10, 0), 1);
+  assert.equal(nextInstr('ring', dotsDir(10, 144)), SWIPE_INSTR[SWIPE_INSTR.length - 1]);
+  assert.equal(nextInstr('ring', dotsDir(130, 144)), 'slappljus');
+});
+
 test('tidslinjens etiketter: lika mål i rad slås ihop', async () => {
   const { groupMarks } = await import('../js/profiles.js');
   const t = (kind, speed) => ({ kind, speed });
@@ -368,4 +379,28 @@ test('UI-30 Ångra efter ×: addPart med förra värdet ger samma vy', () => {
     }
     for (const k of EP30) assert.equal(add30(v, k, 'av'), v);
   }
+});
+
+test('shownValues: Värden som de visas utan och med OBD-dosa (UI-31)', () => {
+  assert.deepEqual(shownValues({ bilvarden: 'gas', falt: [...DEFAULT_FIELDS] }, false), { mode: 'allt', falt: ['snitt', 'tid', 'lutning'], needsObd: false });
+  assert.deepEqual(shownValues({ bilvarden: 'gas', falt: [...DEFAULT_FIELDS] }, true), { mode: 'gas', falt: [...DEFAULT_FIELDS], needsObd: false });
+  assert.deepEqual(shownValues({ bilvarden: 'allt', falt: ['gas', 'snitt'] }, false), { mode: 'allt', falt: ['gas', 'snitt'], needsObd: true });
+  assert.deepEqual(shownValues({ bilvarden: 'allt', falt: ['gas', 'snitt'] }, true), { mode: 'allt', falt: ['gas', 'snitt'], needsObd: false });
+  const av = shownValues({ bilvarden: 'av' }, false);
+  assert.equal(av.mode, 'av');
+  assert.equal(av.needsObd, false);
+  assert.deepEqual(shownValues({ bilvarden: 'allt' }, false).falt, [...NO_OBD_FIELDS]);
+  assert.deepEqual(shownValues(undefined, false), { mode: 'allt', falt: [...NO_OBD_FIELDS], needsObd: false });
+  assert.ok(NO_OBD_FIELDS.every(f => FIELDS[f] && !FIELDS[f].obd));
+});
+
+test('fitBlockNum krymper blockets siffra så att raden ryms (UI-43)', () => {
+  assert.deepEqual(fitBlockNum(96, 200, 280), { num: 96, unit: 38 });
+  assert.deepEqual(fitBlockNum(96, 330, 280), { num: 81, unit: 32 });
+  assert.equal(fitBlockNum(96, 2000, 280).num, 28);
+  assert.equal(fitBlockNum(96, 330, 0).num, 96);
+  assert.equal(fitBlockNum(96, NaN, 280).num, 96);
+  // Kompakt block: enheten är 0.55 av siffran
+  assert.deepEqual(fitBlockNum(36, 400, 300, 28, 0.55), { num: 28, unit: 15 });
+  assert.deepEqual(fitBlockNum(36, 200, 300, 28, 0.55), { num: 36, unit: 20 });
 });

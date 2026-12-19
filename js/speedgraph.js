@@ -5,6 +5,7 @@
 // (fart som måste bromsas bort), grön = under (släppte för tidigt).
 import { decel, envelopeAt } from './physics.js';
 
+import { tok } from './theme.js';
 /** Canvastypsnitt: minst 14 px, skalat efter telefonens textstorlek (som canvasFont i slappvy.js, UI-09). */
 const rootScale = () => { try { return (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16; } catch { return 1; } };
 const canvasFont = (w, px) => `${w} ${Math.round(Math.max(14, px) * rootScale())}px Jost, system-ui, sans-serif`;
@@ -60,10 +61,6 @@ export function releaseOnProfile(profile, v) {
   return profile[0][0]; // släppet ligger före kurvans början
 }
 
-function css(name, fallback) {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return v || fallback;
-}
 
 /**
  * Ritar grafen. d = {s, v, hist: [[s, v], …], target, profile, releaseS}
@@ -82,8 +79,8 @@ export function drawSpeedGraph(canvas, d) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
 
-  const fg = css('--fg', '#141a16'), muted = css('--muted', '#5b665f'), grid = css('--line', '#dfe3df');
-  const blue = css('--release', '#0b6bcb'), red = css('--danger', '#c53030'), green = css('--zone-green', '#1f9d5c');
+  const fg = tok('--fg'), muted = tok('--muted'), grid = tok('--line');
+  const blue = tok('--release'), red = tok('--danger'), green = tok('--zone-green');
   const font = canvasFont(500, 11);
 
   const { s, v, hist, target, profile, releaseS } = d;
@@ -186,7 +183,7 @@ export function drawSpeedGraph(canvas, d) {
   // Teckenförklaringen står i modulens rubrik (index.html), inte i grafen,
   // så att den aldrig skymmer rullkurvan
   // Bilen nu
-  g.fillStyle = fg; g.strokeStyle = css('--surface', '#fff'); g.lineWidth = 2;
+  g.fillStyle = fg; g.strokeStyle = tok('--surface'); g.lineWidth = 2;
   g.beginPath(); g.arc(X(s), Y(v), 5, 0, Math.PI * 2); g.fill(); g.stroke();
 }
 
@@ -242,9 +239,9 @@ export function drawEnvelope(canvas, env, length) {
   const g = canvas.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
-  const muted = css('--muted', '#5b665f'), grid = css('--line', '#dfe3df');
-  const over = css('--state-over', '#C4562F'), fg = css('--fg', '#141a16');
-  const area = css('--state-rulla', '#2E353B');
+  const muted = tok('--muted'), grid = tok('--line');
+  const over = tok('--state-over'), fg = tok('--fg');
+  const area = tok('--state-rulla');
   const L = 30, R = 6, T = 24, B = 18;
   const pw = Math.max(1, Math.floor(w - L - R));
   const cols = envelopeColumns(env, 0, length, pw);
@@ -309,7 +306,7 @@ export function drawEnvelope(canvas, env, length) {
     const below = yc - 2 < T + 14;
     const tw = g.measureText('gräns').width, th = 13;
     const tx = w - R - 2, ty = below ? yc + 2 : yc - 2 - th;
-    g.fillStyle = css('--surface', '#fff');
+    g.fillStyle = tok('--surface');
     g.fillRect(tx - tw - 3, ty, tw + 5, th);
     g.textAlign = 'right'; g.textBaseline = 'top'; g.fillStyle = muted;
     g.fillText('gräns', tx, ty + 1);

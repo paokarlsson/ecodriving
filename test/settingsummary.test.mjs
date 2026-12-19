@@ -44,6 +44,12 @@ test('obdStatusSummary', () => {
   assert.equal(obdStatusSummary({ saved: null, state: 'connected' }), 'OBD-dosa · ansluten');
 });
 
+test('obdStatusSummary utan Web Bluetooth (UI-32)', () => {
+  assert.equal(obdStatusSummary({ saved: null, state: 'off', ble: false }), 'Kräver Chrome på Android');
+  assert.equal(obdStatusSummary({ saved: { name: 'iCar' }, state: 'off', ble: false }), 'iCar · inte ansluten');
+  assert.equal(obdStatusSummary({ saved: null, state: 'off', ble: true }), 'Ingen dosa ansluten');
+});
+
 test('resetStyle återställer körstilen men behåller rösten och annat', () => {
   const s = { ...DEFAULT_SETTINGS, marginS: 2, aLat: 3, giveWayKmh: 35, roundaboutKmh: 15, voice: false, expertDrive: true };
   const copy = { ...s };

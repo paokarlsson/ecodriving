@@ -42,9 +42,15 @@ export function nextInstr(cur, dir = 1) {
   return list[(i + (dir < 0 ? list.length - 1 : 1)) % list.length];
 }
 
+/** UI-38: tryck på prickarna. Vänster halva går till förra visningen, höger halva till nästa. Tangentbord/okänd position: nästa. */
+export function dotsDir(x, width) {
+  if (!(width > 0) || !Number.isFinite(x)) return 1;
+  return x < width / 2 ? -1 : 1;
+}
+
 /**
  * Fälten som går att visa i rutorna (Värden → Rutor). obd: värdet kommer
- * från OBD-dosan och visas som – utan den. Ordningen är den i väljaren.
+ * från OBD-dosan och visas som – utan den. short: kortare etikett i rutan. Ordningen är den i väljaren.
  */
 export const FIELDS = Object.freeze({
   gas: { label: 'Gas', obd: true },
@@ -53,13 +59,15 @@ export const FIELDS = Object.freeze({
   last: { label: 'Motorlast', obd: true },
   kylvatska: { label: 'Kylvätska', obd: true },
   sparat: { label: 'Sparat', obd: true },
-  lutning: { label: 'Lutning', obd: false },
-  snitt: { label: 'Snittfart', obd: false },
-  tid: { label: 'Körtid', obd: false },
-  kord: { label: 'Körd sträcka', obd: false },
+  lutning: { label: 'Lutning', short: 'Lutn.', obd: false },
+  snitt: { label: 'Snittfart', short: 'Snitt', obd: false },
+  tid: { label: 'Körtid', short: 'Tid', obd: false },
+  kord: { label: 'Körd sträcka', short: 'Sträcka', obd: false },
 });
 export const FIELD_IDS = Object.freeze(Object.keys(FIELDS));
 export const DEFAULT_FIELDS = Object.freeze(['gas', 'bransle', 'varvtal']);
+/** UI-31: standardrutorna när ingen OBD-dosa har anslutits. */
+export const NO_OBD_FIELDS = Object.freeze(['snitt', 'tid', 'lutning']);
 /** Högst så många rutor på en rad. */
 export const MAX_FIELDS = 4;
 
@@ -69,6 +77,22 @@ export function normalizeFields(list) {
   const out = [];
   for (const f of list) if (FIELDS[f] && !out.includes(f) && out.length < MAX_FIELDS) out.push(f);
   return out;
+}
+
+/**
+ * UI-31: Värden som de faktiskt visas. Utan dosa blir 'gas' till rutor och orörda
+ * standardfält byts mot fält som fungerar utan dosa. needsObd: något synligt fält kräver dosa.
+ * Det som lagras i profilen ändras inte.
+ */
+export function shownValues(view, hasObd) {
+  let mode = view?.bilvarden || 'gas';
+  let falt = normalizeFields(view?.falt);
+  if (!hasObd && mode !== 'av') {
+    if (mode === 'gas') mode = 'allt';
+    if (falt.join() === DEFAULT_FIELDS.join()) falt = [...NO_OBD_FIELDS];
+  }
+  const needsObd = mode !== 'av' && !hasObd && falt.some(f => FIELDS[f].obd);
+  return { mode, falt, needsObd };
 }
 
 export const DEFAULT_VIEW = Object.freeze({
@@ -298,6 +322,17 @@ export function instrSize(kind, avail, { truck = false, width = 342 } = {}) {
     return { num, head: num >= 72 ? 40 : num >= 56 ? 32 : 26, unit: Math.round(num * 0.4), sub: a >= 300, compact: false };
   }
   return {};
+}
+
+/**
+ * UI-43: krymp blockets siffra så att raden ryms i bredden (stor text, smal skärm).
+ * textW = uppmätt bredd vid num px, maxW = tillgänglig bredd, ratio = enhet/siffra.
+ * Tom eller dold rad (maxW 0) och rad som redan ryms ger num oförändrad.
+ */
+export function fitBlockNum(num, textW, maxW, min = 28, ratio = 0.4) {
+  if (!(textW > maxW) || !(maxW > 0)) return { num, unit: Math.round(num * ratio) };
+  const n = Math.max(min, Math.floor(num * maxW / textW));
+  return { num: n, unit: Math.round(n * ratio) };
 }
 
 /**

@@ -84,7 +84,7 @@ const ACTS = {
   },
 };
 
-async function shoot(browser, { w, h, theme, screen, onboarded = true, safetyOnly = false, query = '', name, bigText = false, act = null }) {
+async function shoot(browser, { w, h, theme, screen, onboarded = true, safetyOnly = false, query = '', name, textScale = 1, act = null }) {
   const context = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme, deviceScaleFactor: 1 });
   await installNetMock(context);
   if (onboarded || safetyOnly) {
@@ -102,7 +102,8 @@ async function shoot(browser, { w, h, theme, screen, onboarded = true, safetyOnl
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
   await page.goto(BASE + query);
-  if (bigText) await page.addStyleTag({ content: 'html{font-size:150%}' });
+  // Telefonens textstorlek (UI-43): rotens teckenstorlek, ungefär som Androids textskalning
+  if (textScale !== 1) await page.addStyleTag({ content: `html{font-size:${Math.round(textScale * 100)}%}` });
   for (const id of CLICKS[screen] || []) {
     await page.evaluate(id => document.getElementById(id).click(), id);
     await page.waitForTimeout(100);
@@ -136,11 +137,19 @@ try {
       }
     }
   }
-  // Text på 150 %
-  for (const screen of ['home', 'settings']) {
-    await shoot(browser, { w: 390, h: 844, theme: 'light', screen, bigText: true, name: `390x844-light-${screen}-text150` });
+  // Stor text (UI-43): 130, 150 och 200 %
+  for (const s of [130, 150, 200]) {
+    const textScale = s / 100;
+    for (const screen of ['home', 'settings']) {
+      await shoot(browser, { w: 390, h: 844, theme: 'light', screen, textScale, name: `390x844-light-${screen}-text${s}` });
+    }
+    if (s === 150) await shoot(browser, { w: 390, h: 844, theme: 'light', screen: 'drive', textScale, query: '?demo=drive&mode=approach&instr=ring&theme=light', name: '390x844-light-drive-ring-approach-text150' });
+    for (const instr of ['ring', 'block']) {
+      for (const mode of ['approach', 'coasting']) {
+        await shoot(browser, { w: 360, h: 780, theme: 'light', screen: 'drive', textScale, query: `?demo=drive&mode=${mode}&instr=${instr}&theme=light`, name: `360x780-light-drive-${instr}-${mode}-text${s}` });
+      }
+    }
   }
-  await shoot(browser, { w: 390, h: 844, theme: 'light', screen: 'drive', bigText: true, query: '?demo=drive&mode=approach&instr=ring&theme=light', name: '390x844-light-drive-ring-approach-text150' });
   console.log(`${count} skärmbilder i ${OUT}`);
 } finally {
   await browser?.close();
