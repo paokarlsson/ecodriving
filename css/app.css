@@ -79,6 +79,8 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
+/* UI-43: följer Dynamisk text på iPhone */
+@supports (font: -apple-system-body) { html { font: -apple-system-body; } }
 body {
   background: var(--bg);
   color: var(--fg);
@@ -164,7 +166,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .stack { display: grid; gap: 8px; margin: 16px 0; }
 
 .logo { width: 56px; height: 56px; color: var(--clay); margin: 16px 0 8px; }
-.lead { font-size: var(--fs-lg); line-height: 26px; margin: 8px 0 16px; }
+.lead { font-size: var(--fs-lg); line-height: 1.55; margin: 8px 0 16px; }
 .card {
   background: var(--surface); border: 0; border-radius: var(--r-md);
   padding: 16px 24px; margin: 12px 0;
@@ -179,13 +181,13 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .card.warn { background: var(--surface); border-left: 4px solid var(--warn-line); }
 .card .btn + .btn { margin-left: 6px; }
 .card .eyebrow { margin-bottom: 8px; }
-ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; font-size: var(--fs-base); line-height: 22px; }
-.hint { color: var(--muted); font-size: var(--fs-sm); line-height: 22px; }
+ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; font-size: var(--fs-base); line-height: 1.45; }
+.hint { color: var(--muted); font-size: var(--fs-sm); line-height: 1.55; }
 .section-title { margin: 32px 0 8px; }
 
 .field { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; }
 .field > span { font-family: var(--display); font-weight: 500; display: flex; justify-content: space-between; gap: 8px; }
-.field small { color: var(--muted); font-size: var(--fs-sm); line-height: 20px; }
+.field small { color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
 .field input[type=text], .search input {
   font: var(--fs-lg) var(--text); padding: 0 16px; height: 52px; border-radius: var(--r-sm); border: 1px solid var(--control-line);
   background: var(--surface); color: var(--fg); width: 100%; min-width: 0;
@@ -263,7 +265,7 @@ body { --cut: var(--bg); }
 .cu-preview { display: flex; gap: 16px; padding: 16px; border-radius: var(--r-md); background: var(--surface); margin-top: 16px; }
 .prof-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .prof-info b { font-size: var(--fs-xl); }
-.prof-info span { font-size: var(--fs-sm); line-height: 20px; color: var(--muted); }
+.prof-info span { font-size: var(--fs-sm); line-height: 1.4; color: var(--muted); }
 .prof-info .link-btn, .prof-info .btn { margin-top: auto; align-self: flex-start; }
 .cu-preview .btn { margin-top: 8px; }
 
@@ -334,7 +336,7 @@ fieldset.opt legend { font: 500 var(--fs-xs) var(--display); letter-spacing: .16
 .row-item:last-child { border-bottom: 1px solid var(--line); }
 .row-item > span { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .row-item b { font-size: var(--fs-lg); font-weight: 500; }
-.row-item small { font-size: var(--fs-sm); line-height: 20px; color: var(--muted); }
+.row-item small { font-size: var(--fs-sm); line-height: 1.4; color: var(--muted); }
 /* Rad med en knapp bredvid (Ljud och röst · Testa) */
 .row-split { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); }
 .row-split > .row-item { flex: 1; min-width: 0; width: auto; border-top: 0; border-bottom: 0; }
@@ -403,7 +405,7 @@ dialog.sheet .sheet-actions { display: flex; flex-direction: column; gap: 8px; }
 }
 .ov-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; margin: 12px 0 2px; }
 .ov-stat { background: var(--surface); border-radius: var(--r-md); padding: 8px 10px; min-width: 0; }
-.ov-stat b { display: block; font: 600 23px/1.1 var(--display); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ov-stat b { display: block; font: 600 1.4375rem/1.1 var(--display); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ov-stat span { display: block; font-size: var(--fs-sm); line-height: 1.25; color: var(--muted); }
 #overview .bar h1 { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #overview .content { display: flex; flex-direction: column; padding-top: 0; padding-bottom: 0; flex: 0 1 auto; }
@@ -506,11 +508,12 @@ dialog.sheet .sheet-actions { display: flex; flex-direction: column; gap: 8px; }
 }
 @media (max-width: 380px) { .screen.drive { padding-left: 16px; padding-right: 16px; } }
 .sign-limit {
-  flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--sign-bg); color: var(--sign-ink);
+  flex: none; width: auto; height: auto; min-width: max(44px, 2.5em); min-height: max(44px, 2.5em); padding: 0 .15em; box-sizing: border-box;
+  border-radius: 50%; background: var(--sign-bg); color: var(--sign-ink);
   border: 5px solid var(--sign-ring); display: flex; align-items: center; justify-content: center;
   font: 600 var(--fs-lg) var(--display); font-variant-numeric: tabular-nums;
 }
-.drive.small-speed .sign-limit { width: 36px; height: 36px; border-width: 4px; font-size: var(--fs-md); }
+.drive.small-speed .sign-limit { min-width: max(36px, 2.25em); min-height: max(36px, 2.25em); border-width: 4px; font-size: var(--fs-md); }
 /* UI-20: okänd gräns (grå skylt med ?) och prick medan vägdata hämtas */
 .sign-limit.unknown { background: var(--sign-unknown-bg); border-color: var(--sign-unknown-line); color: var(--sign-unknown-ink); }
 .osm-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .6; animation: osmdot 1.2s ease-in-out infinite; align-self: center; }
@@ -672,9 +675,10 @@ dialog.sheet .sheet-actions { display: flex; flex-direction: column; gap: 8px; }
 /* Kompakt: lite utrymme kvar. Rubrik och siffra på en rad, stapeln längs kortets nederkant */
 .instr-block { overflow: hidden; position: relative; }
 .instr-block.compact { padding: 10px 20px 16px; justify-content: center; gap: 2px; }
-.instr-block.compact .eyebrow { font-size: var(--fs-md); line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.instr-block.compact .blk-body { flex-direction: row; flex-wrap: nowrap; align-items: baseline; gap: 10px; }
-.instr-block.compact .blk-head { white-space: nowrap; }
+.instr-block.compact .eyebrow { font-size: var(--fs-md); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.instr-block.compact .blk-body { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+/* UI-43: vid stor text bryts siffran ('→ 50 km/h') till egen rad i stället för att hamna utanför kortet */
+.instr-block.compact .blk-head { white-space: nowrap; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 /* Luft så att prickarna på stora Ä/Å/Ö inte når rubriken ovanför (UI-48) */
 .instr-block.compact .blk-body { margin-top: 6px; }
 .instr-block.compact .blk-bar { position: absolute; left: 20px; right: 20px; bottom: 8px; height: 4px; margin: 0; }
@@ -786,10 +790,10 @@ dialog.sheet .sheet-actions { display: flex; flex-direction: column; gap: 8px; }
 .mod { flex: none; }
 .mod-row { display: flex; justify-content: space-between; gap: 8px; }
 .mod-next.far { display: none; }
-.mod-next { display: flex; align-items: center; gap: 16px; padding: 16px 24px; border-radius: var(--r-md); background: var(--surface); }
+.mod-next { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 16px 24px; border-radius: var(--r-md); background: var(--surface); }
 .next-arrow { font: 600 var(--fs-2xl) var(--display); color: var(--muted); }
-.next-t { flex: 1; font-size: var(--fs-2xl); min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; text-wrap: balance; overflow-wrap: anywhere; }
-.next-d { font: 500 var(--fs-2xl) var(--display); white-space: nowrap; }
+.next-t { flex: 1 1 0; font-size: var(--fs-2xl); min-width: min-content; /* UI-43: avståndet bryts till egen rad hellre än att ordet delas */ overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; text-wrap: balance; overflow-wrap: break-word; word-break: normal; hyphens: manual; }
+.next-d { font: 500 var(--fs-2xl) var(--display); white-space: nowrap; flex: none; }
 .mod-list ul { list-style: none; margin: 8px 0 0; padding: 0; }
 .mod-list li { display: flex; align-items: center; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); }
 .mod-list li > b { width: 72px; flex: none; font-size: var(--fs-lg); }
@@ -832,8 +836,8 @@ dialog.sheet .sheet-actions { display: flex; flex-direction: column; gap: 8px; }
 .mod-g { display: flex; align-items: center; gap: 24px; }
 .gm-text { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-md); color: var(--muted); }
 .gm-text b { font-size: var(--fs-3xl); color: var(--fg); }
-.drive-foot { display: flex; justify-content: space-between; gap: 16px; font-size: var(--fs-md); padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); }
-.drive-foot span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drive-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; row-gap: 4px; font-size: var(--fs-md); padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); }
+.drive-foot span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; flex: 1 1 12em; }
 .drive-foot span:last-child { font: 500 var(--fs-md) var(--display); color: var(--fg); white-space: nowrap; }
 
 /* Redigera körvyn (pennan, UI-30): delarna får streckad ram med en rubrikrad
@@ -941,7 +945,7 @@ button.obd-cell {
 @keyframes recblink { 50% { opacity: 0.25; } }
 .share-link { width: 100%; margin-top: 8px; font: var(--fs-xs)/1.4 ui-monospace, Menlo, monospace; padding: 10px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
 #set-share { display: grid; gap: 6px; }
-.json-box { width: 100%; min-height: 160px; font: 12px/1.4 ui-monospace, Menlo, monospace; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg); color: var(--fg); padding: 8px; }
+.json-box { width: 100%; min-height: 160px; font: var(--fs-xs)/1.4 ui-monospace, Menlo, monospace; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg); color: var(--fg); padding: 8px; }
 /* UI-36: Mina körningar i sammanfattningen */
 #sum-dev summary { cursor: pointer; font-weight: 600; }
 #sum-dev[open] summary { margin-bottom: 8px; }

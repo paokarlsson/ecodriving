@@ -29,7 +29,7 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 47 | [UI-43](#ui-43) Gör texten skalbar utanför körvyn och testa körvyn med 150–200 % systemtext | Genomgående | medel | L | 2 M | teknisk skuld |
+| 47 | [UI-43](#ui-43) Gör texten skalbar utanför körvyn och testa körvyn med 150–200 % systemtext | Genomgående | medel | M | 1 M | teknisk skuld |
 | 48 | [UI-40](#ui-40) Rätta inaktuella texter om rullprov och visa inlärningen | Inställningar | låg | S | 0,2 M | bugg |
 | 49 | [UI-42](#ui-42) Skärmläsare och rörelse: aria-live vid lägesbyte och reduced-motion i släppljuset | Körvyn | låg | S | 0,25 M | förbättring |
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
@@ -37,18 +37,22 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 52 | [UI-44b](#ui-44b) Förhämta rutten för favoriterna när positionen är känd | Hem | låg | S | 0,2 M | förbättring |
 | 53 | [UI-37b](#ui-37b) Fler gator i ruttöversiktens bakgrund | Ruttöversikt | låg | S | 0,3 M | förbättring |
 
-**Summa:** ca 6,15 M tokens för de 7 punkter som är kvar, med Ultracode: 2 M för medel nytta, 4,15 M för låg nytta.
+**Summa:** ca 5,15 M tokens för de 7 punkter som är kvar, med Ultracode: 1 M för medel nytta, 4,15 M för låg nytta.
 
-## Nytta medel, insats L
+## Nytta medel, insats M
 
 <a id="ui-43"></a>
 ### 47. UI-43 Gör texten skalbar utanför körvyn och testa körvyn med 150–200 % systemtext
 
-*Genomgående · nytta medel · insats L · ca 2 M tokens · teknisk skuld*
+*Genomgående · nytta medel · insats M · ca 1 M tokens · teknisk skuld*
+
+**Gjort hittills.** -apple-system-body bakom @supports, text i rem via typskalan (UI-35), gränsskylten växer i em (64 px vid 150 %, 85 px vid 200 %), foten och resmålet bryts på högst två rader, blocksiffran krymps så att den ryms (fitBlockNum), kortet för nästa mål bryts på ordgräns med avståndet på egen rad, Rullar-kortets '→ 50 km/h' stannar i kortet, kartans text och symboler skalas med rotens storlek (scaledFont), skärmbilder vid 130/150/200 % i tools/shots.mjs och röktester vid 200 % för ring, block och karta.
+
+**Kvar.** Inställningarna vid 150–200 %: radernas titel och undertext överlappar, temaväljaren och rubriken i listen flödar över i sidled. I körvyn vid 200 % (360 px): farten '70 km/h' hamnar under verktygsknapparna i karta, Värden-rutorna visar 'SN…'/'LU…' och '54 km/h' går in i '12:40', Rullar-kortets rubrik klipps med …, kartan i karta-vyn trycks ihop till nästan ingenting, och i liggande läge hamnar foten under skärmen vid 150–200 %. Röktesterna vid 200 % saknar tidslinje och mätare.
 
 **Problem.** All text är satt i px, så appen följer inte Dynamisk text på iPhone. På Android vid 150 % bryts körvyn: '70' går utanför gränsskylten och nästa mål och foten kapas. Canvastexten skalas aldrig.
 
-**Förslag.** Använd rem för text på alla skärmar utom körvyn, och -apple-system-body bakom @supports. I körvyn: tillåt radbrytning i kortet för nästa mål, ge .sign-limit min-width i em och skala canvasfonterna med rotens teckenstorlek. Ta skärmbilder vid 130, 150 och 200 % i UI-16. Rätta också att '50 km/h' klipps i block-kortet i Rullar vid 360 px (syns i npm run shots).
+**Förslag (kvar).** Låt inställningsraderna och temaväljaren bryta rad och växa i höjd vid stor text. Ge fartraden i körvyn plats under knapparna (eller flytta ned den) och låt Värden-rutorna gå till två rader eller färre kolumner vid stor text. Ge liggande läge en layout där foten ryms. Utöka röktesterna vid 200 % med tidslinje, mätare och inställningarna.
 
 Bevis: [backlogg/README.md](backlogg/README.md#ui-43)
 

@@ -325,6 +325,17 @@ export function instrSize(kind, avail, { truck = false, width = 342 } = {}) {
 }
 
 /**
+ * UI-43: krymp blockets siffra så att raden ryms i bredden (stor text, smal skärm).
+ * textW = uppmätt bredd vid num px, maxW = tillgänglig bredd, ratio = enhet/siffra.
+ * Tom eller dold rad (maxW 0) och rad som redan ryms ger num oförändrad.
+ */
+export function fitBlockNum(num, textW, maxW, min = 28, ratio = 0.4) {
+  if (!(textW > maxW) || !(maxW > 0)) return { num, unit: Math.round(num * ratio) };
+  const n = Math.max(min, Math.floor(num * maxW / textW));
+  return { num: n, unit: Math.round(n * ratio) };
+}
+
+/**
  * Mål längs vägen framåt som rader: avstånd från nuvarande läge.
  * targets ska vara sorterade på s.
  */

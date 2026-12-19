@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { contrast, cssVars } from '../js/contrast.js';
-import { tok, kindColor, KIND_VAR, LIGHT } from '../js/theme.js';
+import { tok, kindColor, KIND_VAR, LIGHT, scaledFont, rootScale } from '../js/theme.js';
 
 const read = p => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const css = read('css/app.css');
@@ -68,6 +68,22 @@ test('inga oanvända variabler', () => {
 test('typskalan ersätter px-storlekarna', () => {
   assert.ok(!/font(-size)?:[^;]*(?<![\d.])(13|14|15|16|17|18|20|22)px/.test(css));
   assert.ok(!/border-radius:[^;]*(?<![\d.])(6|20|999)px/.test(outside));
+});
+
+test('texten följer telefonens textstorlek (UI-43)', () => {
+  assert.match(css, /@supports\s*\(font:\s*-apple-system-body\)/);
+  const sign = css.match(/\n\.sign-limit \{[^}]*\}/)[0];
+  assert.match(sign, /min-width:\s*max\(44px,\s*[\d.]+em\)/);
+  assert.ok(!/font:[^;]*(?<![\d.])(12|23)px/.test(css), 'inga 12/23 px-texter kvar');
+  for (const sel of ['.lead', 'ul.plain', '.hint', '.field small', '.prof-info span', '.row-item small']) {
+    const re = new RegExp('\\n' + sel.replace('.', '\\.') + ' \\{[^}]*\\}');
+    const rule = css.match(re)?.[0];
+    assert.ok(rule, sel);
+    assert.ok(!/line-height:\s*\d+px/.test(rule), `${sel} har enhetslös radhöjd`);
+  }
+  // Utan DOM (nodtester) är skalan 1, så kartans text är exakt som förut
+  assert.equal(rootScale(), 1);
+  assert.equal(scaledFont(600, 11), '600 11px Jost, system-ui, sans-serif');
 });
 
 test('tok() är ren och faller tillbaka på ljust tema', () => {

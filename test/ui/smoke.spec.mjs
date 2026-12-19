@@ -205,6 +205,50 @@ describe('UI-röktester', () => {
     });
   }
 
+  // UI-43: stor text (200 %): ✕ inom skärmen, skylten och blockets siffra klipps inte, inget sidledsöverflöde
+  for (const [w, h] of [[360, 780], [390, 844]]) {
+    for (const instr of ['ring', 'block', 'karta']) {
+      for (const mode of ['approach', 'coasting']) {
+        it(`körvyn vid 200 % text: ${instr} ${mode} (${w}x${h})`, async () => {
+          const { ctx, page, errors } = await newPage(browser, { w, h });
+          await page.goto(BASE + `?demo=drive&mode=${mode}&instr=${instr}`);
+          await page.addStyleTag({ content: 'html{font-size:200%}' });
+          await waitScreen(page, 'drive');
+          await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+          await page.waitForTimeout(300);
+          const box = await page.locator('#d-stop').boundingBox();
+          assert.ok(rectInside(box, w, h), `#d-stop ${JSON.stringify(box)} inom ${w}x${h}`);
+          const m = await page.evaluate(() => {
+            const de = document.documentElement;
+            const sign = document.querySelector('#drive .sign-limit:not([hidden])');
+            const bnum = document.getElementById('d-bnum');
+            const dest = document.getElementById('d-dest');
+            return {
+              page: [de.scrollWidth, de.clientWidth],
+              sign: sign && sign.offsetParent ? [sign.scrollWidth, sign.clientWidth] : null,
+              bnum: bnum && bnum.offsetParent && bnum.textContent ? [bnum.scrollWidth, bnum.clientWidth] : null,
+              dest: dest ? [dest.offsetHeight, dest.offsetParent != null] : null,
+              // siffran ('→ 50 km/h') ska ligga inne i kortet, inte bredvid rubriken utanför det
+              bnumIn: bnum && bnum.offsetParent && bnum.textContent ? (() => {
+                const r = bnum.getBoundingClientRect(), c = document.getElementById('d-instr').getBoundingClientRect();
+                return r.left >= c.left - 1 && r.right <= c.right + 1 && r.bottom <= c.bottom + 1 && r.right <= innerWidth;
+              })() : true,
+              next: (() => { const t = document.getElementById('d-nextt'); return t && t.offsetParent && t.textContent ? [t.scrollWidth, t.clientWidth] : null; })(),
+            };
+          });
+          assert.ok(m.page[0] <= m.page[1], `inget sidledsöverflöde ${m.page}`);
+          if (m.sign) assert.ok(m.sign[0] <= m.sign[1], `gränsskylten klipps inte ${m.sign}`);
+          if (m.bnum) assert.ok(m.bnum[0] <= m.bnum[1] + 1, `blockets siffra ryms ${m.bnum}`);
+          assert.ok(m.bnumIn, 'blockets siffra ligger inne i kortet');
+          if (m.next) assert.ok(m.next[0] <= m.next[1] + 1, `nästa mål delas inte mitt i ordet ${m.next}`);
+          if (m.dest && m.dest[1]) assert.ok(m.dest[0] > 0, 'resmålet syns i foten');
+          assert.deepEqual(errors, []);
+          await ctx.close();
+        });
+      }
+    }
+  }
+
   // UI-15: toasten i körvyn ligger i statusraden under farten och täcker varken instruktionen eller prickarna
   for (const [w, h] of [[780, 360], [360, 780]]) {
     it(`toasten i körvyn täcker inte instruktionen eller prickarna (${w}x${h})`, async () => {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_PROFILES, DEFAULT_VIEW, normalizeProfile, loadProfiles, activeProfile, vehicleSettings,
   capLimits, vehicleModel, coastKeyFor, resolveTheme, describeVehicle, describeView, truckChip,
-  instrSize, bigLayout, normalizeInstr, upcoming, nextAfter, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS, nextInstr, dotsDir, SWIPE_INSTR, VIEW_OPTIONS,
+  instrSize, fitBlockNum, bigLayout, normalizeInstr, upcoming, nextAfter, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS, nextInstr, dotsDir, SWIPE_INSTR, VIEW_OPTIONS,
   normalizeFields, FIELD_IDS, MAX_FIELDS, FIELDS, DEFAULT_FIELDS, NO_OBD_FIELDS, shownValues, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
 } from '../js/profiles.js';
 import { DEFAULT_MODEL, coastDistance } from '../js/physics.js';
@@ -392,4 +392,15 @@ test('shownValues: Värden som de visas utan och med OBD-dosa (UI-31)', () => {
   assert.deepEqual(shownValues({ bilvarden: 'allt' }, false).falt, [...NO_OBD_FIELDS]);
   assert.deepEqual(shownValues(undefined, false), { mode: 'allt', falt: [...NO_OBD_FIELDS], needsObd: false });
   assert.ok(NO_OBD_FIELDS.every(f => FIELDS[f] && !FIELDS[f].obd));
+});
+
+test('fitBlockNum krymper blockets siffra så att raden ryms (UI-43)', () => {
+  assert.deepEqual(fitBlockNum(96, 200, 280), { num: 96, unit: 38 });
+  assert.deepEqual(fitBlockNum(96, 330, 280), { num: 81, unit: 32 });
+  assert.equal(fitBlockNum(96, 2000, 280).num, 28);
+  assert.equal(fitBlockNum(96, 330, 0).num, 96);
+  assert.equal(fitBlockNum(96, NaN, 280).num, 96);
+  // Kompakt block: enheten är 0.55 av siffran
+  assert.deepEqual(fitBlockNum(36, 400, 300, 28, 0.55), { num: 28, unit: 15 });
+  assert.deepEqual(fitBlockNum(36, 200, 300, 28, 0.55), { num: 36, unit: 20 });
 });

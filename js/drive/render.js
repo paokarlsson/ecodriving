@@ -13,7 +13,7 @@ import { headingAt, xyAt, gradeAt, gradeAvg, elevationAt } from '../route.js';
 import { fmtDist, fmtTimeTo, brakeText } from '../format.js';
 import { instruction as buildInstruction, instrLine, instrSub, blockText, describeTarget } from './instruction.js';
 import { instrPart } from './parts.js';
-import { instrSize, bigLayout, upcoming, nextAfter, timeline, groupMarks, placeLabels, TRUCK, FIELDS, MAX_FIELDS, shownValues } from '../profiles.js';
+import { instrSize, fitBlockNum, bigLayout, upcoming, nextAfter, timeline, groupMarks, placeLabels, TRUCK, FIELDS, MAX_FIELDS, shownValues } from '../profiles.js';
 import { engineBraking } from '../obd.js';
 import { driveState } from '../drivestate.js';
 import { updateDriveLocks, renderEditUi } from './edit.js';   // edit.js har inga sidoeffekter och importerar inte render.js
@@ -283,9 +283,22 @@ function renderBlock(ins) {
     const [n, u] = splitDist(ins.dist);
     $('d-bnum').innerHTML = `${esc(n)}<small> ${esc(u)}</small>`;
   } else $('d-bnum').textContent = '';
+  fitBnum();
   $('d-bsub').textContent = driveUi.blockSub === false ? '' : bt.sub;
   $('d-bbarlbl').textContent = bt.bar;
   $('d-bbar').style.width = `${Math.round(Math.max(0, Math.min(1, ins.progress)) * 100)}%`;
+}
+
+/** UI-43: krymp blockets siffra om raden ('→ 50 km/h') inte ryms i bredden, t.ex. vid stor text.
+ *  Mäter alltid från basstorleken (data-num), så siffran växer tillbaka när texten blir kortare. */
+function fitBnum() {
+  const el = $('d-bnum'); if (!el || !el.textContent) return;
+  const box = $('d-instr'); const base = parseFloat(box.dataset.num || '0'); if (!base) return;
+  const ratio = parseFloat(box.dataset.ratio || '0.4');
+  box.style.setProperty('--blk-num', `${base}px`); box.style.setProperty('--blk-unit', `${Math.round(base * ratio)}px`);
+  const f = fitBlockNum(base, el.scrollWidth, el.clientWidth, 28, ratio);
+  if (f.num === base) return;
+  box.style.setProperty('--blk-num', `${f.num}px`); box.style.setProperty('--blk-unit', `${f.unit}px`);
 }
 
 const SQUARE_KINDS = new Set(['traffic_signals', 'stop', 'give_way']);
@@ -462,7 +475,9 @@ export function sizeInstr() {
       box.style.setProperty('--blk-num', `${sz.num}px`);
       box.style.setProperty('--blk-head', `${sz.head}px`);
       box.style.setProperty('--blk-unit', `${sz.unit}px`);
+      box.dataset.num = sz.num; box.dataset.ratio = sz.unit / sz.num;
       $('d-block').classList.toggle('compact', sz.compact);
+      fitBnum();
       if (driveUi.blockSub !== sz.sub) { driveUi.blockSub = sz.sub; if (driveUi.lastView) renderDrive(driveUi.lastView); }
     }
   }

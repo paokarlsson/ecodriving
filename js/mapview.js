@@ -8,7 +8,7 @@
 export const TIGHT_RADIUS = 100;
 
 // Färger ur CSS-variablerna (UI-35): måltyperna är --kind-* per tema, skyltarna --sign-*.
-import { tok, kindColor, KIND_VAR } from './theme.js';
+import { tok, kindColor, KIND_VAR, scaledFont, rootScale } from './theme.js';
 import { shapeFor, pickCurveLabels } from './mapmarks.js';
 import { streetLabels, VIEW0 } from './mapbg.js';
 export { KIND_VAR };
@@ -210,7 +210,7 @@ function drawRoads(g, roads, P, w, h, k) {
 
 /** Gatunamn längs vägarna, med halo. Namn utanför kartan eller som krockar hoppas över. */
 function drawStreetNames(g, labels, P, w, h) {
-  g.font = '500 10px Jost, system-ui, sans-serif';
+  g.font = scaledFont(500, 10);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.lineJoin = 'round';
@@ -314,7 +314,7 @@ function marker(g, x, y, shape, fill, bg, r = 7) {
 function startA(g, x, y) {
   dot(g, x, y, 9, tok('--accent'), tok('--bg'));
   g.fillStyle = tok('--bg');
-  g.font = '600 11px Jost, system-ui, sans-serif';
+  g.font = scaledFont(600, 11);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText('A', x, y + 0.5);
@@ -361,21 +361,21 @@ function xyAtIndex(route, s) {
 
 function limitSign(g, x, y, kmh) {
   g.beginPath();
-  g.arc(x, y, 14, 0, Math.PI * 2);
+  g.arc(x, y, 14 * rootScale(), 0, Math.PI * 2);
   g.fillStyle = tok('--sign-bg');
   g.fill();
   g.lineWidth = 4;
   g.strokeStyle = tok('--sign-ring');
   g.stroke();
   g.fillStyle = tok('--sign-ink');
-  g.font = '600 12px Jost, system-ui, sans-serif';
+  g.font = scaledFont(600, 12);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(String(kmh), x, y + 0.5);
 }
 
 function curveSign(g, x, y, kmh) {
-  const w = 30, h = 22;
+  const k = rootScale(), w = 30 * k, h = 22 * k;   // UI-43: skylten växer med texten
   g.fillStyle = tok('--sign-yellow');
   g.strokeStyle = tok('--sign-ink');
   g.lineWidth = 1.5;
@@ -384,7 +384,7 @@ function curveSign(g, x, y, kmh) {
   g.fill();
   g.stroke();
   g.fillStyle = tok('--sign-ink');
-  g.font = '600 12px Jost, system-ui, sans-serif';
+  g.font = scaledFont(600, 12);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(String(kmh), x, y + 0.5);
@@ -398,8 +398,8 @@ const fmtRadius = r => `R ${Math.max(1, Math.round(r))} m`;
  * kanten. Returnerar etikettens ruta, eller null om den inte fick plats.
  */
 function pillLabel(g, x, y, text, placed, w, h) {
-  g.font = '600 11px Jost, system-ui, sans-serif';
-  const bw = g.measureText(text).width + 10, bh = 17;
+  g.font = scaledFont(600, 11);
+  const k = rootScale(), bw = g.measureText(text).width + 10 * k, bh = Math.round(17 * k);
   // Två ringar med åtta lägen var: nära punkten först, sedan längre ut (med en kort linje).
   const spots = [];
   for (const d of [10, 24]) {
@@ -423,9 +423,9 @@ function pillLabel(g, x, y, text, placed, w, h) {
 
 /** Radie under kurvskylten i körkartan. */
 function radiusTag(g, x, y, r) {
-  g.font = '600 11px Jost, system-ui, sans-serif';
+  g.font = scaledFont(600, 11);
   const text = fmtRadius(r);
-  const bw = g.measureText(text).width + 10, bh = 16;
+  const k = rootScale(), bw = g.measureText(text).width + 10 * k, bh = Math.round(16 * k);
   pill(g, { x: x - bw / 2, y: y - bh / 2, w: bw, h: bh }, text);
 }
 

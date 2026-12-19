@@ -31,5 +31,10 @@ export function tok(name, get = domGetter()) {
   return get(name) || LIGHT[name] || '#888';
 }
 
+/** Rotens teckenstorlek / 16 (telefonens textstorlek, UI-43); 1 utan DOM. */
+export const rootScale = () => { try { return (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16; } catch { return 1; } };
+/** Canvastypsnitt som följer textstorleken (UI-43), utan golv: vid 100 % exakt px. */
+export const scaledFont = (w, px) => `${w} ${Math.round(px * rootScale())}px Jost, system-ui, sans-serif`;
+
 /** Färgen för en måltyp; okänd typ får --muted. */
 export const kindColor = (kind, get) => tok(KIND_VAR[kind] || '--muted', get);
