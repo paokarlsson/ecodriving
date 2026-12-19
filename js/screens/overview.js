@@ -2,6 +2,7 @@
 // Inga sidoeffekter vid import (UI-33). Planen ligger kvar i app.js (ctx.getPlan/setPlan).
 import { fmtDist, signalCountText, routeErrorText, overviewSteps } from '../format.js';
 import { buildRoute } from '../route.js';
+import { isFavorite, addFavorite } from '../favorites.js';
 import { countKinds, kindLabel } from '../osm.js';
 import { drawOverview, KIND_VAR } from '../mapview.js';
 import { drawEnvelope } from '../speedgraph.js';
@@ -138,7 +139,7 @@ export function render() {
   $('ov-warn').hidden = !w.length;
   $('ov-start').disabled = false;
   $('ov-start').textContent = plan.sim ? `Starta simulering (${plan.sim.speed}×)` : 'Starta';
-  $('ov-fav').hidden = !!plan.sim || !!dest.back || store.favorites.some(f => f.name === dest.name);
+  $('ov-fav').hidden = !!plan.sim || !!dest.back || isFavorite(store.favorites, dest);
   ctx.renderBackgroundStatus();
   requestAnimationFrame(() => { drawOverview($('ov-map'), route, targets, plan.curves); renderEnvelope(); });
 }
@@ -190,9 +191,7 @@ export function init(c) {
   $('ov-fav').addEventListener('click', () => {
     const plan = ctx.getPlan();
     if (!plan) return;
-    const f = store.favorites;
-    f.push({ name: plan.dest.name, lat: plan.dest.lat, lon: plan.dest.lon });
-    store.favorites = f;
+    store.favorites = addFavorite(store.favorites, plan.dest);
     $('ov-fav').hidden = true;
     toast('Sparad som favorit.');
   });

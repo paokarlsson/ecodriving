@@ -122,7 +122,7 @@ function placeToast(t) {
     d.classList.add('has-toast');
   } else {
     t.style.left = t.style.maxWidth = '';
-    const a = document.querySelector('.screen:not([hidden]) .actions');
+    const a = document.querySelector('.screen:not([hidden]) > .actions');
     const b = toastBottom({ viewportH: window.innerHeight, actionsTop: a ? a.getBoundingClientRect().top : null });
     if (b == null) {
       // Under headern (inte över dess knappar), annars överst
@@ -1989,7 +1989,7 @@ previewScreen.init({
 customizeScreen.init({ $, toast, driveUi, profile, saveProfile, previewDrive: previewScreen.show, setEditing });
 
 // ---------- Hem och sök (js/screens/home.js) ----------
-homeScreen.init({ $, esc, store, show, planRoute, renderInstall, profile, vehicleArt, logStore, openTrip: id => summaryScreen.showLog(id) });
+homeScreen.init({ $, esc, store, show, toast, planRoute, renderInstall, profile, vehicleArt, logStore, openTrip: id => summaryScreen.showLog(id) });
 
 // ---------- Integritet (js/screens/privacy.js) ----------
 privacyScreen.init({ $, store, toast, downloadLog });

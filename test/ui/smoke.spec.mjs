@@ -461,4 +461,36 @@ describe('UI-röktester', () => {
     assert.deepEqual(errors, []);
     await ctx.close();
   });
+
+  it('UI-44: ⋯ → Ta bort ger Borttagen · Ångra ovanför Hems knappar, Ångra lägger tillbaka; stjärnan på Senaste flyttar fokus', async () => {
+    const { ctx, page, errors } = await newPage(browser);
+    await ctx.addInitScript(() => {
+      if (localStorage.getItem('bromsfri.favorites')) return;
+      localStorage.setItem('bromsfri.favorites', JSON.stringify([
+        { name: 'Storgatan 1, Östersund', lat: 63.17, lon: 14.64, label: 'Hem' },
+        { name: 'Drottninggatan 12, Stockholm', lat: 59.33, lon: 18.06 },
+      ]));
+      localStorage.setItem('bromsfri.recents', JSON.stringify([{ name: 'Torget, Brunflo', lat: 63.07, lon: 14.82 }]));
+    });
+    await page.goto(BASE);
+    await waitScreen(page, 'home');
+    const favs = () => page.$$eval('#favorites .pick', els => els.map(e => e.firstChild.textContent));
+    assert.deepEqual(await favs(), ['Hem', 'Drottninggatan 12']);
+    await page.click('#favorites li:first-child .more');
+    await page.waitForFunction(() => document.getElementById('place-sheet').open);
+    await page.click('#ps-del');
+    await page.waitForFunction(() => !document.getElementById('toast').hidden);
+    assert.match(await page.textContent('#toast'), /Borttagen/);
+    const [t, a] = await page.evaluate(() => [document.getElementById('toast'), document.querySelector('#home > .actions')]
+      .map(e => e.getBoundingClientRect().toJSON()));
+    assert.ok(t.bottom <= a.top + 0.5, `toasten ${JSON.stringify(t)} ska ligga ovanför Hems knappar ${JSON.stringify(a)}`);
+    assert.deepEqual(await favs(), ['Drottninggatan 12']);
+    await page.click('#toast .toast-act');
+    assert.deepEqual(await favs(), ['Hem', 'Drottninggatan 12']);
+    await page.click('#recents li .star');
+    assert.deepEqual(await favs(), ['Hem', 'Drottninggatan 12', 'Torget']);
+    assert.equal(await page.evaluate(() => document.activeElement?.closest('#favorites') ? 'fav' : document.activeElement?.tagName), 'fav');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
 });

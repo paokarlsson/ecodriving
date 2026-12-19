@@ -29,7 +29,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 44 | [UI-44](#ui-44) Favoriter och senaste: korta namn, avstånd och ångra | Hem och sök | medel | M | 0,75 M | förbättring |
 | 45 | [B-04](#b-04) Graf: hastighet mot momentan bränsleförbrukning | Statistik | medel | M | 1,25 M | ny funktion |
 | 46 | [UI-37](#ui-37) Ge ruttöversikten en riktig karta med begripliga markörer | Ruttöversikt | medel | L | 2,5 M | omtag |
 | 47 | [UI-43](#ui-43) Gör texten skalbar utanför körvyn och testa körvyn med 150–200 % systemtext | Genomgående | medel | L | 2 M | teknisk skuld |
@@ -37,21 +36,11 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 49 | [UI-42](#ui-42) Skärmläsare och rörelse: aria-live vid lägesbyte och reduced-motion i släppljuset | Körvyn | låg | S | 0,25 M | förbättring |
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
+| 52 | [UI-44b](#ui-44b) Förhämta rutten för favoriterna när positionen är känd | Hem | låg | S | 0,2 M | förbättring |
 
-**Summa:** ca 10,15 M tokens för de 8 punkter som är kvar, med Ultracode: 6,5 M för medel nytta, 3,65 M för låg nytta.
+**Summa:** ca 9,6 M tokens för de 8 punkter som är kvar, med Ultracode: 5,75 M för medel nytta, 3,85 M för låg nytta.
 
 ## Nytta medel, insats M
-
-<a id="ui-44"></a>
-### 44. UI-44 Favoriter och senaste: korta namn, avstånd och ångra
-
-*Hem och sök · nytta medel · insats M · ca 0,75 M tokens · förbättring*
-
-**Problem.** Favoriterna visar hela adressen och kan inte döpas om. × tar bort direkt utan ångra och ligger nära raden man trycker på för att köra. Senaste kan inte tas bort, och en favorit kan bara sparas från ruttöversikten.
-
-**Förslag.** Ge favoriter ett kort namn och en ikon (Hem, Jobb) med adressen som undertext. Ersätt × med långtryck eller svep och toasten 'Borttagen · Ångra'. Visa avståndet till höger. Lägg en stjärna på sökträffar och senaste. Förhämta rutten för favoriterna när positionen är känd, så att översikten öppnas direkt (rest från UI-25).
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-44)
 
 <a id="b-04"></a>
 ### 45. B-04 Graf: hastighet mot momentan bränsleförbrukning
@@ -125,6 +114,17 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-42)
 
 Bevis: [backlogg/README.md](backlogg/README.md#ui-45)
 
+<a id="ui-44b"></a>
+### 52. UI-44b Förhämta rutten för favoriterna när positionen är känd
+
+*Hem · nytta låg · insats S · ca 0,2 M tokens · förbättring*
+
+**Problem.** Rest från UI-44 (och tidigare UI-25): ett tryck på en favorit väntar på ruttberäkningen, fast målet är känt i förväg.
+
+**Förslag.** När Hem visas och positionen är känd, hämta rutten till de första favoriterna i bakgrunden (bara på nät, med en enkel cache per mål och startpunkt), så att ruttöversikten öppnas direkt.
+
+Bevis: [backlogg/README.md](backlogg/README.md#ui-44)
+
 ## Nytta låg, insats L
 
 <a id="ui-46"></a>
@@ -166,7 +166,7 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-22 Bryt ut instruction() till en ren, testad modul (instruction() i js/drive/instruction.js med enhetstester; att dela drive i driveSession och driveUi och att ge förhandsvisningen en egen plan är inte gjort, flyttat till UI-33)
 - UI-23 Färre instruktionsvisningar med ett gemensamt språk (svepet Ring, Släppljus, Karta; samma rubrik överallt; resten i UI-48)
 - UI-48 Ring och Block som en visning (Stor), blockets etiketter och rullkurvans axlar
-- UI-25 Ruttöversikten: rita rutten direkt, visa laddningen i steg och stanna kvar vid fel (förhämtning av rutt för favoriter flyttad till UI-44)
+- UI-25 Ruttöversikten: rita rutten direkt, visa laddningen i steg och stanna kvar vid fel (förhämtning av rutt för favoriter flyttad till UI-44b)
 - UI-28 Sammanfattningen som återkoppling på körningen (minikarta med släpp-punkter, en rad per signal med utfall och reaktionstid, sena släpp och bromsvarningar, inlärningsraden och jämförelse med förra körningen till samma mål; "Kör tillbaka" gjordes i UI-49)
 - UI-49 Knappen 'Kör tillbaka' i sammanfattningen
 - UI-29 Dela upp Inställningar i en kort huvudsida, undersidor och Avancerat
@@ -187,3 +187,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-39 Pålitligt ljud och en släpp-signal som inte avbryts
 - B-03 Visa alla repliker som läses upp
 - UI-41 Ruttöversikten i två kolumner i liggande läge
+- UI-44 Favoriter och senaste: korta namn, ikon, avstånd, stjärna och Ångra (förhämtning av rutt för favoriter flyttad till UI-44b)

@@ -152,6 +152,20 @@
       <ul id="favorites" class="list"></ul>
       <h2 class="section-title" id="recent-title" hidden>Senaste</h2>
       <ul id="recents" class="list"></ul>
+      <dialog id="place-sheet" class="sheet" aria-labelledby="ps-title">
+        <form method="dialog">
+          <h2 id="ps-title">Favorit</h2>
+          <p id="ps-addr" class="hint"></p>
+          <label id="ps-name-row">Namn <input id="ps-name" maxlength="24" autocomplete="off" enterkeyhint="done"></label>
+          <div id="ps-icon" class="seg" aria-label="Ikon"></div>
+          <div class="sheet-actions">
+            <button id="ps-save" class="btn primary" value="save">Spara</button>
+            <button id="ps-fav" class="btn" value="fav" hidden>Spara som favorit</button>
+            <button id="ps-del" class="btn danger" value="del">Ta bort</button>
+            <button class="btn" value="cancel">Avbryt</button>
+          </div>
+        </form>
+      </dialog>
       <h2 class="section-title" id="trips-title" hidden>Mina körningar</h2>
       <ul id="trips" class="list"></ul>
       <div id="try-card" class="card try" hidden>

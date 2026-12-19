@@ -1,7 +1,7 @@
 // UI-34: gemensamma komponenter i js/ui/components.js, med en minimal falsk DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { choiceGroup, emptyState, confirmButton, listRow } from '../js/ui/components.js';
+import { choiceGroup, emptyState, confirmButton, listRow, longPress } from '../js/ui/components.js';
 
 class El {
   constructor(tag) { this.tagName = tag.toUpperCase(); this.children = []; this.dataset = {}; this.attrs = {}; this.className = ''; this.listeners = []; this._text = ''; }
@@ -155,4 +155,66 @@ test('choiceGroup: knapparna får klassen choice plus variantklassen', () => {
   assert.equal(a.children[0].className, 'choice pill');
   const b = new El('div'); choiceGroup(b, [[1, 'Ett']], 1, () => {}, { className: '' });
   assert.equal(b.children[0].className, 'choice');
+});
+
+// UI-44: listRow med ikon, avstånd, stjärna och ⋯; longPress med falska timers.
+test('listRow: aside, toggle med aria-pressed och more med aria-label', () => {
+  let starred = 0, more = 0;
+  const li = listRow({ title: 'Hem', meta: 'Storgatan 1', icon: 'home', aside: '2,4 km',
+    toggle: { pressed: true, label: 'Ta bort favorit', onClick: () => starred++ },
+    more: { label: 'Ändra Hem', onClick: () => more++ }, onClick: () => {} });
+  const [icon, , aside, star, dots] = li.children;
+  assert.equal(icon.className, 'row-icon home');
+  assert.equal(icon.attrs['aria-hidden'], 'true');
+  assert.equal(aside.className, 'aside');
+  assert.equal(aside.textContent, '2,4 km');
+  assert.equal(star.className, 'star');
+  assert.equal(star.attrs['aria-pressed'], 'true');
+  assert.equal(star.attrs['aria-label'], 'Ta bort favorit');
+  assert.equal(star.textContent, '★');
+  assert.equal(dots.attrs['aria-label'], 'Ändra Hem');
+  star.click(); dots.click();
+  assert.equal(starred, 1); assert.equal(more, 1);
+  const plain = listRow({ title: 'x' });
+  assert.equal(plain.children.length, 1);
+});
+
+class EvEl {
+  constructor() { this.l = {}; }
+  addEventListener(type, fn) { (this.l[type] ||= []).push(fn); }
+  fire(type, e = {}) {
+    const ev = { defaultPrevented: false, stopped: false, preventDefault() { this.defaultPrevented = true; }, stopImmediatePropagation() { this.stopped = true; }, ...e };
+    for (const fn of this.l[type] || []) fn(ev);
+    return ev;
+  }
+}
+function queueTimers() {
+  let id = 0; const q = new Map();
+  return { setTimeout: (fn, ms) => { q.set(++id, { fn, ms }); return id; }, clearTimeout: i => q.delete(i),
+    run(ms) { for (const [i, t] of [...q]) if (t.ms === ms) { q.delete(i); t.fn(); } }, size: () => q.size };
+}
+
+test('longPress: fn efter ms, inte vid tidig pointerup eller rörelse; nästa klick sväljs', () => {
+  const el = new EvEl(); const timers = queueTimers(); let n = 0;
+  longPress(el, () => n++, { ms: 550, timers });
+  el.fire('pointerdown', { button: 0, clientX: 10, clientY: 10 });
+  el.fire('pointerup');
+  timers.run(550);
+  assert.equal(n, 0, 'tidig pointerup avbryter');
+  el.fire('pointerdown', { button: 0, clientX: 10, clientY: 10 });
+  el.fire('pointermove', { clientX: 30, clientY: 10 });
+  timers.run(550);
+  assert.equal(n, 0, 'rörelse över 10 px avbryter');
+  el.fire('pointerdown', { button: 0, clientX: 10, clientY: 10 });
+  el.fire('pointermove', { clientX: 14, clientY: 12 });
+  timers.run(550);
+  assert.equal(n, 1);
+  el.fire('pointerup');
+  const c = el.fire('click');
+  assert.ok(c.defaultPrevented && c.stopped, 'klicket efter långtrycket sväljs');
+  const c2 = el.fire('click');
+  assert.ok(!c2.defaultPrevented, 'nästa klick går igenom');
+  const cm = el.fire('contextmenu');
+  assert.ok(cm.defaultPrevented);
+  assert.equal(n, 2, 'högerklick/contextmenu öppnar också');
 });
