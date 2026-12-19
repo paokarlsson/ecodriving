@@ -50,7 +50,9 @@ import { instruction as buildInstruction, instrLine, instrSub, blockText, descri
 import { instrPart, partVisibility, miniMapOn, EDIT_TARGETS, partName, thumbMods } from './drive/parts.js';
 import { RealCar, seededRandom } from './sim.js';
 import { driveState } from './drivestate.js';
-import { sendLog, keyFor, recordSent, sentLabel, readShared, listShared, deleteShared } from './upload.js';
+import { sendLog, keyFor, recordSent, readShared, deleteShared } from './upload.js';
+import * as logsScreen from './screens/logs.js';
+import * as privacyScreen from './screens/privacy.js';
 import {
   isIOS, needsMotionPermission, requestMotionPermission, startPosition, locationGranted,
   watchGps, watchMotion, watchCompass, keepAwake,
@@ -155,7 +157,7 @@ const screens = {
   'settings-adv': enterSetAdv,
   vehicle: enterVehicle,
   customize: enterCustomize,
-  privacy: enterPrivacy,
+  privacy: privacyScreen.enter,
 };
 
 // ---------- Välkommen ----------
@@ -2425,46 +2427,9 @@ $('set-voice').addEventListener('change', e => { store.settings = { ...store.set
 
 $('set-logs').addEventListener('click', () => show('logs'));
 
-function enterLogs() {
-  $('logs-text-card').hidden = true;
-  const ul = $('logs-list');
-  ul.innerHTML = '';
-  const list = logStore.list();
-  if (!list.length) { ul.innerHTML = '<li><span class="pick">Ingen data ännu. Varje körning sparas här.</span></li>'; return; }
-  for (const e of list) {
-    const li = document.createElement('li');
-    const when = new Date(e.startedAt).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
-    const dist = e.kind === 'calibration' ? '' : (e.distanceM ? ` · ${fmtDist(e.distanceM)}` : '');
-    const sent = sentLabel(store.shared, e.id);
-    li.innerHTML = `<span class="log-title">${esc(e.title)}</span>
-      <span class="log-meta">${esc(when)}${esc(dist)} · ${e.samples} mätpunkter · ${e.events} händelser${e.raw ? ` · rådata: ${e.raw.gps} GPS, ${e.raw.motion} sensorvärden${e.raw.api ? `, ${e.raw.api} API-svar` : ''}` : ''}${sent ? ` · skickad ${esc(sent)}` : ''}</span>
-      <span class="log-btns">
-        <button class="btn small primary" data-a="copy">Kopiera för analys</button>
-        <button class="btn small" data-a="file">Spara fil</button>
-        ${navigator.canShare ? '<button class="btn small" data-a="share">Dela</button>' : ''}
-        <button class="btn small ghost danger" data-a="del">Radera</button>
-      </span>
-      <span class="log-btns">
-        <button class="btn small" data-a="send-gps">Skicka med GPS</button>
-        <button class="btn small" data-a="send-nogps">Skicka utan GPS</button>
-      </span>`;
-    li.querySelectorAll('button[data-a]').forEach(b => b.addEventListener('click', async () => {
-      const log = logStore.load(e.id);
-      if (!log) { toast('Loggen gick inte att läsa.', true); return; }
-      const a = b.dataset.a;
-      if (a === 'copy') copyLog(log);
-      if (a === 'file') downloadLog(log);
-      if (a === 'share') shareLog(log);
-      if (a === 'send-gps' || a === 'send-nogps') sendToDeveloper(log, a === 'send-gps', b);
-      if (a === 'del') {
-        if (b.dataset.sure) { logStore.remove(e.id); enterLogs(); }
-        else { b.dataset.sure = '1'; b.textContent = 'Tryck igen för att radera'; }
-      }
-    }));
-    ul.appendChild(li);
-  }
-}
-screens.logs = enterLogs;
+// ---------- Loggar (js/screens/logs.js) ----------
+logsScreen.init({ $, esc, toast, store, logStore, copyLog, downloadLog, shareLog, sendToDeveloper });
+screens.logs = logsScreen.enter;
 
 async function copyLog(log) {
   const text = JSON.stringify(log.toJSON());
@@ -2533,7 +2498,7 @@ async function sendToDeveloper(log, gps, btn, { ask = true } = {}) {
     const { bytes } = await sendLog({ json, gps, anonId, key, logId: log.id });
     store.shared = recordSent(store.shared, { logId: log.id, gps, at: Date.now(), bytes, anonId });
     toast(`Skickad ${gps ? 'med' : 'utan'} GPS (${fmtBytes(bytes)}). Tack!`);
-    if (!$('logs').hidden) enterLogs();
+    logsScreen.refresh();
     btn.disabled = false;
     btn.textContent = label;
     return true;
@@ -3569,42 +3534,8 @@ function endPreview(goBack = true) {
   else resetTo('home');
 }
 
-// ---------- Integritet ----------
-function enterPrivacy() {
-  $('pv-ask').checked = store.askShare;
-  $('pv-id').textContent = store.anonId || '–';
-}
-$('pv-ask').addEventListener('change', e => { store.askShare = e.target.checked; });
-$('pv-newid').addEventListener('click', () => {
-  store.anonId = newAnonId();
-  enterPrivacy();
-  toast('Nytt ID. Ny data kan inte kopplas till den gamla.');
-});
-$('pv-export').addEventListener('click', async () => {
-  const s = readShared(store.shared);
-  const data = {
-    anonId: store.anonId,
-    askAfterDrive: store.askShare,
-    note: 'Körloggar skickas bara när du trycker på Skicka, efter en körning eller under Exportera data.',
-    sentFromThisPhone: s.sent.map(x => ({ ...x, at: new Date(x.at).toISOString() })),
-    onServer: null,
-  };
-  if (s.ids.length) {
-    try { data.onServer = await listShared(store.shared); } catch (e) { data.onServer = { error: e.message }; }
-  } else data.onServer = [];
-  const f = new File([JSON.stringify(data, null, 2)], 'bromsfri-delat.json', { type: 'application/json' });
-  downloadLog(null, f);
-});
-$('pv-delete').addEventListener('click', async () => {
-  const s = readShared(store.shared);
-  if (!s.ids.length) { toast('Inget har skickats, så det finns inget att ta bort.'); return; }
-  if (!confirm('Ta bort alla körloggar du har skickat till utvecklaren?')) return;
-  try {
-    const n = await deleteShared(store.shared);
-    store.shared = null;
-    toast(n ? `Borttaget: ${n} ${n === 1 ? 'logg' : 'loggar'}.` : 'Det fanns inget kvar på servern.');
-  } catch (e) { toast(e.message || 'Det gick inte att ta bort.', true, 6000); }
-});
+// ---------- Integritet (js/screens/privacy.js) ----------
+privacyScreen.init({ $, store, toast, downloadLog });
 
 // ---------- Start ----------
 /**

@@ -282,7 +282,9 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/api.js` | OpenRouteService (rutt, geokodning) via utvecklarens server, och Open-Meteo (höjd) |
 | `js/backend.js` | utvecklarens server (apps-backend) |
 | `js/sensors.js`, `js/audio.js`, `js/mapview.js` | Webbläsarens sensorer, ljud/röst, karta på canvas |
-| `js/app.js` | Vyer och flöden |
+| `js/app.js` | Vyer och flöden; skärmarna flyttas stegvis ut till js/screens/ (UI-33) |
+| `js/screens/logs.js` | Skärmen Körloggar: listan och knapparna per logg; init(ctx) och enter(), inga sidoeffekter vid import |
+| `js/screens/privacy.js` | Skärmen Integritet och körningar: fråga efter körning, anonymt ID, export och radering av skickat |
 | `js/home.js` | Startsidan: när kortet *Prova en simulerad körning* visas och vilken testväg det startar |
 | `js/router.js` | Skärmarna i webbläsarens historik: vad bakåtgesten ska göra |
 | `js/rawstore.js` | Rådata (GPS, gyro, accelerometer, kompass, API-svar) i IndexedDB |

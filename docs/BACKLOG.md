@@ -66,6 +66,8 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 **Förslag.** Dela upp i steg utan att ändra beteendet: js/ui/nav.js, js/screens/{home,settings,logs,privacy,customize,overview,summary}.js och js/drive/{render,edit,preview}.js. Varje modul exporterar init(), som main.js anropar. Ge alla skärmar enter/leave, också overview, drive, summary och sim (rest från UI-03; i dag har `screens` i js/app.js bara enter för några skärmar). Börja med logs, privacy och settings och ta körvyn sist. Bör vara klart innan den visuella omdesignen (UI-19, UI-29) börjar på allvar. Ta med resten från UI-22: dela det globala objektet drive i driveSession (sensorer, logg) och driveUi (UI-flaggor), och låt förhandsvisningen få en egen plan som argument i stället för att skriva över den globala plan (i dag gör previewDrive i js/app.js det).
 
+**Gjort hittills:** Steg 1: js/screens/logs.js och js/screens/privacy.js (init(ctx), enter; logs även refresh och ren logMeta) med test/screens.test.mjs. Hjälpfunktionerna för loggar (copyLog, downloadLog, shareLog, sendToDeveloper) ligger kvar i app.js. Återstår: js/ui/nav.js, settings (inklusive knapparna set-logs och set-privacy), home, customize, overview, summary, js/drive/{render,edit,preview}, enter/leave för alla skärmar och delningen av drive i driveSession/driveUi.
+
 Bevis: [backlogg/README.md](backlogg/README.md#ui-33)
 
 ## Nytta medel, insats S
