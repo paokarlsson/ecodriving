@@ -28,7 +28,7 @@ const safeStorage = {
   removeItem: k => { try { localStorage.removeItem(k); } catch { /* blockerad */ } },
 };
 const logStore = makeLogStore(safeStorage, { onRemove: id => deleteRaw(id) });
-import { unlockAudio, sounds, speak } from './audio.js';
+import { unlockAudio, sounds, speak, PRIO, audioNeedsUnlock, onAudioState } from './audio.js';
 import {
   normalizeProfile, vehicleProfiles, migrateProfiles, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
   resolveTheme, describeView, truckChip, isTruck, isVehicleKind, nextInstr, SWIPE_INSTR,
@@ -448,6 +448,7 @@ function startDrive() {
   if (!plan) return;
   if (!plan.free && !plan.sim) setTripStage('driving');
   unlockAudio();
+  setTimeout(renderSoundBtn, 300); // UI-39: visar om webbläsaren ändå har stängt av ljudet
   if (needsMotionPermission()) requestMotionPermission();
   const s = planSettings();
   previewScreen.end(false);
@@ -1263,9 +1264,9 @@ function logDrive(view, obs, events) {
   if (Date.now() - driveSession.logSavedAt > 30000) saveDriveLog();
 }
 
-function say(text) {
+function say(text, prio) {
   if (driveUi.muted) return;
-  if (store.settings.voice) speak(text);
+  if (store.settings.voice) speak(text, prio);
 }
 
 function handleDriveEvent(ev, obs) {
@@ -1273,7 +1274,7 @@ function handleDriveEvent(ev, obs) {
     case 'release':
       driveSession.sim?.car.onRelease(ev.target);
       if (!driveUi.muted) { ev.brakeNeeded ? sounds.warn() : sounds.release(); }
-      setTimeout(() => say(releaseMessage(ev)), 550);
+      setTimeout(() => say(releaseMessage(ev), PRIO.release), 550);
       // UI-18: 'Släpp nu' står kvar tills släppet märks; en ny signal ersätter den gamla
       driveSession.cue = { ...newCue(cueNow(), null, ev.target.id), brake: !!ev.brakeNeeded };
       driveSession.coastStart = { id: ev.target.id, dist: ev.target.s - driveSession.engine.s };
@@ -1427,11 +1428,30 @@ function applyLiveCoast(view) {
 }
 
 // ---------- Fartkurva (js/drive/render.js) ----------
+/**
+ * Ljudknappen (UI-39): markerad med "Ljudet är avstängt" när webbläsaren har stängt av ljudet
+ * (suspended, eller interrupted på iOS efter ett samtal). Avslaget ljud visas aldrig som avstängt.
+ */
+function renderSoundBtn() {
+  const b = $('d-sound');
+  const blocked = !driveUi.muted && audioNeedsUnlock();
+  const off = 'Ljudet är avstängt – tryck för att slå på';
+  b.classList.toggle('blocked', blocked);
+  b.setAttribute('aria-pressed', String(driveUi.muted));
+  b.setAttribute('aria-label', blocked ? off : driveUi.muted ? 'Ljud av' : 'Ljud på');
+  b.title = blocked ? off : '';
+  // Pekskärmar visar aldrig title: säg det i klartext en gång per gång ljudet stängs av,
+  // när körvyn syns (offsetParent är null när skärmen är dold).
+  if (blocked && !soundWasBlocked && b.offsetParent) toast(off);
+  soundWasBlocked = blocked;
+}
+let soundWasBlocked = false;
+onAudioState(renderSoundBtn);
 $('d-sound').addEventListener('click', () => {
+  if (!driveUi.muted && audioNeedsUnlock()) { unlockAudio(); setTimeout(renderSoundBtn, 300); return; }
   driveUi.muted = !driveUi.muted;
-  $('d-sound').setAttribute('aria-pressed', String(driveUi.muted));
-  $('d-sound').setAttribute('aria-label', driveUi.muted ? 'Ljud av' : 'Ljud på');
   if (!driveUi.muted) unlockAudio();
+  renderSoundBtn();
 });
 /**
  * Gemensamt slut för "Framme" och Avsluta: sparar loggen, stoppar körningen
@@ -1699,6 +1719,10 @@ async function autoConnectObd() {
   else obdScreen.renderCard();
 }
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && driveSession.engine) {
+    unlockAudio(); // tyst försök; kan misslyckas utan knapptryckning, då markeras ljudknappen
+    setTimeout(renderSoundBtn, 300);
+  }
   if (document.visibilityState === 'visible') autoConnectObd();
   else if (!driveSession.engine && obdLink.state !== 'connected') obdLink.disconnect(); // ingen jakt i bakgrunden
 });

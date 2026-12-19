@@ -29,7 +29,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 41 | [UI-39](#ui-39) Gör ljudet pålitligt och låt släpp-signalen gå före andra meddelanden | Genomgående | medel | M | 0,75 M | förbättring |
 | 42 | [B-03](#b-03) Visa alla repliker som läses upp | Körvyn | medel | M | 0,75 M | ny funktion |
 | 43 | [UI-41](#ui-41) Ruttöversikten i två kolumner i liggande läge | Ruttöversikt | medel | M | 0,75 M | förbättring |
 | 44 | [UI-44](#ui-44) Favoriter och senaste: korta namn, avstånd och ångra | Hem och sök | medel | M | 0,75 M | förbättring |
@@ -41,20 +40,9 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 
-**Summa:** ca 12,4 M tokens för de 11 punkter som är kvar, med Ultracode: 8,75 M för medel nytta, 3,65 M för låg nytta.
+**Summa:** ca 11,65 M tokens för de 10 punkter som är kvar, med Ultracode: 8 M för medel nytta, 3,65 M för låg nytta.
 
 ## Nytta medel, insats M
-
-<a id="ui-39"></a>
-### 41. UI-39 Gör ljudet pålitligt och låt släpp-signalen gå före andra meddelanden
-
-*Genomgående · nytta medel · insats M · ca 0,75 M tokens · förbättring*
-
-**Problem.** AudioContext kan vara pausad, till exempel på iOS efter ett samtal, och det kontrolleras inte. Saknas svensk röst används standardrösten utan att användaren får veta det. speak() kör cancel(), så 'Pausad' eller 'Ny rutt' kan klippa av 'Släpp gasen'. 'Testa ljud' säger en fras som appen aldrig använder under körning.
-
-**Förslag.** Kontrollera ctx.state vid körstart och visibilitychange, och visa 'Ljudet är avstängt – tryck för att slå på' på ljudknappen. Lägg meddelandena i en kö med prioritet, där en släpp-signal aldrig avbryts. Visa 'Svensk röst: hittad/saknas' i ljudinställningen. Testfrasen blir 'Släpp gasen, kurva 25'.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-39)
 
 <a id="b-03"></a>
 ### 42. B-03 Visa alla repliker som läses upp
@@ -221,3 +209,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-35 Samla färger, textstorlekar och mått i tokens, även i canvas
 - UI-36 Mina körningar på hemskärmen och loggexporten som en enkel lista
 - B-02 OBD-dosan ansluter av sig själv
+- UI-39 Pålitligt ljud och en släpp-signal som inte avbryts

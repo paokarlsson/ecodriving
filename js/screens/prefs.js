@@ -1,7 +1,9 @@
 // Inställningars undersidor: Fordon, Ljud, Körstil, Avancerat och tema. Inga sidoeffekter vid import (UI-33).
 import { curveWord, resetStyle, isStyleDefault } from '../settingsummary.js';
 import { describeModel } from '../calibration.js';
-import { unlockAudio, sounds, speak } from '../audio.js';
+import { unlockAudio, sounds, speak, PRIO, voiceStatus, onVoices } from '../audio.js';
+import { voiceStatusText, VOICE_WAIT_MS } from '../speechq.js';
+import { releaseMessage } from '../drive.js';
 import { isTruck, VEHICLE_KINDS, VEHICLE_NAMES, THEMES, TRUCK } from '../profiles.js';
 import { FuelModel } from '../fuelmodel.js';
 import { choiceGroup, confirmButton } from '../ui/components.js';
@@ -15,7 +17,24 @@ let costKmh = SPEED_COST.defaultKmh;
 export function enterSound() {
   if (!ctx) return;
   ctx.$('set-voice').checked = ctx.store.settings.voice;
+  renderVoiceStatus();
 }
+
+/** Visar om telefonen har en svensk röst (UI-39). */
+let voiceRetry = 0;
+function renderVoiceStatus() {
+  if (!ctx) return;
+  const st = voiceStatus();
+  ctx.$('set-voice-status').textContent = voiceStatusText(st);
+  // Utan voiceschanged (t.ex. inga röster installerade) frågar vi igen när väntetiden gått,
+  // så att texten blir "saknas" i stället för "söker…" för alltid.
+  if (st === 'unknown' && !voiceRetry) {
+    voiceRetry = setTimeout(() => { voiceRetry = 0; renderVoiceStatus(); }, VOICE_WAIT_MS + 100);
+  }
+}
+
+/** Testfrasen är samma som under körning: "Släpp gasen, kurva 25". */
+export const TEST_PHRASE = releaseMessage({ target: { kind: 'curve', v: 25 / 3.6 } });
 
 /** Körstil. Gör ingenting före init. */
 export function enterStyle() {
@@ -133,6 +152,7 @@ export function renderThemeSettings() {
 export function init(c) {
   ctx = c;
   const { $, store, toast, profile, saveProfile, setVehicle, applyTheme, coastKey } = c;
+  onVoices(renderVoiceStatus); // Chrome laddar rösterna sent
 
   $('set-style-reset').addEventListener('click', () => {
     const prev = store.settings;
@@ -155,7 +175,7 @@ export function init(c) {
   document.querySelectorAll('[data-test-sound]').forEach(b => b.addEventListener('click', () => {
     unlockAudio();
     sounds.release();
-    if (store.settings.voice) setTimeout(() => speak('Släpp gasen, rulla mot ljuset'), 550);
+    if (store.settings.voice) setTimeout(() => speak(TEST_PHRASE, PRIO.release), 550);
   }));
 
   $('set-vehicle').addEventListener('click', e => {

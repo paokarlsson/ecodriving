@@ -485,6 +485,10 @@ fieldset.opt legend { font: 500 var(--fs-xs) var(--display); letter-spacing: .16
 #d-sound .snd-off { display: none; }
 #d-sound[aria-pressed="true"] .snd-on { display: none; }
 #d-sound[aria-pressed="true"] .snd-off { display: inline; }
+/* UI-39: webbläsaren har stängt av ljudet; ett tryck slår på det igen */
+#d-sound.blocked { background: var(--state-over); color: var(--on-state); }
+#d-sound.blocked .snd-on { display: none; }
+#d-sound.blocked .snd-off { display: inline; }
 .preview-note { margin: -8px 0 0; font: 500 var(--fs-md) var(--display); color: var(--accent); }
 /* UI-04: i fart visas bara ljud och ✕ */
 #drive.moving #d-full, #drive.moving #d-edit { display: none; }
