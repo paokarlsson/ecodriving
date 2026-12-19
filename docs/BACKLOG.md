@@ -29,7 +29,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 39 | [UI-36](#ui-36) Lägg till 'Mina körningar' och gör loggexporten till en enkel lista | Hem och sök | medel | M | 1,25 M | ny funktion |
 | 40 | [B-02](#b-02) OBD-dosan ansluter av sig själv | OBD | medel | M | 1 M | förbättring |
 | 41 | [UI-39](#ui-39) Gör ljudet pålitligt och låt släpp-signalen gå före andra meddelanden | Genomgående | medel | M | 0,75 M | förbättring |
 | 42 | [B-03](#b-03) Visa alla repliker som läses upp | Körvyn | medel | M | 0,75 M | ny funktion |
@@ -43,20 +42,9 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 
-**Summa:** ca 14,65 M tokens för de 13 punkter som är kvar, med Ultracode: 11 M för medel nytta, 3,65 M för låg nytta.
+**Summa:** ca 13,4 M tokens för de 12 punkter som är kvar, med Ultracode: 9,75 M för medel nytta, 3,65 M för låg nytta.
 
 ## Nytta medel, insats M
-
-<a id="ui-36"></a>
-### 39. UI-36 Lägg till 'Mina körningar' och gör loggexporten till en enkel lista
-
-*Hem och sök · nytta medel · insats M · ca 1,25 M tokens · ny funktion*
-
-**Problem.** Körningarna sparas, men de syns bara under Inställningar → Data → Exportera data, i en utvecklarlista med 'mätpunkter', 'rådata: 52000 sensorvärden' och sex knappar per rad. Primärknappen är 'Kopiera för analys', och Radera ligger bredvid. En vanlig förare har ingen historik. Integritetssidan visar ett ensamt '–' som ID och delningsknappar innan något har delats.
-
-**Förslag.** Lägg till 'Mina körningar' på hemskärmen med datum, mål, sträcka och andel följda signaler. Ett tryck öppnar sammanfattningen (UI-28), med 'Skicka till utvecklaren', Radera längst ner och en hopfälld del 'För utvecklare' med JSON. Formatera talen med sv-SE. Utan delning visar Integritet 'Du har inte skickat något' och döljer ID-knapparna.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-36)
 
 <a id="b-02"></a>
 ### 40. B-02 OBD-dosan ansluter av sig själv
@@ -247,3 +235,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-34 Gemensamma UI-komponenter för listrader, tomlägen och val (choiceGroup, emptyState, confirmButton, listRow för sökträffarna; gemensam CSS .list-row/.choice och resterande listrader är kvar i UI-34b)
 - UI-34b Gemensam CSS för rader och val (.list-row/.choice) och resterande listrader
 - UI-35 Samla färger, textstorlekar och mått i tokens, även i canvas
+- UI-36 Mina körningar på hemskärmen och loggexporten som en enkel lista

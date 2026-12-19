@@ -62,7 +62,7 @@ Loggarna läggs i en mapp utanför repot (de innehåller positioner). Kommandon,
 - **Övriga** (skåpbil, husbil, buss …) planerar som en personbil men lär sig sina rullningar för sig (nyckeln `other` i `coastLearn`) och utgår från typvärdena, inte från ett gammalt rullprov med bilen.
 - **Körvyn** hör till fordonet: varje fordon har en egen (`bromsfri.profiles`, en profil per fordon med fordonets id). *Inställningar → Körvyn* visar en miniatyr, fordonet, en sammanfattning och knappen *Redigera körvyn*, som öppnar förhandsvisningen på testvägen direkt i pennläget (UI-30). Varje ändring där sparas direkt i fordonets körvy, och när förhandsvisningen stängs med ✕ visar Körvyn miniatyren med ändringen. *Återställ till standard* tar tillbaka fordonstypens standardvy, och toasten erbjuder *Ångra*.
 - **Tema** gäller hela appen och väljs under Inställningar: *Matcha system* (standard, följer telefonens ljusa eller mörka läge och byter direkt när telefonen byter), *Ljust* eller *Mörkt* (`bromsfri.theme`).
-- **Inställningar** är en kort lista: Fordon, Körvyn, Ljud och röst (med *Testa*), Tema; under *Körning*: Körstil (reaktionsmarginal, kurvor, målfart för väjning och rondell, *Återställ standard* med *Ångra*; rösten påverkas inte) och OBD-dosa med status; under *Data och om appen*: Integritet och körningar, Säkerhetsinformation, Avancerat och Dela appen. Huvudsidan får plats på en skärm (360×780). *Avancerat* innehåller fordonets rullning, simulering, export av körningar (JSON) och sist *Radera allt i telefonen*. Varje undersida är en egen skärm, så bakåt går tillbaka till listan (`js/settingsummary.js` ger radernas sammanfattningar).
+- **Inställningar** är en kort lista: Fordon, Körvyn, Ljud och röst (med *Testa*), Tema; under *Körning*: Körstil (reaktionsmarginal, kurvor, målfart för väjning och rondell, *Återställ standard* med *Ångra*; rösten påverkas inte) och OBD-dosa med status; under *Data och om appen*: Integritet och körningar, Säkerhetsinformation, Avancerat och Dela appen. Huvudsidan får plats på en skärm (360×780). *Avancerat* innehåller fordonets rullning, simulering, *Mina körningar (JSON)* (alla sparade körningar, JSON under *För utvecklare*) och sist *Radera allt i telefonen*. Varje undersida är en egen skärm, så bakåt går tillbaka till listan (`js/settingsummary.js` ger radernas sammanfattningar).
 - **Äldre versioner** hade fria profiler (*Bil – vardag*, *Lastbil – lång tur*, *Kvällskörning* och egna) och en vald profil. Vid start blir den valda profilens fordon valt och dess körvy fordonets körvy, så fordonsvalet visas inte för den som redan använt profiler (`migrateProfiles`). Profilernas tema (och *Efter klockan*) används inte längre.
 
 **Körvyn** byggs av delar som väljs i pennläget, i den riktiga förhandsvisningen på en testväg (*Inställningar → Körvyn → Redigera körvyn*) eller i körvyn när bilen står still:
@@ -100,15 +100,15 @@ Instruktionen tar den höjd som blir över när de valda delarna fått plats: ri
 
 Appen frågar inget om delning när den startas första gången. Delning är frivillig och sker en körning i taget:
 
-- **Efter körningen** visar sammanfattningen ett kort, *Vill du skicka körningen till utvecklaren?*, med *Skicka med GPS*, *Skicka utan GPS* och *Fråga inte efter körningar*. Kortet säger vad som följer med i varje fall, så knappen är svaret och ingen extra fråga visas. Trycker man *Klar* skickas inget. Loggen skickas på samma sätt som från Exportera data (se *Skicka till utvecklaren* nedan).
+- **Efter körningen** visar sammanfattningen ett kort, *Vill du skicka körningen till utvecklaren?*, med *Skicka med GPS*, *Skicka utan GPS* och *Fråga inte efter körningar*. Kortet säger vad som följer med i varje fall, så knappen är svaret och ingen extra fråga visas. Trycker man *Klar* skickas inget. Loggen skickas på samma sätt som från Mina körningar (se *Skicka till utvecklaren* nedan).
 - **Fråga inte efter körningar** döljer kortet (`bromsfri.askShare`). Det slås på igen under *Inställningar → Integritet och körningar → Fråga efter körningen*.
-- **Under Exportera data** går varje sparad logg att skicka i efterhand, efter en fråga.
+- **Under Mina körningar** går varje sparad körning att skicka i efterhand: tryck på körningen, så visar sammanfattningen kortet *Skicka till utvecklaren* (utan *Fråga inte*). Är den redan skickad står *Skickad med/utan GPS*.
 
 Sökningar och rutter går via utvecklarens server, som skickar dem vidare till OpenRouteService utan att spara dem (se *Nyckeln till OpenRouteService*).
 
 Loggarna skickas under ett slumpat ID (t.ex. `K7F3-92QX`, se `js/anonid.js`), som sparas i telefonen (`bromsfri.consent`; namnet är kvar från en äldre version så att ID:t behålls). Någon automatisk delning finns inte: ingen körlogg skickas utan att användaren trycker på Skicka.
 
-**Inställningar → Integritet och körningar** har *Fråga efter körningen*, visar och byter ID, och har *Hämta en kopia av det jag delat* (laddar ner ID:t, de skickade loggarna och serverns lista som JSON) och *Ta bort allt jag har delat* (tar bort alla skickade loggar från servern, från alla ID:n telefonen har använt).
+**Inställningar → Integritet och körningar** har *Fråga efter körningen*, visar och byter ID, och har *Hämta en kopia av det jag delat* (laddar ner ID:t, de skickade loggarna och serverns lista som JSON) och *Ta bort allt jag har delat* (tar bort alla skickade loggar från servern, från alla ID:n telefonen har använt). Har du inte skickat något står *Du har inte skickat något*, och ID och knapparna för kopia/borttagning döljs.
 
 *Inställningar → Avancerat → Radera allt i telefonen* raderar körningar och rådata (GPS-spår och sensordata i IndexedDB `bromsfri-raw`), inlärd rullning, favoriter, inställningar och sparad vägdata. Har något skickats till utvecklaren frågar appen först om det ska tas bort från servern. Annars sparas nycklarna (`bromsfri.shared`), så att *Ta bort allt jag har delat* fungerar efteråt (`js/wipe.js`, `deleteRawDb` i `js/rawstore.js`).
 
@@ -134,6 +134,7 @@ Alla färger ligger som variabler i `css/app.css`, i `:root` (ljust tema) och `:
 
 ## Startsidan och navigering
 
+- **Mina körningar** på hemskärmen visar de tre senaste körningarna med datum, mål, sträcka och andel följda släpp-signaler (sv-SE, t.ex. *19 dec. 14:05 · 9,3 km · 80 % av signalerna följda*); rullprov och inspelningar visas inte där. Ett tryck öppnar sammanfattningen med rutorna, datumet, *Skicka till utvecklaren* (med/utan GPS), en hopfälld del *För utvecklare* (JSON, Kopiera JSON, Spara fil) och *Radera körningen* längst ner; *Klar* och Tillbaka går tillbaka. *Alla körningar* öppnar hela listan. Utan körningar syns inte sektionen (`js/summary.js`: tripsForHome, tripMeta, statRows, tripWhen; `js/screens/summary.js`: showLog).
 - **Tom startsida**: är både favoriter och senaste tomma, och har ingen riktig körning gjorts, visas kortet *Prova en simulerad körning (2 min)*. Det startar den kortaste testvägen i 4× och slutar med sammanfattningen. Under kortet står *Mål du sparar som favorit hamnar här*. Kortet försvinner när det finns en favorit eller en senaste, eller efter första riktiga körningen (nyckeln `drivenOnce`). En simulering räknas inte som körning (`js/home.js`).
 - **Bakåt**: skärmarna följer webbläsarens historik (`js/router.js`), så Androids bakåtgest och bakåtknappen i en installerad PWA går en skärm bakåt i stället för att lämna appen. I körvyn ignoreras bakåt och toasten *Håll in ✕ för att avsluta körningen.* visas. I förhandsvisningen visas *Tryck på ✕ för att stänga förhandsvisningen.* Efter sammanfattningen och efter välkomst och fordonsval går det inte att backa in i den avslutade körningen eller i fordonsvalet; bakåt från hem lämnar appen.
 - **Meddelanden (toast)** (UI-15): visas ovanför skärmens knappar (`.actions`) i stället för över dem, och under headern när knapparna ligger nedanför skärmen (t.ex. Hem i liggande läge, så att *Starta simulering* inte täcks). I körvyn står meddelandet i en statusrad under farten, lika bred som fartens kolumn; raden reserveras så att instruktionen och prickarna flyttar ner i stället för att täckas, även liggande. Meddelanden köas (högst tre väntar, och samma text visas inte två gånger). Fel ligger kvar tills de stängs med ✕ och har *Försök igen* där det går, till exempel när testvägarna eller en rutt inte kunde hämtas, OBD-dosan inte gick att ansluta eller loggen inte gick att skicka. Fel som appen själv försöker igen med eller går förbi (vägdata, ny rutt, tappad OBD-dosa, tillfälligt ingen GPS-position) försvinner efter 6 s (`sticky: false`). Toaster med *Ångra* försvinner vid skärmbyte. Fordonsvalet efter första start bekräftas inte längre med en toast. Logiken finns i `js/ui/toastq.js`.
@@ -195,15 +196,16 @@ En ELM327-kompatibel dosa med Bluetooth 4.0/BLE (t.ex. Vgate iCar Pro BLE) kan a
 
 ## Körlogg (JSON)
 
-Varje körning sparas i telefonen (de 10 senaste). Exporten finns bara under Inställningar → Avancerat → *Exportera data (JSON)*:
+Varje körning sparas i telefonen (de 10 senaste). Listan finns under *Mina körningar* på hemskärmen (*Alla körningar*) och under Inställningar → Avancerat → *Mina körningar (JSON)*: en rad per körning med datum, sträcka och andel följda signaler. Ett tryck öppnar sammanfattningen, där exporten ligger hopfälld under *För utvecklare*:
 
-- **Kopiera för analys**: kompakt JSON att klistra in i en chatt. Körningar upp till 15 minuter får alla mätpunkter (en per sekund); längre körningar en mätpunkt var 5:e sekund plus varje byte av läge (ca 50 kB per timme). Alla händelser är alltid med.
-- **Spara fil / Dela**: samma sak med alla mätpunkter (en per sekund).
-- **Skicka med GPS / Skicka utan GPS**: skickar loggen med rådata till utvecklaren, för kalibrering (se nedan).
+- **JSON-rutan / Kopiera JSON**: kompakt JSON att klistra in i en chatt. Körningar upp till 15 minuter får alla mätpunkter (en per sekund); längre körningar en mätpunkt var 5:e sekund plus varje byte av läge (ca 50 kB per timme). Alla händelser är alltid med. Går kopieringen inte, fälls rutan ut med texten markerad.
+- **Spara fil**: samma sak med alla mätpunkter (en per sekund) och rådata.
+- **Skicka med GPS / Skicka utan GPS** (kortet *Skicka till utvecklaren*): skickar loggen med rådata till utvecklaren, för kalibrering (se nedan).
+- **Radera körningen** längst ner (två tryck: *Tryck igen för att radera*) tar bort körningen och går tillbaka.
 
 ### Skicka till utvecklaren
 
-Kortet i sammanfattningen efter en körning, och två knappar under varje logg i Exportera data (efter en fråga), skickar loggen till samma Worker som The Driver använder ([apps-backend](https://github.com/paokarlsson/apps-backend), `PUT /logs/bromsfri/…`). Loggen skickas med all rådata och gzippas i telefonen (`js/upload.js`).
+Kortet i sammanfattningen efter en körning, och samma kort i sammanfattningen när man öppnar en körning under Mina körningar, skickar loggen till samma Worker som The Driver använder ([apps-backend](https://github.com/paokarlsson/apps-backend), `PUT /logs/bromsfri/…`). Loggen skickas med all rådata och gzippas i telefonen (`js/upload.js`).
 
 - **Med GPS:** hela loggen som den är, med spåret från start till mål och resmålet.
 - **Utan GPS:** koordinater (`lat`, `lon`), kurs (`heading`), resmål, vägnamn (`name`), kompassen, API-svaren (rutt och vägdata) och höjdprofilens koordinater tas bort. Fart, höjd, sträcka längs rutten, tider, sensorer och OBD är kvar, eftersom kalibreringen behöver dem.
@@ -227,7 +229,7 @@ Varje riktig körning sparar också all rådata i telefonens databas (IndexedDB,
 | Utan rutt | `osmnet`: vägnätet som användes (celler, fel, alla element); `horizon`: varje väg framåt med geometri och mål | vid varje hämtning och omräkning |
 | OBD | se OBD-dosa ovan | varje värde från dosan |
 
-`t` är sekunder sedan starten. *Spara fil* / *Dela* i körloggarna ger loggen med rådatan under `raw`; *Kopiera för analys* är som förut kompakt utan rådata. Rådatan raderas tillsammans med sin logg, och de 10 senaste loggarna sparas. *Radera allt i telefonen* tar bort hela rådatabasen.
+`t` är sekunder sedan starten. *Spara fil* under *För utvecklare* ger loggen med rådatan under `raw`; *Kopiera JSON* är som förut kompakt utan rådata. Rådatan raderas tillsammans med sin logg, och de 10 senaste loggarna sparas. *Radera allt i telefonen* tar bort hela rådatabasen.
 
 ## Kör utan rutt
 
@@ -292,8 +294,8 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/backend.js` | utvecklarens server (apps-backend) |
 | `js/sensors.js`, `js/audio.js`, `js/mapview.js` | Webbläsarens sensorer, ljud/röst, karta på canvas |
 | `js/app.js` | Vyer och flöden; skärmarna flyttas stegvis ut till js/screens/ (UI-33) |
-| `js/screens/logs.js` | Skärmen Körloggar: listan och knapparna per logg; init(ctx) och enter(), inga sidoeffekter vid import |
-| `js/screens/privacy.js` | Skärmen Integritet och körningar: fråga efter körning, anonymt ID, export och radering av skickat |
+| `js/screens/logs.js` | Skärmen Mina körningar: en rad per körning (datum, sträcka, signaler, skickad), ett tryck öppnar sammanfattningen; init(ctx) och enter(), inga sidoeffekter vid import |
+| `js/screens/privacy.js` | Skärmen Integritet och körningar: fråga efter körning, anonymt ID, export och radering av skickat (dolt med *Du har inte skickat något* när inget skickats) |
 | `js/screens/settings.js` | Huvudsidan Inställningar: sammanfattningsraderna, navigering till undersidorna, Dela appen och Radera allt; init(ctx), enter(), renderObdRow() |
 | `js/screens/prefs.js` | Inställningars undersidor: fordon, ljud, körstil, avancerat och tema; init(ctx), enterVehicle(), enterSound(), enterStyle(), enterAdv(), renderThemeSettings() |
 | `js/screens/obd.js` | OBD-kortet under Inställningar → OBD-dosa: status, testresultatet, livevärdena och knapparna Anslut, Testa igen, Koppla från och Glöm; init(ctx), enter(), renderCard(), renderLive(). Anslutningen och körningens OBD-data finns i app.js |
@@ -302,8 +304,8 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/screens/customize.js` | Körvyn under Inställningar: miniatyren, sammanfattningen, Återställ (med Ångra) och Redigera körvyn; init(ctx), enter(), render(), syncView() |
 | `js/drive/preview.js` | Förhandsvisningen av körvyn på testvägen, utan GPS, med en egen plan i `driveUi.previewPlan` så att en planerad rutt inte rörs; init(ctx), show(), end() och rena previewPlan()/previewView() |
 | `js/drive/state.js` | Körningens tillstånd `driveSession` (motor, sensorer, logg, signaler, simulering) och körvyns UI-tillstånd `driveUi` (förhandsvisning, pennläge, helskärm, låsningar, senaste vy, ljud av); fabriker och nyckellistor (UI-33) |
-| `js/screens/home.js` | Hem och sök: sökningen medan man skriver, favoriter, senaste, fordonsknappen och nätstatus; init(ctx), enter() |
-| `js/screens/summary.js` | Sammanfattningen efter körningen: rutorna, minikartan, signallistan, Kör tillbaka och delningskortet; init(ctx), show(), redrawMap(). De rena hjälpfunktionerna finns i js/summary.js |
+| `js/screens/home.js` | Hem och sök: sökningen medan man skriver, favoriter, senaste, Mina körningar, fordonsknappen och nätstatus; init(ctx), enter() |
+| `js/screens/summary.js` | Sammanfattningen efter körningen: rutorna, minikartan, signallistan, Kör tillbaka och delningskortet; för en sparad körning (Mina körningar) även För utvecklare och Radera körningen; init(ctx), show(), showLog(id), redrawMap(). De rena hjälpfunktionerna finns i js/summary.js |
 | `js/screens/overview.js` | Ruttöversikten: planRoute och laddningen i steg, felkortet med Försök igen och Kör utan rutt, kartan, grafen Så fort du kan köra och ändå bara rulla och Starta/Spara som favorit; init(ctx), enter(), leave(), render(), redrawMap() |
 | `js/ui/nav.js` | Navigering: skärmstacken, show/back/resetTo och bakåtgesten via historiken (router.js); init(ctx). Posten i screens är en enter-funktion eller { enter, leave } (ren hooks()); leave anropas på skärmen som lämnas |
 | `js/ui/components.js` | Gemensamma komponenter (UI-34, UI-34b): choiceGroup (radiogrupp som bara byter aria-checked, så att fokus ligger kvar på det tryckta valet; knapparna får klassen .choice, och valt tillstånd är accentfyllt överallt: piller, temasegmentet och Anpassa i körvyn), emptyState (tomläge i listor, som text), confirmButton (kräver två tryck och återställs efter 3 s; används för *Radera* i Körloggar och *Glöm inlärda rullningar*) och listRow (alla klickbara listrader: sökträffar, favoriter med ×, senaste, simuleringsrutterna och körloggarna, som är textrader med knappar under). CSS:en är samlad i .list-row och .choice i css/app.css; .pill och .seg button ger bara formen. Fordonsraderna under *Fordon* behåller med avsikt sin markerade rad och bock (de är kort med namn och beskrivning, inte korta val, och ingår därför inte i .choice). Förklaringen under *Vad farten kostar* är en vanlig punktlista och ingen listrad |

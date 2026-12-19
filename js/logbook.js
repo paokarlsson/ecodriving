@@ -144,6 +144,8 @@ export class DriveLog {
       events: this.events.length,
       samples: this.rows.length,
       raw: this.meta.raw || null,
+      signals: this.stats?.signals ?? null,
+      followed: this.stats?.followed ?? null,
     };
   }
 

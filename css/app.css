@@ -862,6 +862,11 @@ button.obd-cell {
 .share-link { width: 100%; margin-top: 8px; font: var(--fs-xs)/1.4 ui-monospace, Menlo, monospace; padding: 10px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
 #set-share { display: grid; gap: 6px; }
 .json-box { width: 100%; min-height: 160px; font: 12px/1.4 ui-monospace, Menlo, monospace; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg); color: var(--fg); padding: 8px; }
+/* UI-36: Mina körningar i sammanfattningen */
+#sum-dev summary { cursor: pointer; font-weight: 600; }
+#sum-dev[open] summary { margin-bottom: 8px; }
+#sum-dev .json-box { display: block; margin-top: 8px; max-width: 100%; resize: vertical; }
+#sum-delete { align-self: flex-start; }
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 .stat { background: var(--surface); border-radius: var(--r-md); padding: 16px; min-width: 0; }
 .stat b { display: block; font-size: 1.9rem; line-height: 1.1; font-variant-numeric: tabular-nums; }

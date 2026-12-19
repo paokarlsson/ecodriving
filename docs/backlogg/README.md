@@ -417,6 +417,8 @@ Hemskärmen är tom vid första start, och ruttöversikten är en karta utan bak
 
 **Bevis.** light-05-settings-full.png (Data). logs-light-full.png. js/app.js:2059–2097, 2026, 3098–3118. index.html:489–501. light-10-privacy.png.
 
+**Genomfört (sprint).** js/summary.js (tripsForHome, tripMeta, statRows, tripWhen) med test/summary.test.mjs; js/logbook.js summary() har signals/followed. js/screens/home.js renderTrips (Mina körningar, tre senaste + Alla körningar), js/screens/summary.js showLog(id) (historikläget: datumraden, Skicka till utvecklaren, För utvecklare med JSON/Kopiera/Spara fil, Radera körningen med två tryck), js/screens/logs.js (en rad per körning, inga knappar), js/screens/privacy.js (Du har inte skickat något). index.html #trips, #sum-dev, #sum-delete, #sum-share-q, #pv-none, #pv-id-card, #pv-shared-btns.
+
 <a id="ui-37"></a>
 ### UI-37 Ge ruttöversikten en riktig karta med begripliga markörer
 

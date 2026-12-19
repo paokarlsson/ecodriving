@@ -1492,7 +1492,7 @@ if ('ResizeObserver' in window) new ResizeObserver(() => sizeInstr()).observe($(
 // Huvudsidan finns i js/screens/settings.js och undersidorna i js/screens/prefs.js.
 
 // ---------- Loggar (js/screens/logs.js) ----------
-logsScreen.init({ $, esc, toast, store, logStore, copyLog, downloadLog, shareLog, sendToDeveloper });
+logsScreen.init({ $, store, logStore, openTrip: id => summaryScreen.showLog(id) });
 screens.logs = logsScreen.enter;
 
 async function copyLog(log) {
@@ -1502,6 +1502,13 @@ async function copyLog(log) {
     toast(`Kopierat (${Math.round(text.length / 1024)} kB). Klistra in i chatten.`);
   } catch {
     // Reserv: visa texten markerad så att den går att kopiera för hand
+    if (!$('summary').hidden && !$('sum-dev').hidden) {
+      // UI-36: i sammanfattningen finns JSON-rutan under För utvecklare
+      $('sum-dev').open = true;
+      const ta = $('sum-json');
+      ta.value = text; ta.focus(); ta.select();
+      return;
+    }
     if ($('logs').hidden) show('logs');
     $('logs-text-card').hidden = false;
     const ta = $('logs-text');
@@ -1526,14 +1533,6 @@ async function downloadLog(log, file = null) {
   a.href = url; a.download = f.name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
-}
-
-async function shareLog(log) {
-  const f = await logFile(log);
-  try {
-    if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: 'Körlogg' });
-    else downloadLog(log, f);
-  } catch (e) { if (e.name !== 'AbortError') downloadLog(log, f); }
 }
 
 const SEND_CONFIRM = {
@@ -1921,7 +1920,7 @@ previewScreen.init({
 customizeScreen.init({ $, toast, driveUi, profile, saveProfile, previewDrive: previewScreen.show, setEditing });
 
 // ---------- Hem och sök (js/screens/home.js) ----------
-homeScreen.init({ $, esc, store, show, planRoute, renderInstall, profile, vehicleArt });
+homeScreen.init({ $, esc, store, show, planRoute, renderInstall, profile, vehicleArt, logStore, openTrip: id => summaryScreen.showLog(id) });
 
 // ---------- Integritet (js/screens/privacy.js) ----------
 privacyScreen.init({ $, store, toast, downloadLog });
@@ -1933,7 +1932,7 @@ prefsScreen.init({ $, store, toast, profile, saveProfile, setVehicle, vehicleArt
 settingsScreen.init({ $, store, toast, show, obdLink, renderInstall, renderThemeSettings: prefsScreen.renderThemeSettings, profile, describeView, VEHICLE_NAMES });
 
 // ---------- Sammanfattning (js/screens/summary.js) ----------
-summaryScreen.init({ $, esc, store, toast, logStore, driveSession, getPlan: () => plan, obdSummary, sendToDeveloper, show, resetTo, planRoute });
+summaryScreen.init({ $, esc, store, toast, logStore, driveSession, getPlan: () => plan, obdSummary, sendToDeveloper, copyLog, downloadLog, show, back, resetTo, planRoute });
 
 // ---------- Ruttöversikt (js/screens/overview.js) ----------
 overviewScreen.init({

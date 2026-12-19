@@ -314,22 +314,39 @@ test('summary.show: fri körning utan rutt (fejkad $)', () => {
   assert.doesNotThrow(() => summary.redrawMap()); // ingen karta: gör ingenting
 });
 
-test('logMeta: avstånd, rådata och skickad', () => {
-  const e = { kind: 'drive', distanceM: 12300, samples: 5, events: 2, raw: { gps: 10, motion: 20, api: 3 } };
-  assert.equal(logs.logMeta(e, { when: '2026-12-19 10:00', sent: '' }),
-    `2026-12-19 10:00 · ${fmtDist(12300)} · 5 mätpunkter · 2 händelser · rådata: 10 GPS, 20 sensorvärden, 3 API-svar`);
-  // Kalibrering: inget avstånd, rådata utan API-svar, skickad.
+test('logMeta: datum, sträcka, signaler och skickad (UI-36)', () => {
+  const e = { kind: 'drive', distanceM: 9300, samples: 5, events: 2, signals: 5, followed: 4, raw: { gps: 10, motion: 20, api: 3 } };
+  assert.equal(logs.logMeta(e, { when: '19 dec. 10:00', sent: '' }),
+    `19 dec. 10:00 · ${fmtDist(9300)} · 80 % av signalerna följda`);
+  // Kalibrering: bara datum, skickad.
   const c = { kind: 'calibration', distanceM: 500, samples: 1, events: 0, raw: { gps: 4, motion: 6 } };
-  assert.equal(logs.logMeta(c, { when: 'W', sent: 'i går' }),
-    'W · 1 mätpunkter · 0 händelser · rådata: 4 GPS, 6 sensorvärden · skickad i går');
-  // distanceM 0 och ingen rådata.
-  assert.equal(logs.logMeta({ kind: 'drive', distanceM: 0, samples: 3, events: 1 }, { when: 'W', sent: '' }),
-    'W · 3 mätpunkter · 1 händelser');
+  assert.equal(logs.logMeta(c, { when: 'W', sent: 'med GPS' }), 'W · skickad med GPS');
+  // distanceM 0, gammal rad utan signals: bara datum.
+  assert.equal(logs.logMeta({ kind: 'drive', distanceM: 0, samples: 3, events: 1 }, { when: 'W', sent: '' }), 'W');
+  for (const m of [logs.logMeta(e, { when: 'W', sent: '' })]) assert.doesNotMatch(m, /mätpunkter|rådata/);
+});
+
+test('privacy.enter: inget skickat döljer ID och knappar (UI-36)', () => {
+  const on = { addEventListener() {} };
+  const el = { 'pv-ask': { checked: false, ...on }, 'pv-id': { textContent: '' }, 'pv-newid': on, 'pv-export': on, 'pv-delete': on,
+    'pv-none': { hidden: true }, 'pv-id-card': { hidden: false }, 'pv-shared-btns': { hidden: false } };
+  const store = { askShare: true, anonId: 'abc', shared: null };
+  privacy.init({ $: id => el[id], store, toast() {}, downloadLog() {} });
+  privacy.enter();
+  assert.equal(el['pv-none'].hidden, false);
+  assert.equal(el['pv-id-card'].hidden, true);
+  assert.equal(el['pv-shared-btns'].hidden, true);
+  store.shared = { ids: [{ anonId: 'abc', key: 'k' }], sent: [] };
+  privacy.enter();
+  assert.equal(el['pv-none'].hidden, true);
+  assert.equal(el['pv-id-card'].hidden, false);
+  assert.equal(el['pv-shared-btns'].hidden, false);
 });
 
 test('privacy.enter fyller i val och ID från store (fejkad $)', () => {
   const on = { addEventListener() {} };
-  const el = { 'pv-ask': { checked: false, ...on }, 'pv-id': { textContent: '' }, 'pv-newid': on, 'pv-export': on, 'pv-delete': on };
+  const el = { 'pv-ask': { checked: false, ...on }, 'pv-id': { textContent: '' }, 'pv-newid': on, 'pv-export': on, 'pv-delete': on,
+    'pv-none': {}, 'pv-id-card': {}, 'pv-shared-btns': {} };
   const store = { askShare: true, anonId: null };
   privacy.init({ $: id => el[id], store, toast() {}, downloadLog() {} });
   privacy.enter();

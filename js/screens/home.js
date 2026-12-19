@@ -5,6 +5,7 @@ import { showTryCard } from '../home.js';
 import { startPosition, locationGranted } from '../sensors.js';
 import { VEHICLE_NAMES } from '../profiles.js';
 import { emptyState, listRow } from '../ui/components.js';
+import { tripsForHome, tripMeta, tripWhen, showAllTripsRow } from '../summary.js';
 
 let ctx = null;
 let lastFocus = null;
@@ -14,6 +15,7 @@ export function enter() {
   locationGranted().then(ok => { if (ok) startPosition().catch(() => {}); });
   renderHomeVehicle();
   renderFavorites();
+  renderTrips();
   ctx.renderInstall();
   renderOnline();
 }
@@ -89,6 +91,18 @@ function renderRecents() {
   for (const r of list) ul.appendChild(listRow({ title: r.name, onClick: () => planRoute(r) }));
 }
 
+/** UI-36: Mina körningar, de tre senaste körningarna; ett tryck öppnar sammanfattningen. */
+function renderTrips() {
+  const { $, logStore, openTrip, show } = ctx;
+  const all = logStore.list();
+  const list = tripsForHome(all);
+  $('trips-title').hidden = !list.length;
+  const ul = $('trips');
+  ul.replaceChildren();
+  for (const e of list) ul.appendChild(listRow({ title: e.title, meta: tripMeta(e, tripWhen(e.startedAt)), onClick: () => openTrip(e.id) }));
+  if (showAllTripsRow(all, list)) ul.appendChild(listRow({ title: 'Alla körningar', onClick: () => show('logs') }));
+}
+
 /** Hem: valt fordon som en liten bild; ett tryck öppnar Inställningar → Fordon. */
 function renderHomeVehicle() {
   const { $, esc, profile, vehicleArt } = ctx;
@@ -98,7 +112,7 @@ function renderHomeVehicle() {
   $('home-veh').setAttribute('aria-label', `Fordon: ${name}. Tryck för att byta.`);
 }
 
-/** ctx: { $, esc, store, show, planRoute, renderInstall, profile, vehicleArt } från app.js. Binder skärmens lyssnare. */
+/** ctx: { $, esc, store, show, planRoute, renderInstall, profile, vehicleArt, logStore, openTrip } från app.js. Binder skärmens lyssnare. */
 export function init(c) {
   ctx = c;
   const { $, show } = c;

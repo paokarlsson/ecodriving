@@ -113,3 +113,13 @@ test('övriga OBD-värden följer med till nästa mätpunkt i kompakt logg', () 
   assert.deepEqual(rows[2][oi], { baroKpa: 99 });         // t = 10
   assert.equal(rows[1][full.fields.indexOf('coolant')], 80);
 });
+
+test('summary() har signals/followed efter finish (UI-36), null utan stats', () => {
+  const l = hourLog();
+  const s = l.summary();
+  assert.equal(s.signals, 30);
+  assert.equal(s.followed, 28);
+  const open = new DriveLog({ kind: 'drive' });
+  assert.equal(open.summary().signals, null);
+  assert.equal(open.summary().followed, null);
+});

@@ -377,4 +377,39 @@ describe('UI-röktester', () => {
     assert.deepEqual(errors, []);
     await ctx.close();
   });
+  it('Mina körningar: Hem → körning → radera två gånger → tillbaka till Hem (UI-36)', async () => {
+    const { ctx, page, errors } = await newPage(browser);
+    const seed = kinds => page.evaluate(async kinds => {
+      const { DriveLog, makeLogStore } = await import('/js/logbook.js');
+      const store = makeLogStore(localStorage);
+      for (const id of store.list().map(e => e.id)) store.remove(id);
+      kinds.forEach(([kind, name], i) => store.save(new DriveLog({ kind, dest: name ? { name } : undefined }, Date.now() - (i + 1) * 3600e3)));
+    }, kinds);
+    const rows = () => page.$$eval('#trips .pick', els => els.map(e => e.firstChild.textContent));
+    await page.goto(BASE);
+    await waitScreen(page, 'home');
+    // Bara ett rullprov: ingen rubrik och ingen lös "Alla körningar"-rad
+    await seed([['calibration']]);
+    await page.reload();
+    await waitScreen(page, 'home');
+    assert.equal(await page.isVisible('#trips-title'), false);
+    assert.deepEqual(await rows(), []);
+    await seed([['drive', 'Hamnen'], ['drive', 'Torget'], ['calibration']]);
+    await page.reload();
+    await waitScreen(page, 'home');
+    await page.waitForFunction(() => document.querySelectorAll('#trips .pick').length === 3);
+    assert.deepEqual(await rows(), ['Hamnen', 'Torget', 'Alla körningar']);
+    await page.click('#trips .pick >> nth=0');
+    await waitScreen(page, 'summary');
+    const vis = id => page.isVisible('#' + id);
+    assert.equal(await vis('sum-dev'), true);
+    assert.equal(await vis('sum-delete'), true);
+    assert.equal(await vis('sum-share-never'), false);
+    await page.click('#sum-delete');
+    await page.click('#sum-delete');
+    await waitScreen(page, 'home');
+    assert.deepEqual(await rows(), ['Torget', 'Alla körningar']);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
 });

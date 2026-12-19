@@ -1,13 +1,15 @@
 // Sammanfattning efter körningen (UI-28, UI-49). Inga sidoeffekter vid import (UI-33).
 // Rena hjälpfunktioner finns i ../summary.js.
-import { fmtDist } from '../format.js';
 import { drawOverview } from '../mapview.js';
-import { signalRows, learnText, compareText, findPrevious, backTarget } from '../summary.js';
+import { signalRows, learnText, compareText, findPrevious, backTarget, statRows, tripWhen } from '../summary.js';
+import { sentLabel } from '../upload.js';
+import { confirmButton } from '../ui/components.js';
 
 let ctx = null;
 let sumMap = null; // {route, marks}: minikartan, ritas om vid resize
 let sumBack = null; // UI-49: målet för "Kör tillbaka" (startpunkten), eller null
 let summaryLogId = null; // loggen som delningskortet skickar
+let historyId = null; // UI-36: körningen som öppnats från Mina körningar, annars null
 
 /**
  * Sammanfattning efter körningen med återkoppling (UI-28): rutorna, en minikarta
@@ -17,21 +19,12 @@ let summaryLogId = null; // loggen som delningskortet skickar
 export function show(st, arrived = false, logId = null) {
   const { $, esc, store, logStore, driveSession, obdSummary, resetTo } = ctx;
   const plan = ctx.getPlan();
-  const secs = st.endT != null && st.startT != null ? st.endT - st.startT : null;
-  const mins = secs != null ? Math.max(0, Math.round(secs / 60)) : null;
   const free = !!plan?.free;
   $('sum-title').textContent = free ? 'Körning utan rutt' : plan?.sim ? (arrived ? 'Simulering: framme' : 'Simulering avslutad') : arrived ? 'Framme' : 'Körning avslutad';
-  const rows = [
-    [fmtDist(st.distance) || '0 m', 'körd sträcka'],
-    [mins != null ? `${mins} min` : '–', 'tid'],
-  ];
-  if (st.signals) rows.push([`${st.followed} av ${st.signals}`, 'släpp-signaler följda']);
-  else rows.push(['0', 'släpp-signaler']);
   // Sena signaler räknas som i listan (följd efter en sen signal), så att rutan och listan stämmer
   const sigs = signalRows(driveSession.signalLog);
   const lateN = driveSession.signalLog ? sigs.filter(r => r.outcome === 'late').length : st.late;
-  if (lateN > 0) rows.push([String(lateN), lateN === 1 ? 'sen signal' : 'sena signaler']);
-  if (st.brakeWarnings > 0) rows.push([String(st.brakeWarnings), 'bromsvarningar']);
+  const rows = statRows(st, lateN);
   if (driveSession.obdUsed) {
     const o = obdSummary();
     if (o.fuelSavedL != null && o.fuelSavedL > 0) rows.push([`${Math.round(o.fuelSavedL * 1000)} ml`, 'bränsle sparat genom att rulla (uppskattat)']);
@@ -39,6 +32,11 @@ export function show(st, arrived = false, logId = null) {
   }
   $('sum-stats').innerHTML = rows.map(([b, t]) => `<div class="stat"><b>${esc(b)}</b><span>${esc(t)}</span></div>`).join('');
   summaryLogId = logId;
+  historyId = null;
+  $('sum-dev').hidden = true;
+  $('sum-delete').hidden = true;
+  $('sum-share-never').hidden = false;
+  $('sum-share-q').textContent = 'Vill du skicka körningen till utvecklaren?';
   $('sum-share').hidden = !logId || !store.askShare;
   $('sum-share-btns').hidden = false;
   $('sum-share-done').hidden = true;
@@ -74,6 +72,37 @@ export function show(st, arrived = false, logId = null) {
   } else sumMap = null;
 }
 
+/**
+ * UI-36: sammanfattningen för en sparad körning (från Mina körningar): rutorna,
+ * datumet, Skicka till utvecklaren, För utvecklare (JSON) och Radera körningen.
+ * Visas ovanpå hemmet/listan, så Tillbaka och Klar går dit.
+ */
+export function showLog(id) {
+  const { $, esc, store, logStore } = ctx;
+  const e = logStore.list().find(x => x.id === id);
+  const log = e && logStore.load(id);
+  if (!e || !log) { ctx.toast('Körningen gick inte att läsa.', true); return; }
+  historyId = summaryLogId = id;
+  sumMap = null; sumBack = null;
+  $('sum-title').textContent = e.title;
+  $('sum-stats').innerHTML = statRows(log.stats || { distance: e.distanceM }).map(([b, t]) => `<div class="stat"><b>${esc(b)}</b><span>${esc(t)}</span></div>`).join('');
+  for (const k of ['sum-map', 'sum-map-key', 'sum-learn', 'sum-signals', 'sum-back']) $(k).hidden = true;
+  $('sum-compare').hidden = false;
+  $('sum-compare').textContent = tripWhen(e.startedAt);
+  const sent = sentLabel(store.shared, id);
+  $('sum-share').hidden = false;
+  $('sum-share-never').hidden = true;
+  $('sum-share-q').textContent = 'Skicka till utvecklaren';
+  $('sum-share-btns').hidden = !!sent;
+  $('sum-share-done').hidden = !sent;
+  if (sent) $('sum-share-done').textContent = `Skickad ${sent}.`;
+  $('sum-dev').hidden = false;
+  $('sum-dev').open = false;
+  $('sum-json').value = '';
+  $('sum-delete').hidden = false;
+  ctx.show('summary');
+}
+
 /** Ritar om minikartan (vid resize) om sammanfattningen och kartan syns. */
 export function redrawMap() {
   if (!ctx || !sumMap) return;
@@ -83,8 +112,32 @@ export function redrawMap() {
 
 export function init(c) {
   ctx = c;
-  const { $, store, toast, logStore, sendToDeveloper, resetTo, planRoute } = c;
-  $('sum-done').addEventListener('click', () => resetTo('home'));
+  const { $, store, toast, logStore, sendToDeveloper, resetTo, planRoute, copyLog, downloadLog } = c;
+  $('sum-done').addEventListener('click', () => { if (historyId) c.back(); else resetTo('home'); });
+
+  // UI-36: För utvecklare (JSON) och Radera körningen, bara för sparade körningar
+  const current = () => {
+    const log = summaryLogId && logStore.load(summaryLogId);
+    if (!log) toast('Loggen gick inte att läsa.', true);
+    return log;
+  };
+  $('sum-dev').addEventListener('toggle', () => {
+    if (!$('sum-dev').open || $('sum-json').value) return;
+    const log = summaryLogId && logStore.load(summaryLogId);
+    $('sum-json').value = log ? JSON.stringify(log.toJSON(), null, 1) : '';
+  });
+  $('sum-copy').addEventListener('click', () => { const log = current(); if (log) copyLog(log); });
+  $('sum-file').addEventListener('click', () => { const log = current(); if (log) downloadLog(log); });
+  confirmButton($('sum-delete'), {
+    confirmText: 'Tryck igen för att radera',
+    onConfirm: () => {
+      if (!historyId) return;
+      logStore.remove(historyId);
+      historyId = summaryLogId = null;
+      c.back();
+      toast('Körningen är raderad.');
+    },
+  });
   // UI-49: planera rutten från nuvarande position till startpunkten och öppna översikten
   $('sum-back').addEventListener('click', () => {
     const d = sumBack;

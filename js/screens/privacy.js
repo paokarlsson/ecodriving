@@ -7,6 +7,11 @@ let ctx = null;
 export function enter() {
   const { $, store } = ctx;
   $('pv-ask').checked = store.askShare;
+  // UI-36: inget skickat -> en rad i stället för ett ensamt ID och delningsknappar
+  const none = !readShared(store.shared).ids.length;
+  $('pv-none').hidden = !none;
+  $('pv-id-card').hidden = none;
+  $('pv-shared-btns').hidden = none;
   $('pv-id').textContent = store.anonId || '–';
 }
 
@@ -25,7 +30,7 @@ export function init(c) {
     const data = {
       anonId: store.anonId,
       askAfterDrive: store.askShare,
-      note: 'Körloggar skickas bara när du trycker på Skicka, efter en körning eller under Exportera data.',
+      note: 'Körloggar skickas bara när du trycker på Skicka, efter en körning eller under Mina körningar.',
       sentFromThisPhone: s.sent.map(x => ({ ...x, at: new Date(x.at).toISOString() })),
       onServer: null,
     };

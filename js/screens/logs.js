@@ -1,57 +1,30 @@
 // Skärmen Körloggar (Inställningar → Övrigt → Körloggar). Inga sidoeffekter vid import (UI-33).
-import { fmtDist } from '../format.js';
 import { sentLabel } from '../upload.js';
-import { emptyState, confirmButton, listRow } from '../ui/components.js';
+import { emptyState, listRow } from '../ui/components.js';
+import { tripMeta, tripWhen } from '../summary.js';
 
 let ctx = null;
 
-/** Metaraden för en logg i listan, som ren text (listRow lägger in den som text). */
+/** Metaraden för en körning i listan, som ren text (listRow lägger in den som text). UI-36: datum, sträcka, signaler. */
 export function logMeta(e, { when, sent }) {
-  const dist = e.kind === 'calibration' ? '' : (e.distanceM ? ` · ${fmtDist(e.distanceM)}` : '');
-  return `${when}${dist} · ${e.samples} mätpunkter · ${e.events} händelser`
-    + (e.raw ? ` · rådata: ${e.raw.gps} GPS, ${e.raw.motion} sensorvärden${e.raw.api ? `, ${e.raw.api} API-svar` : ''}` : '')
-    + (sent ? ` · skickad ${sent}` : '');
+  const m = e.kind === 'calibration' ? when : tripMeta(e, when);
+  return m + (sent ? ` · skickad ${sent}` : '');
 }
 
-/** ctx: { $, esc, toast, store, logStore, copyLog, downloadLog, shareLog, sendToDeveloper } från app.js. */
+/** ctx: { $, store, logStore, openTrip } från app.js. */
 export function init(c) { ctx = c; }
 
 export function enter() {
-  const { $, toast, store, logStore, copyLog, downloadLog, shareLog, sendToDeveloper } = ctx;
+  const { $, store, logStore, openTrip } = ctx;
   $('logs-text-card').hidden = true;
   const ul = $('logs-list');
   ul.innerHTML = '';
   const list = logStore.list();
-  if (!list.length) { emptyState(ul, 'Ingen data ännu. Varje körning sparas här.'); return; }
+  if (!list.length) { emptyState(ul, 'Inga körningar ännu. Varje körning sparas här.'); return; }
+  // UI-36: en rad per körning; ett tryck öppnar sammanfattningen (skicka, JSON, radera)
   for (const e of list) {
-    const when = new Date(e.startedAt).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
-    const sent = sentLabel(store.shared, e.id);
-    const li = listRow({ title: e.title, meta: logMeta(e, { when, sent }) });
-    // Knapparna är statisk text utan användarinnehåll.
-    li.insertAdjacentHTML('beforeend', `<span class="log-btns">
-        <button class="btn small primary" data-a="copy">Kopiera för analys</button>
-        <button class="btn small" data-a="file">Spara fil</button>
-        ${navigator.canShare ? '<button class="btn small" data-a="share">Dela</button>' : ''}
-        <button class="btn small ghost danger" data-a="del">Radera</button>
-      </span>
-      <span class="log-btns">
-        <button class="btn small" data-a="send-gps">Skicka med GPS</button>
-        <button class="btn small" data-a="send-nogps">Skicka utan GPS</button>
-      </span>`);
-    li.querySelectorAll('button[data-a]:not([data-a="del"])').forEach(b => b.addEventListener('click', async () => {
-      const log = logStore.load(e.id);
-      if (!log) { toast('Loggen gick inte att läsa.', true); return; }
-      const a = b.dataset.a;
-      if (a === 'copy') copyLog(log);
-      if (a === 'file') downloadLog(log);
-      if (a === 'share') shareLog(log);
-      if (a === 'send-gps' || a === 'send-nogps') sendToDeveloper(log, a === 'send-gps', b);
-    }));
-    confirmButton(li.querySelector('[data-a="del"]'), {
-      confirmText: 'Tryck igen för att radera',
-      onConfirm: () => { logStore.remove(e.id); enter(); },
-    });
-    ul.appendChild(li);
+    const meta = logMeta(e, { when: tripWhen(e.startedAt), sent: sentLabel(store.shared, e.id) });
+    ul.appendChild(listRow({ title: e.title, meta, onClick: () => openTrip(e.id) }));
   }
 }
 

@@ -104,16 +104,17 @@
           <input type="checkbox" id="pv-ask">
         </label>
       </div>
-      <div class="card">
+      <p id="pv-none" class="hint" hidden>Du har inte skickat något.</p>
+      <div class="card" id="pv-id-card">
         <span class="eyebrow">Ditt anonyma ID</span>
         <div class="row-between"><b class="anon-id" id="pv-id">–</b><button class="btn small" id="pv-newid">Byt ID</button></div>
         <small class="hint">Nytt ID gör att ny data inte går att koppla till den gamla.</small>
       </div>
-      <div class="stack">
+      <div class="stack" id="pv-shared-btns">
         <button class="btn" id="pv-export">Hämta en kopia av det jag delat</button>
         <button class="btn danger-outline" id="pv-delete">Ta bort allt jag har delat</button>
       </div>
-      <p class="hint">Körloggar skickas bara när du själv trycker på Skicka, efter en körning eller under Exportera data, och ”Ta bort allt” tar bort dem från servern. Sökningar och rutter (söktexten, din position och målet) går via utvecklarens server till OpenRouteService; servern skickar dem vidare och sparar inget.</p>
+      <p class="hint">Körloggar skickas bara när du själv trycker på Skicka, efter en körning eller under Mina körningar, och ”Ta bort allt” tar bort dem från servern. Sökningar och rutter (söktexten, din position och målet) går via utvecklarens server till OpenRouteService; servern skickar dem vidare och sparar inget.</p>
     </div>
   </section>
 
@@ -151,6 +152,8 @@
       <ul id="favorites" class="list"></ul>
       <h2 class="section-title" id="recent-title" hidden>Senaste</h2>
       <ul id="recents" class="list"></ul>
+      <h2 class="section-title" id="trips-title" hidden>Mina körningar</h2>
+      <ul id="trips" class="list"></ul>
       <div id="try-card" class="card try" hidden>
         <p><b>Prova en simulerad körning (2 min)</b><br>Se hur appen säger till om att släppa gasen, utan att köra.</p>
         <button class="btn small primary" id="try-sim">Starta simulering</button>
@@ -374,7 +377,7 @@
       </div>
       <div class="card" id="sum-share" hidden>
         <span class="eyebrow">Frivilligt</span>
-        <p><b>Vill du skicka körningen till utvecklaren?</b> Den används bara för att kalibrera appen.</p>
+        <p><b id="sum-share-q">Vill du skicka körningen till utvecklaren?</b> Den används bara för att kalibrera appen.</p>
         <small class="hint">Med GPS följer var du har kört med, även start och mål. Utan GPS tas koordinater, färdriktning, resmål, vägnamn och kartdata bort; fart, höjd, tider, sensordata och OBD-värden följer med. Du kan ta bort allt du skickat under Inställningar → Integritet.</small>
         <div class="row" id="sum-share-btns">
           <button class="btn small" id="sum-send-gps">Skicka med GPS</button>
@@ -383,6 +386,12 @@
         <p id="sum-share-done" hidden></p>
         <button class="btn small ghost" id="sum-share-never">Fråga inte efter körningar</button>
       </div>
+      <details id="sum-dev" class="card" hidden>
+        <summary>För utvecklare</summary>
+        <div class="row"><button class="btn small" id="sum-copy">Kopiera JSON</button><button class="btn small" id="sum-file">Spara fil</button></div>
+        <textarea id="sum-json" class="json-box" readonly aria-label="Körningen som JSON"></textarea>
+      </details>
+      <button class="btn small ghost danger" id="sum-delete" hidden>Radera körningen</button>
     </div>
     <div class="actions">
       <button class="btn" id="sum-back" hidden>Kör tillbaka</button>
@@ -544,7 +553,7 @@
       </div>
       <div class="rows rows-gap">
         <button class="row-item" id="set-sim"><span><b>Simulera körning</b><small>Kör en sparad rutt i körvyn utan GPS</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
-        <button class="row-item" id="set-logs"><span><b>Exportera data (JSON)</b><small>De 10 senaste körningarna</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="row-item" id="set-logs"><span><b>Mina körningar (JSON)</b><small>De 10 senaste körningarna</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
       <button class="btn danger-outline block" id="set-reset">Radera allt i telefonen</button>
     </div>
@@ -562,12 +571,11 @@
     </div>
   </section>
 
-  <!-- Exportera data (körloggar) -->
+  <!-- Mina körningar (körloggar) -->
   <section class="screen" id="logs" hidden>
-    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Exportera data</h1></header>
+    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Mina körningar</h1></header>
     <div class="content">
-      <p class="hint">”Kopiera för analys” ger en kompakt JSON (en mätpunkt var 5:e sekund, alla händelser) som går att klistra in i en chatt. ”Spara fil” ger alla mätpunkter.</p>
-      <p class="hint">”Skicka med GPS” och ”Skicka utan GPS” skickar loggen med rådata till utvecklaren, bara för att kalibrera appen. Utan GPS tas koordinater, färdriktning, resmål, vägnamn och kartdata bort.</p>
+      <p class="hint">Tryck på en körning för att se den, skicka den till utvecklaren eller radera den. JSON finns under För utvecklare.</p>
       <ul class="list logs" id="logs-list"></ul>
       <div class="card" id="logs-text-card" hidden>
         <p>Kopieringen gick inte automatiskt. Markera texten och kopiera:</p>
