@@ -30,7 +30,7 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 17 | [UI-17](#ui-17) Kör UI-röktester och visuell jämförelse i CI | Kod | hög | M | 1 M | teknisk skuld |
+| 17 | [UI-17](#ui-17) Visuell jämförelse i CI och mockat nät i skärmbilderna | Kod | hög | M | 1 M | teknisk skuld |
 | 18 | [UI-18](#ui-18) Låt körvyn reagera på vad föraren gör: 'Släpp nu' tills släppt och kvitto på varje signal | Körvyn | hög | M | 1,25 M | förbättring |
 | 19 | [UI-19](#ui-19) Inför ett eget färgsystem för körlägena, skilt från accenten och lika i alla visningar | Körvyn | hög | M | 1,5 M | omtag |
 | 20 | [UI-20](#ui-20) Skilj på 'inget framför' och 'vet inte': okänd gräns, saknad vägdata och trafikljus | Körvyn | hög | M | 1,25 M | förbättring |
@@ -71,13 +71,13 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 ## Nytta hög, insats M
 
 <a id="ui-17"></a>
-### 17. UI-17 Kör UI-röktester och visuell jämförelse i CI
+### 17. UI-17 Visuell jämförelse i CI och mockat nät i skärmbilderna
 
 *Kod · nytta hög · insats M · ca 1 M tokens · teknisk skuld*
 
-**Problem.** Alla 26 testfiler testar logik. Inget test laddar index.html eller app.js, och pages.yml kör bara npm test. Fel som att ✕ hamnar utanför skärmen, den tomma miniatyren och att bakåt lämnar appen upptäcks därför först av föraren.
+**Problem.** Röktesterna i test/ui/smoke.spec.mjs körs nu i CI-jobbet `ui` (pages.yml), men ingen bild jämförs, så en layout som ändras utan att ✕ hamnar utanför skärmen märks inte. Sök, ruttöversikt och sammanfattning finns inte i skärmbilderna eftersom nätet är avstängt.
 
-**Förslag.** Lägg till test/ui/*.spec.mjs med Playwright i ett eget CI-jobb. Röktester: första start → Hem; svep genom alla visningar utan pageerror; ✕ inom skärmen med kurvskylt vid 360 px; håll in ✕ → sammanfattning; bakåt under körning lämnar inte körvyn. Lägg till toHaveScreenshot för fem nyckellägen i stående och liggande, ljust och mörkt tema, med tillstånden från UI-16. Rest från UI-16: mocka nätet i tools/shots.mjs med page.route och fixturer (geokodning, rutt, Overpass), så att sökträffar, ruttöversikten och sammanfattningen också kommer med i skärmbilderna.
+**Förslag.** Lägg till test/ui/visual.spec.mjs: fem nyckellägen (`?demo=drive&instr=ring&mode=approach|release|coasting|paused|arrived`) i 390x844 och 844x390, ljust och mörkt, jämförda pixel för pixel i webbläsaren mot test/ui/baseline/ (fel över 0,5 % av pixlarna med skillnad över 16 i någon kanal), `UPDATE_BASELINE=1` skriver om, avvikelser till test/ui/out/ (laddas redan upp som artefakt vid fel). Ta fram baslinjen i CI-miljön. Rest från UI-16: mocka nätet i tools/shots.mjs med page.route och fixturer (geokodning, rutt, Overpass), så att sökträffar, ruttöversikten och sammanfattningen också kommer med i skärmbilderna.
 
 Bevis: [backlogg/README.md](backlogg/README.md#ui-17)
 
@@ -493,3 +493,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - B-01 Tid i stället för sträcka till släppet
 - UI-06 Ge 'broms kan behövas' ett eget element och ett skäl
 - UI-16 Lägg ett skärmbildsskript och fasta UI-tillstånd i repot (mockat nät för sök, översikt och sammanfattning flyttat till UI-17)
+- UI-17 Kör UI-röktester i CI (visuell jämförelse och mockat nät kvar under UI-17)

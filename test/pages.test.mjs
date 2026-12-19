@@ -28,3 +28,12 @@ test('filer som appen hämtar själv publiceras (rutterna för simulering)', () 
   assert.ok(existsSync(new URL(dir + 'index.json', root)), `${dir}index.json finns`);
   assert.ok(covered(dir, list), `${dir} publiceras`);
 });
+
+test('UI-röktesterna körs i ett eget CI-jobb', () => {
+  const pkg = JSON.parse(read('package.json'));
+  assert.ok(pkg.scripts['test:ui'], 'scripts.test:ui i package.json');
+  const yml = read('.github/workflows/pages.yml');
+  assert.match(yml, /^ {2}ui:/m, 'jobbet ui i pages.yml');
+  assert.ok(yml.includes('npm run test:ui'), 'pages.yml kör npm run test:ui');
+  assert.match(yml, /needs: \[test, ui\]/, 'publiceringen väntar på båda jobben');
+});

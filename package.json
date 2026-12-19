@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.mjs",
+    "test:ui": "node --test --test-concurrency=1 test/ui/*.spec.mjs",
     "start": "python3 -m http.server 8080",
     "simulate": "node tools/simulate.mjs",
     "shots": "node tools/shots.mjs"

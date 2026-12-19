@@ -27,12 +27,31 @@ jobs:
           node-version: 22
       - run: npm test
 
+  # UI-röktester med Playwright och Chromium (test/ui/). Vid fel laddas
+  # test/ui/out/ upp som artefakt.
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i --no-save playwright@1.63.0
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ui
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-diff
+          path: test/ui/out/
+          if-no-files-found: ignore
+
   # Bygg och ladda upp i ett eget jobb. När publiceringsjobbet startar är
   # filerna då helt klara hos GitHub; i samma jobb hände det att
   # deploy-pages inte hittade dem ("No artifacts named github-pages").
   build:
     if: github.event_name != 'pull_request'
-    needs: test
+    needs: [test, ui]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
