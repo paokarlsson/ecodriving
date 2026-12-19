@@ -84,6 +84,19 @@ describe('UI-röktester', () => {
       }));
       assert.ok(r.labels >= 1, `${w}×${h}: ${r.labels} kurvetiketter ritades`);
       assert.deepEqual(r.legend, ['AStart', 'Mål']);
+      // Del 2: bakgrund ur vägdatan och zoomknapparna
+      const map = () => page.evaluate(() => {
+        const c = document.getElementById('ov-map');
+        return { zoom: c.dataset.zoom, roads: Number(c.dataset.roads), zout: document.getElementById('ov-zout').disabled };
+      });
+      assert.equal(await page.isHidden('#ov-zoom'), false, `${w}×${h}: zoomknapparna syns`);
+      assert.ok((await map()).roads >= 1, `${w}×${h}: vägar ritas under rutten`);
+      await page.click('#ov-zin');
+      await page.click('#ov-zin');
+      await page.waitForFunction(() => document.getElementById('ov-map').dataset.zoom === '2.25', null, { timeout: 3000 });
+      assert.equal((await map()).zout, false, `${w}×${h}: − är aktiv efter inzoomning`);
+      await page.click('#ov-zreset');
+      await page.waitForFunction(() => document.getElementById('ov-map').dataset.zoom === '1', null, { timeout: 3000 });
       assert.deepEqual(errors, []);
       await ctx.close();
     }

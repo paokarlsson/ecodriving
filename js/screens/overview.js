@@ -5,11 +5,15 @@ import { buildRoute } from '../route.js';
 import { isFavorite, addFavorite } from '../favorites.js';
 import { countKinds, kindLabel } from '../osm.js';
 import { drawOverview, KIND_VAR } from '../mapview.js';
+import { roadLayer, VIEW0, zoomAt, panBy, clampView } from '../mapbg.js';
 import { shapeFor } from '../mapmarks.js';
 import { drawEnvelope } from '../speedgraph.js';
 
 let ctx = null;
 let ovSeq = 0, ovPre = null, ovDest = null;   // UI-25: senaste laddning, förhandsritad rutt och mål
+// UI-37: kartans vy (zoom och panorering), vägarna ur planens OSM-element och väntande ritning
+let view = VIEW0, lastRoute = null, roadsMemo = { els: null, route: null, roads: [] }, drawPending = false;
+const MAX_K = 8;
 
 const kmh = v => Math.round(v * 3.6);
 
@@ -70,6 +74,8 @@ async function loadRoute(dest) {
   $('ov-start').disabled = true;
   $('ov-start').textContent = 'Starta';
   $('ov-fav').hidden = true;
+  view = VIEW0; lastRoute = null;
+  $('ov-zoom').hidden = true;
   const g = $('ov-map').getContext('2d'); g.clearRect(0, 0, 9999, 9999);
   const steps = (stage, prog) => { if (live()) renderLoadSteps(overviewSteps(stage, prog)); };
   steps('position');
@@ -80,7 +86,7 @@ async function loadRoute(dest) {
     const r = await getRoute(here, dest);
     if (!live()) return;
     ovPre = buildRoute(r.coords);
-    requestAnimationFrame(() => { if (live() && !ctx.getPlan() && ovPre) drawOverview($('ov-map'), ovPre, []); });
+    draw();
     $('ov-summary').innerHTML = statsHtml(summaryStats({ length: r.distance, duration: r.duration }));
     steps('roaddata');
     const p = await prepare(r.coords, null, (text, prog) => steps('roaddata', prog),
@@ -100,6 +106,7 @@ async function loadRoute(dest) {
     g.clearRect(0, 0, 9999, 9999);
     $('ov-err-text').textContent = routeErrorText(e);
     $('ov-err').hidden = false;
+    $('ov-zoom').hidden = true;
     $('ov-start').hidden = true;
   }
 }
@@ -144,7 +151,101 @@ export function render() {
   $('ov-start').textContent = plan.sim ? `Starta simulering (${plan.sim.speed}×)` : 'Starta';
   $('ov-fav').hidden = !!plan.sim || !!dest.back || isFavorite(store.favorites, dest);
   ctx.renderBackgroundStatus();
-  requestAnimationFrame(() => { drawOverview($('ov-map'), route, targets, plan.curves, null, plan.signals); renderEnvelope(); });
+  $('ov-zoom').hidden = false;
+  draw();
+  requestAnimationFrame(renderEnvelope);
+}
+
+/** Vägarna ur planens OSM-element, räknas om när elementen eller rutten byts (delplan, applyFullPlan). */
+function roadsOf(plan) {
+  if (plan.elements !== roadsMemo.els || plan.route !== roadsMemo.route) {
+    roadsMemo = { els: plan.elements, route: plan.route, roads: plan.elements ? roadLayer(plan.elements, plan.route) : [] };
+  }
+  return roadsMemo.roads;
+}
+
+/** Ritar kartan i nästa frame, högst en gång per frame (UI-37: zoom och panorering). */
+function draw() {
+  if (drawPending) return;
+  drawPending = true;
+  requestAnimationFrame(() => {
+    drawPending = false;
+    const { $ } = ctx;
+    if ($('overview').hidden) return;
+    const plan = ctx.getPlan();
+    if (plan) {
+      if (plan.route !== lastRoute) { lastRoute = plan.route; view = VIEW0; }
+      drawOverview($('ov-map'), plan.route, plan.targets, plan.curves, null, plan.signals, { roads: roadsOf(plan), view, keepOut: zoomBox() });
+    } else if (ovPre) {
+      drawOverview($('ov-map'), ovPre, []);
+    }
+    $('ov-zout').disabled = view.k <= 1;
+    $('ov-zreset').disabled = view.k <= 1 && !view.tx && !view.ty;
+    $('ov-zin').disabled = view.k >= MAX_K;
+  });
+}
+
+/** Zoomknapparnas hörn i kartans koordinater (från knapparna till kanterna), så att rutten inte hamnar under dem. */
+function zoomBox() {
+  const z = ctx.$('ov-zoom'), c = ctx.$('ov-map');
+  if (z.hidden) return null;
+  const zr = z.getBoundingClientRect(), cr = c.getBoundingClientRect();
+  if (!zr.width) return null;
+  return { w: Math.max(0, cr.right - zr.left), h: Math.max(0, cr.bottom - zr.top) };
+}
+
+function mapSize() {
+  const c = ctx.$('ov-map');
+  return [c.clientWidth, c.clientHeight];
+}
+
+/** UI-37: nyp/dra och mushjul på kartan, samt knapparna +, − och återställ. */
+function initZoom() {
+  const { $ } = ctx;
+  const map = $('ov-map');
+  const pointers = new Map();
+  let prev = null;   // {d, mx, my} för nypet
+  const pinch = () => {
+    const [a, b] = [...pointers.values()];
+    return { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+  };
+  const at = e => { const r = map.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  map.addEventListener('pointerdown', e => {
+    if (!ctx.getPlan()) return;
+    map.setPointerCapture?.(e.pointerId);
+    pointers.set(e.pointerId, at(e));
+    prev = pointers.size === 2 ? pinch() : null;
+  });
+  map.addEventListener('pointermove', e => {
+    const old = pointers.get(e.pointerId);
+    if (!old) return;
+    const p = at(e);
+    pointers.set(e.pointerId, p);
+    const [w, h] = mapSize();
+    if (pointers.size === 1) {
+      view = panBy(view, p.x - old.x, p.y - old.y, w, h);
+    } else if (pointers.size === 2 && prev) {
+      const cur = pinch();
+      view = zoomAt(view, cur.d / Math.max(1, prev.d), cur.mx, cur.my, w, h, MAX_K);
+      view = panBy(view, cur.mx - prev.mx, cur.my - prev.my, w, h);
+      prev = cur;
+    } else return;
+    draw();
+  });
+  const up = e => { pointers.delete(e.pointerId); prev = pointers.size === 2 ? pinch() : null; };
+  map.addEventListener('pointerup', up);
+  map.addEventListener('pointercancel', up);
+  map.addEventListener('wheel', e => {
+    if (!ctx.getPlan()) return;
+    e.preventDefault();
+    const [w, h] = mapSize();
+    view = zoomAt(view, Math.exp(-e.deltaY * 0.002), e.offsetX, e.offsetY, w, h, MAX_K);
+    draw();
+  }, { passive: false });
+  const step = f => { const [w, h] = mapSize(); view = zoomAt(view, f, w / 2, h / 2, w, h, MAX_K); draw(); };
+  $('ov-zin').addEventListener('click', () => step(1.5));
+  $('ov-zout').addEventListener('click', () => step(1 / 1.5));
+  $('ov-zreset').addEventListener('click', () => { view = VIEW0; draw(); });
 }
 
 function renderEnvelope() {
@@ -179,9 +280,12 @@ export function redrawMap() {
   const { $ } = ctx;
   if ($('overview').hidden) return false;
   const plan = ctx.getPlan();
-  if (plan) { drawOverview($('ov-map'), plan.route, plan.targets, plan.curves, null, plan.signals); renderEnvelope(); return true; }
-  if (ovPre) { drawOverview($('ov-map'), ovPre, []); return true; }
-  return false;
+  if (!plan && !ovPre) return false;
+  const [w, h] = mapSize();
+  if (view.k > 1 || view.tx || view.ty) view = clampView(view, w, h);
+  draw();
+  if (plan) renderEnvelope();
+  return true;
 }
 
 /** UI-03: innehållet ritas av planRoute/render, så enter och leave gör ingenting än. */
@@ -201,4 +305,5 @@ export function init(c) {
   $('ov-start').addEventListener('click', () => ctx.startDrive());
   $('ov-retry').addEventListener('click', () => { if (ovDest) loadRoute(ovDest); });
   $('ov-free').addEventListener('click', () => ctx.startFreeDrive());
+  initZoom();
 }

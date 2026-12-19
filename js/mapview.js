@@ -1,5 +1,6 @@
 // Enkel vektorkarta på canvas: ruttöversikt och vriden körkarta.
-// Ingen kartbakgrund (inga tiles) – bara rutten, fartmålen och trafikljusen.
+// Bakgrund ur OSM-vägdatan, inga tiles (UI-37): vägarna och gatunamnen som
+// appen redan hämtat, dämpade under rutten, fartmålen och trafikljusen.
 // Markörerna (UI-37) har en form per måltyp (js/mapmarks.js), start är ett A
 // och målet en flagga.
 
@@ -9,6 +10,7 @@ export const TIGHT_RADIUS = 100;
 // Färger ur CSS-variablerna (UI-35): måltyperna är --kind-* per tema, skyltarna --sign-*.
 import { tok, kindColor, KIND_VAR } from './theme.js';
 import { shapeFor, pickCurveLabels } from './mapmarks.js';
+import { streetLabels, VIEW0 } from './mapbg.js';
 export { KIND_VAR };
 
 function setup(canvas) {
@@ -28,18 +30,33 @@ function setup(canvas) {
 /**
  * marks = [{s, outcome}]: släpp-punkter i sammanfattningen (UI-28), färgade som
  * listan: följd = rulla, sent släpp = snart, gasen släpptes inte = över, ej avgjord = grå.
+ * roads = roadLayer(...) (js/mapbg.js) ritas dämpat under rutten, view = {k, tx, ty}
+ * zoomar och flyttar kartan (UI-37). Båda gäller bara utan marks.
  */
-export function drawOverview(canvas, route, targets, curves = null, marks = null, signals = null) {
+export function drawOverview(canvas, route, targets, curves = null, marks = null, signals = null, { roads = null, view = null, keepOut = null } = {}) {
   const { g, w, h } = setup(canvas);
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (let i = 0; i < route.n; i++) {
     minX = Math.min(minX, route.X[i]); maxX = Math.max(maxX, route.X[i]);
     minY = Math.min(minY, route.Y[i]); maxY = Math.max(maxY, route.Y[i]);
   }
-  const pad = 22;
-  const sc = Math.min((w - 2 * pad) / Math.max(1, maxX - minX), (h - 2 * pad) / Math.max(1, maxY - minY));
-  const ox = (w - (maxX - minX) * sc) / 2, oy = (h - (maxY - minY) * sc) / 2;
-  const P = (x, y) => [ox + (x - minX) * sc, h - (oy + (y - minY) * sc)];
+  // keepOut = {w, h}: hörnet nere till höger där zoomknapparna ligger (UI-37).
+  // Rutten passas in till vänster om knapparna, och etiketterna undviker hörnet.
+  const pad = 22, padR = !marks && keepOut ? Math.max(pad, keepOut.w + 8) : pad;
+  const sc = Math.min((w - pad - padR) / Math.max(1, maxX - minX), (h - 2 * pad) / Math.max(1, maxY - minY));
+  const ox = pad + (w - pad - padR - (maxX - minX) * sc) / 2, oy = (h - (maxY - minY) * sc) / 2;
+  const B = (x, y) => [ox + (x - minX) * sc, h - (oy + (y - minY) * sc)];
+  // Vyn (UI-37) gäller bara översikten; sammanfattningen (marks) ritas som förut
+  const v = (!marks && view) || VIEW0;
+  const P = v === VIEW0 ? B : (x, y) => { const [a, b] = B(x, y); return [v.k * a + v.tx, v.k * b + v.ty]; };
+  if (!marks) {
+    if (roads?.length) {
+      drawRoads(g, roads, P, w, h, v.k);
+      drawStreetNames(g, streetLabels(roads, 6), P, w, h);
+    }
+    canvas.dataset.roads = String(roads?.length || 0);
+    canvas.dataset.zoom = String(Math.round(v.k * 1000) / 1000);
+  }
   drawRoute(g, route, P, 0, route.n - 1, tok('--route'), 5);
   const [sx, sy] = P(route.X[0], route.Y[0]);
   const [ex, ey] = P(route.X[route.n - 1], route.Y[route.n - 1]);
@@ -72,6 +89,7 @@ export function drawOverview(canvas, route, targets, curves = null, marks = null
     ...tBoxes.map(b => ({ x: b.x + 4, y: b.y + 4, w: b.w - 8, h: b.h - 8 })),
     { x: sx - 10, y: sy - 10, w: 20, h: 20 },
     { x: ex - 4, y: ey - 20, w: 14, h: 22 },
+    ...(keepOut ? [{ x: w - keepOut.w, y: h - keepOut.h, w: keepOut.w, h: keepOut.h }] : []),
   ];
   // Kurvfart vid de viktigaste kurvorna: gå igenom kurvorna i viktordning tills
   // fyra etiketter fått plats. En kurva vars etikett inte får plats ersätts av nästa.
@@ -168,6 +186,56 @@ export function drawDrive(canvas, route, targets, s, headingDeg, { limits = null
   g.moveTo(0, -12); g.lineTo(9, 10); g.lineTo(0, 5); g.lineTo(-9, 10); g.closePath();
   g.fill(); g.stroke();
   g.restore();
+}
+
+/** Vägarna ur OSM-datan, dämpade: mindre vägar smala, större bredare (UI-37). */
+function drawRoads(g, roads, P, w, h, k) {
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.strokeStyle = tok('--line');
+  for (const major of [false, true]) {
+    g.lineWidth = major ? Math.min(6, 3 + k / 2) : 2;
+    g.beginPath();
+    for (const r of roads) {
+      if (r.major !== major) continue;
+      const pts = r.pts.map(([x, y]) => P(x, y));
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      if (x1 < 0 || y1 < 0 || x0 > w || y0 > h) continue;
+      pts.forEach(([x, y], i) => { if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+    }
+    g.stroke();
+  }
+}
+
+/** Gatunamn längs vägarna, med halo. Namn utanför kartan eller som krockar hoppas över. */
+function drawStreetNames(g, labels, P, w, h) {
+  g.font = '500 10px Jost, system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  const fill = tok('--muted'), halo = tok('--surface');
+  const boxes = [];
+  for (const l of labels) {
+    const [x, y] = P(l.x, l.y);
+    const tw = g.measureText(l.name).width;
+    // Skärmens y växer nedåt, så vinkeln byter tecken
+    const a = -l.angle, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+    const bw = tw * c + 12 * s, bh = tw * s + 12 * c;
+    const b = { x: x - bw / 2, y: y - bh / 2, w: bw, h: bh };
+    if (b.x < 2 || b.y < 2 || b.x + b.w > w - 2 || b.y + b.h > h - 2) continue;
+    if (boxes.some(o => b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h)) continue;
+    boxes.push(b);
+    g.save();
+    g.translate(x, y);
+    g.rotate(a);
+    g.lineWidth = 3;
+    g.strokeStyle = halo;
+    g.strokeText(l.name, 0, 0);
+    g.fillStyle = fill;
+    g.fillText(l.name, 0, 0);
+    g.restore();
+  }
 }
 
 function drawRoute(g, route, P, from, to, color, width) {

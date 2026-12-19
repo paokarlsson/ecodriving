@@ -29,30 +29,17 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 46 | [UI-37](#ui-37) Ge ruttöversikten en bakgrundskarta med zoom och panorering | Ruttöversikt | medel | M | 1,25 M | omtag |
 | 47 | [UI-43](#ui-43) Gör texten skalbar utanför körvyn och testa körvyn med 150–200 % systemtext | Genomgående | medel | L | 2 M | teknisk skuld |
 | 48 | [UI-40](#ui-40) Rätta inaktuella texter om rullprov och visa inlärningen | Inställningar | låg | S | 0,2 M | bugg |
 | 49 | [UI-42](#ui-42) Skärmläsare och rörelse: aria-live vid lägesbyte och reduced-motion i släppljuset | Körvyn | låg | S | 0,25 M | förbättring |
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 | 52 | [UI-44b](#ui-44b) Förhämta rutten för favoriterna när positionen är känd | Hem | låg | S | 0,2 M | förbättring |
+| 53 | [UI-37b](#ui-37b) Fler gator i ruttöversiktens bakgrund | Ruttöversikt | låg | S | 0,3 M | förbättring |
 
-**Summa:** ca 7,1 M tokens för de 7 punkter som är kvar, med Ultracode: 3,25 M för medel nytta, 3,85 M för låg nytta.
+**Summa:** ca 6,15 M tokens för de 7 punkter som är kvar, med Ultracode: 2 M för medel nytta, 4,15 M för låg nytta.
 
 ## Nytta medel, insats L
-
-<a id="ui-37"></a>
-### 46. UI-37 Ge ruttöversikten en bakgrundskarta med zoom och panorering
-
-*Ruttöversikt · nytta medel · insats M · ca 1,25 M tokens · omtag*
-
-**Gjort hittills.** Markörerna är klara: start (A) och mål (flagga), skyltformer per måltyp (js/mapmarks.js), 'kurva NN km/h' för de fyra långsammaste kurvorna som får plats i stället för R-etiketter, och grå trafikljus i översikten och på kartan i körvyn. Förklaringen visar formerna. Kvar är bakgrundskartan med zoom och panorering.
-
-**Problem.** Kartan är en linje på sandbakgrund utan gator, namn eller skala, så föraren kan inte se om rutten går den väg hen tänkt sig. Start och mål saknar förklaring. Etiketterna 'R 15 m' är kurvradier, alltså ingenjörsspråk, och krockar i liggande läge. Måltyperna skiljs bara med färg, och oliv mot gränsbrunt är i praktiken samma färg vid färgblindhet. Gränsprickens färg är identisk med ruttlinjen.
-
-**Förslag (kvar).** Lägg en dämpad bakgrund i temats färger under linjen, med zoom och panorering. Rita den helst ur vägdatan som redan hämtas från OpenStreetMap (gatorna runt rutten, med namn), så att ingen ny kartleverantör får se var föraren är. *Redan gjort:* Markera start och mål tydligt (A, flagga). Rita målen med de skyltformer som redan finns i mapview.js (triangel, åttahörning, gränsskylt). Visa 'kurva 20 km/h' i stället för R-etiketter, och bara för de 3–5 viktigaste. Rita också trafikljusen (plan.signals, från UI-20) som neutrala grå markörer utan signal, både i översikten och på kartan i körvyn.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-37)
 
 <a id="ui-43"></a>
 ### 47. UI-43 Gör texten skalbar utanför körvyn och testa körvyn med 150–200 % systemtext
@@ -110,6 +97,17 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-45)
 **Förslag.** När Hem visas och positionen är känd, hämta rutten till de första favoriterna i bakgrunden (bara på nät, med en enkel cache per mål och startpunkt), så att ruttöversikten öppnas direkt.
 
 Bevis: [backlogg/README.md](backlogg/README.md#ui-44)
+
+<a id="ui-37b"></a>
+### 53. UI-37b Fler gator i ruttöversiktens bakgrund
+
+*Ruttöversikt · nytta låg · insats S · ca 0,3 M tokens · förbättring*
+
+**Problem.** Rest från UI-37. Bakgrunden ritas ur den OSM-data som redan hämtas, men i ruttläge hämtar `overpassQuery` (js/osm.js) bara vägar med maxspeed-tagg, rondeller och skyltnoder i celler på ca 500 m längs rutten. Kartan visar därför få gator utöver rutten, och föraren ser sämre om rutten går den väg hen tänkt sig.
+
+**Förslag.** Hämta alla körbara vägar (DRIVABLE, som `networkQuery` gör) i ruttens celler, gärna med lite större marginal, från samma Overpass-tjänst och med samma cache. Ingen ny kartleverantör. Håll svaret litet (bara geometri, namn och vägklass för vägar utan gräns).
+
+Bevis: [backlogg/README.md](backlogg/README.md#ui-37)
 
 ## Nytta låg, insats L
 
@@ -175,3 +173,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-41 Ruttöversikten i två kolumner i liggande läge
 - UI-44 Favoriter och senaste: korta namn, ikon, avstånd, stjärna och Ångra (förhämtning av rutt för favoriter flyttad till UI-44b)
 - B-04 Graf: hastighet mot momentan bränsleförbrukning
+- UI-37 Ruttöversikten: begripliga markörer (A, flagga, skyltformer, kurvetiketter, trafikljus) och dämpad vägbakgrund med zoom och panorering (fler gator flyttat till UI-37b)

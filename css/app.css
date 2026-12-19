@@ -412,6 +412,13 @@ dialog.sheet .sheet-actions { display: flex; flex-direction: column; gap: 8px; }
 /* UI-25: kartytan bär checklistan under laddning och felkortet */
 .ov-mapwrap { position: relative; flex: 1; min-height: 150px; display: flex; }
 .ov-mapwrap .map { flex: 1; height: auto; min-height: 150px; min-width: 0; }
+/* UI-37: zoom och panorering i ruttöversikten */
+#ov-map { touch-action: none; cursor: grab; }
+.ov-zoom { position: absolute; right: 8px; bottom: 8px; z-index: 1; display: flex; flex-direction: column; gap: 6px; }
+.ov-zoom[hidden] { display: none; }
+.ov-zbtn { width: 44px; height: 44px; padding: 0; border-radius: var(--r-md); background: var(--bg); color: var(--fg); border: 1px solid var(--control-line); font: 600 var(--fs-3xl)/1 var(--display); display: grid; place-items: center; }
+.ov-zbtn:disabled { opacity: .45; }
+.ov-zbtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ov-load {
   position: absolute; left: 10px; top: 10px; margin: 0; padding: 8px 12px; list-style: none;
   background: var(--surface); border-radius: var(--r-md); font-size: var(--fs-base); line-height: 1.6;

@@ -432,6 +432,8 @@ Hemskärmen är tom vid första start, och ruttöversikten är en karta utan bak
 
 **Vid kontroll.** Problemet stämmer. Kartan är bara en linje på sandbakgrund med 'R 26 m'-etiketter (light-13-overview.png). Start är en accentprick och mål en bläckprick, utan förklaring (mapview.js:55–58). --route (#5B4A38) är exakt samma färg som KIND_COLOR.limit (#5B4A38). I liggande läge överlappar R-etiketterna målpricken (light-land-13-overview.png). Förslaget har ett fel: mapview.js har ingen triangel eller åttahörning, bara limitSign (rund gränsskylt) och curveSign (gul ruta) på rad 181–210. En rasterbakgrund betyder dessutom en ny extern tjänst som tar emot position. Det bör vägas mot integritetstexten, där bara utvecklarens server och ORS nämns.
 
+**Åtgärdat (del 2, bakgrund och zoom).** Ingen rasterbakgrund och ingen ny kartleverantör: vägarna ritas ur OSM-datan som redan hämtas. js/mapbg.js (roadLayer, streetLabels, zoomAt/panBy/clampView), js/mapview.js drawOverview (basprojektionen B och vyn P, `keepOut` som håller zoomknapparnas hörn fritt, och `data-roads`/`data-zoom`), drawRoads och drawStreetNames, js/screens/overview.js draw(), roadsOf() och initZoom() (pekare, nyp, hjul och knapparna #ov-zin/#ov-zout/#ov-zreset), index.html `#ov-zoom`, css/app.css `.ov-zoom`/`.ov-zbtn`. Test: test/mapbg.test.mjs och UI-37-testet i test/ui/smoke.spec.mjs (zoomknappar, `data-zoom`, `data-roads`). Skärmbilder: ruttöversikten i `node tools/shots.mjs` (…-13-overview.png); test/ui/baseline/*-over.png visar körvyn i läget över, inte översikten.
+
 <a id="ui-44"></a>
 ### UI-44 Favoriter och senaste: korta namn, avstånd och ångra
 

@@ -202,6 +202,11 @@
     <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="ov-title">Rutt</h1></header>
     <div class="ov-mapwrap">
       <canvas id="ov-map" class="map" aria-label="Karta över rutten"></canvas>
+      <div class="ov-zoom" id="ov-zoom" hidden>
+        <button class="ov-zbtn" id="ov-zin" aria-label="Zooma in">+</button>
+        <button class="ov-zbtn" id="ov-zout" aria-label="Zooma ut">−</button>
+        <button class="ov-zbtn" id="ov-zreset" aria-label="Återställ kartan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></svg></button>
+      </div>
       <ol class="ov-load" id="ov-load" aria-live="polite" hidden></ol>
       <div class="ov-err" id="ov-err" role="alert" hidden>
         <p class="ov-err-title">Rutten kunde inte laddas</p>
