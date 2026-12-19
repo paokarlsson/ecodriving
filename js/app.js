@@ -3,7 +3,7 @@ import { haversine, angleDiff, headingXY } from './geo.js';
 import { store, osmCache, netCache } from './store.js';
 import { getRoute, elevations, ApiError } from './api.js';
 import { buildRoute, headingAt, xyAt, curveTargets, gradeAt, gradeAvg, elevationAt, matchToRoute, latLonAt } from './route.js';
-import { fetchOsmAlongRoute, fetchOsmNetwork, cellsAround, assignLimits, buildTargets, countKinds, kindLabel, signalsAlong } from './osm.js';
+import { fetchOsmAlongRoute, fetchOsmNetwork, cellsAround, assignLimits, buildTargets, signalsAlong } from './osm.js';
 import { drawSlappvy, canvasFont, slappFas, ringOver } from './slappvy.js';
 import { buildNetwork, buildHorizon, HORIZON } from './horizon.js';
 import { FuelModel } from './fuelmodel.js';
@@ -17,7 +17,7 @@ import { DriveLog, makeLogStore } from './logbook.js';
 import { RawRecorder, readRaw, deleteRaw, persistStorage } from './rawstore.js';
 import { shortestSimRoute } from './home.js';
 import { newCue, resolveCue, cuePhase, shouldRepeat, cueBadge, cueFresh, CUE } from './releasecue.js';
-import { fmtDist, fmtTimeTo, brakeText, roadDataDoneText, signalCountText, routeErrorText, overviewSteps } from './format.js';
+import { fmtDist, fmtTimeTo, brakeText, roadDataDoneText } from './format.js';
 import { CoastLearner, CoastStats, acceptSegment } from './coastlearn.js';
 import { ObdLink, chooseDevice, knownDevice, bleSupported, engineBraking } from './obd.js';
 
@@ -28,8 +28,8 @@ const safeStorage = {
   removeItem: k => { try { localStorage.removeItem(k); } catch { /* blockerad */ } },
 };
 const logStore = makeLogStore(safeStorage, { onRemove: id => deleteRaw(id) });
-import { drawOverview, drawDrive, KIND_COLOR } from './mapview.js';
-import { GRAPH, coastProfile, releaseOnProfile, profileAt, drawSpeedGraph, drawEnvelope } from './speedgraph.js';
+import { drawDrive } from './mapview.js';
+import { GRAPH, coastProfile, releaseOnProfile, profileAt, drawSpeedGraph } from './speedgraph.js';
 import { unlockAudio, sounds, speak } from './audio.js';
 import {
   normalizeProfile, vehicleProfiles, migrateProfiles, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
@@ -53,6 +53,7 @@ import * as logsScreen from './screens/logs.js';
 import * as privacyScreen from './screens/privacy.js';
 import * as settingsScreen from './screens/settings.js';
 import * as summaryScreen from './screens/summary.js';
+import * as overviewScreen from './screens/overview.js';
 import { show, back, resetTo, depth as navDepth, init as initNav } from './ui/nav.js';
 import {
   isIOS, needsMotionPermission, requestMotionPermission, startPosition, locationGranted,
@@ -114,6 +115,7 @@ const screens = {
   vehicle: enterVehicle,
   customize: enterCustomize,
   privacy: privacyScreen.enter,
+  overview: overviewScreen.enter,
 };
 initNav({
   screens,
@@ -357,7 +359,7 @@ function applyFullPlan(route, p) {
       toast(done.text, false, done.ok ? 2500 : 3000);
     }
   }
-  if (!$('overview').hidden) renderOverview();
+  if (!$('overview').hidden) overviewScreen.render();
   else renderBackgroundStatus();
 }
 
@@ -377,145 +379,14 @@ function setTripStage(stage) {
   if (t && t.stage !== stage) store.lastTrip = { ...t, stage, at: Date.now() };
 }
 
-let ovSeq = 0, ovPre = null, ovDest = null;   // UI-25: senaste laddning, förhandsritad rutt och mål
-function planRoute(dest) {
-  rememberTrip(dest);
-  ovDest = dest;
-  show('overview');
-  loadRoute(dest);
-}
-
-/** UI-25: rutten ritas så snart den kommit, laddningen visas i steg och ett fel stannar kvar i översikten. */
-async function loadRoute(dest) {
-  const seq = ++ovSeq;
-  const live = () => seq === ovSeq && !$('overview').hidden;
-  plan = null; ovPre = null; bgProgress = null;
-  $('ov-title').textContent = dest.name;
-  $('ov-summary').innerHTML = '';
-  $('ov-counts').innerHTML = '';
-  $('ov-warn').hidden = true;
-  $('ov-bg').hidden = true;
-  $('ov-envwrap').hidden = true;
-  $('ov-err').hidden = true;
-  $('ov-start').hidden = false;
-  $('ov-start').disabled = true;
-  $('ov-start').textContent = 'Starta';
-  $('ov-fav').hidden = true;
-  const ctx = $('ov-map').getContext('2d'); ctx.clearRect(0, 0, 9999, 9999);
-  const steps = (stage, prog) => { if (live()) renderLoadSteps(overviewSteps(stage, prog)); };
-  steps('position');
-  try {
-    const here = await startPosition();
-    if (!live()) return;
-    steps('route');
-    const r = await getRoute(here, dest);
-    if (!live()) return;
-    ovPre = buildRoute(r.coords);
-    requestAnimationFrame(() => { if (live() && !plan && ovPre) drawOverview($('ov-map'), ovPre, []); });
-    $('ov-summary').innerHTML = `<span><b>${fmtDist(r.distance)}</b></span>` +
-      (r.duration ? `<span><b>${Math.round(r.duration / 60)}</b> min</span>` : '');
-    steps('roaddata');
-    const p = await prepare(r.coords, null, (text, prog) => steps('roaddata', prog),
-      full => applyFullPlan(full.route, full));
-    if (!live()) return;
-    // origin = körningens startpunkt; ligger kvar när rutten planeras om (UI-49)
-    plan = { dest, ...p, duration: r.duration, origin: { lat: here.lat, lon: here.lon },
-      apiRoute: { from: { lat: here.lat, lon: here.lon }, to: { lat: dest.lat, lon: dest.lon }, distance: r.distance, duration: r.duration, coords: r.coords } };
-    ovPre = null;
-    renderOverview();
-  } catch (e) {
-    if (e?.name === 'AbortError' || !live()) return;
-    console.warn('Rutt kunde inte hämtas', e?.code || '', e?.message || e);   // statuskoden finns i message
-    ovPre = null;
-    $('ov-load').hidden = true;
-    $('ov-summary').innerHTML = '';
-    ctx.clearRect(0, 0, 9999, 9999);
-    $('ov-err-text').textContent = routeErrorText(e);
-    $('ov-err').hidden = false;
-    $('ov-start').hidden = true;
-  }
-}
-
-function renderLoadSteps(list) {
-  const el = $('ov-load');
-  el.hidden = false;
-  el.innerHTML = list.map(s => `<li class="${s.state}"><i aria-hidden="true">${s.state === 'done' ? '✓'
-    : s.state === 'active' ? '<span class="spinner"></span>' : '·'}</i>${esc(s.label)}${s.detail ? ' ' + esc(s.detail) : ''}</li>`).join('');
-}
-
-function renderOverview() {
-  const { route, targets, dest, duration, warnings } = plan;
-  $('ov-load').hidden = true;
-  $('ov-err').hidden = true;
-  $('ov-start').hidden = false;
-  $('ov-title').textContent = dest.name;
-  const n = targets.filter(t => t.kind !== 'end').length;
-  $('ov-summary').innerHTML =
-    `<span><b>${fmtDist(route.length)}</b></span>` +
-    (duration ? `<span><b>${Math.round(duration / 60)}</b> min</span>` : '') +
-    `<span><b>${n}</b> fartmål</span>` +
-    (plan.coverage != null && !plan.partial ? `<span><b>${Math.round(plan.coverage * 100)}</b> % med gräns</span>` : '');
-  const c = countKinds(targets);
-  // UI-20: trafikljus ger inget fartmål men visas ändå, som gröna
-  const ns = (plan.signals || []).length;
-  if (ns) c.traffic_signals = ns;
-  const order = ['traffic_signals', 'roundabout', 'curve', 'limit', 'give_way', 'stop'];
-  $('ov-counts').innerHTML = order.filter(k => c[k]).map(k =>
-    `<li><i style="background:${KIND_COLOR[k]}"></i>${k === 'traffic_signals'
-      ? esc(signalCountText(ns))
-      : `${c[k]} ${esc(c[k] > 1 ? PLURAL[k] : kindLabel(k))}${esc(legendExtra(k))}`}</li>`).join('');
-  const w = [...(warnings || [])];
-  $('ov-warn').innerHTML = w.map(esc).join('<br>');
-  $('ov-warn').hidden = !w.length;
-  $('ov-start').disabled = false;
-  $('ov-start').textContent = plan.sim ? `Starta simulering (${plan.sim.speed}×)` : 'Starta';
-  $('ov-fav').hidden = !!plan.sim || !!dest.back || store.favorites.some(f => f.name === dest.name);
-  renderBackgroundStatus();
-  requestAnimationFrame(() => { drawOverview($('ov-map'), route, targets, plan.curves); renderOverviewEnvelope(); });
-}
-function renderOverviewEnvelope() {
-  const env = routeEnvelope(model());
-  $('ov-envwrap').hidden = !env;
-  if (!env) return;
-  const braking = env.brake.some(Boolean);
-  $('ov-envnote').textContent = `· gränsen + ${env.overKmh} km/h` + (braking ? ' · rött: broms kan behövas' : '');
-  drawEnvelope($('ov-env'), env, plan.route.length);
-}
-function legendExtra(k) {
-  if (k === 'curve' && plan.curves && plan.curves.length) {
-    return ` (lägst ${kmh(Math.min(...plan.curves.map(c => c.v)))} km/h)`;
-  }
-  if (k === 'limit') {
-    const known = plan.limits.filter(x => x != null);
-    if (known.length) return ` (${Math.min(...known)}–${Math.max(...known)} km/h)`;
-  }
-  return '';
-}
-
-const PLURAL = {
-  traffic_signals: 'trafikljus', roundabout: 'rondeller', curve: 'kurvor',
-  limit: 'sänkta gränser', give_way: 'väjningsplikter', stop: 'stopplikter',
-};
-
-
-$('ov-fav').addEventListener('click', () => {
-  if (!plan) return;
-  const f = store.favorites;
-  f.push({ name: plan.dest.name, lat: plan.dest.lat, lon: plan.dest.lon });
-  store.favorites = f;
-  $('ov-fav').hidden = true;
-  toast('Sparad som favorit.');
-});
+// ---------- Ruttöversikt (js/screens/overview.js) ----------
+function planRoute(dest) { overviewScreen.planRoute(dest); }
 
 // ---------- Körning ----------
 const drive = {
   engine: null, stops: [], muted: false, compass: null,
   rerouting: false, lastReroute: 0, rerouteTries: 0, trail: [], coastStart: null, cue: null, lastObs: null,
 };
-
-$('ov-start').addEventListener('click', () => startDrive());
-$('ov-retry').addEventListener('click', () => { if (ovDest) loadRoute(ovDest); });
-$('ov-free').addEventListener('click', startFreeDrive);
 
 function startDrive() {
   if (!plan) return;
@@ -787,11 +658,11 @@ async function loadSimRoute(r) {
   let d;
   try { d = await (await fetch(`${SIM_DIR}${r.id}.json`)).json(); }
   catch { toast('Kunde inte hämta rutten', true); return; }
-  ovSeq++; ovPre = null;   // UI-25: en pågående loadRoute får inte rita över eller ersätta simuleringen
+  overviewScreen.cancelLoad();   // UI-25: en pågående loadRoute får inte rita över eller ersätta simuleringen
   const p = planFromElements(buildRoute(d.coords), d.osm || [], [], null);
   plan = { dest: { name: d.name }, ...p, duration: d.duration, sim: { speed: simSpeed, seed: Math.floor(Math.random() * 1e6) } };
   show('overview');
-  renderOverview();
+  overviewScreen.render();
 }
 
 function startSimFeed() {
@@ -2081,9 +1952,7 @@ for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) {
 $('d-stop').addEventListener('contextmenu', e => e.preventDefault());
 $('d-stop').addEventListener('click', e => { if (e.detail === 0) endDrive(); });
 window.addEventListener('resize', () => {
-  if (!$('overview').hidden && plan) { drawOverview($('ov-map'), plan.route, plan.targets, plan.curves); renderOverviewEnvelope(); }
-  else if (!$('overview').hidden && ovPre) drawOverview($('ov-map'), ovPre, []);
-  else summaryScreen.redrawMap();
+  if (!overviewScreen.redrawMap()) summaryScreen.redrawMap();
 });
 // Instruktionen får det som blir över när modulerna fått sitt
 if ('ResizeObserver' in window) new ResizeObserver(() => sizeInstr()).observe($('d-instr'));
@@ -3207,6 +3076,13 @@ settingsScreen.init({ $, store, toast, show, obdLink, renderInstall, renderTheme
 
 // ---------- Sammanfattning (js/screens/summary.js) ----------
 summaryScreen.init({ $, esc, store, toast, logStore, drive, getPlan: () => plan, obdSummary, sendToDeveloper, show, resetTo, planRoute });
+
+// ---------- Ruttöversikt (js/screens/overview.js) ----------
+overviewScreen.init({
+  $, esc, store, toast, show, getPlan: () => plan, setPlan: p => { plan = p; },
+  resetBgProgress: () => { bgProgress = null; }, renderBackgroundStatus, rememberTrip,
+  startPosition, getRoute, prepare, applyFullPlan, model, routeEnvelope, startDrive, startFreeDrive,
+});
 
 // ---------- Start ----------
 /**

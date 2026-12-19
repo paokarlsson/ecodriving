@@ -7,6 +7,7 @@ import * as logs from '../js/screens/logs.js';
 import * as privacy from '../js/screens/privacy.js';
 import * as settings from '../js/screens/settings.js';
 import * as summary from '../js/screens/summary.js';
+import * as overview from '../js/screens/overview.js';
 import * as nav from '../js/ui/nav.js';
 
 test('skärmmodulerna går att importera utan DOM och exporterar init/enter', () => {
@@ -19,6 +20,38 @@ test('skärmmodulerna går att importera utan DOM och exporterar init/enter', ()
   assert.doesNotThrow(() => settings.renderObdRow()); // före init: gör ingenting
   for (const f of ['init', 'show', 'redrawMap']) assert.equal(typeof summary[f], 'function');
   assert.doesNotThrow(() => summary.redrawMap()); // före init: gör ingenting
+  for (const f of ['init', 'enter', 'leave', 'planRoute', 'render', 'redrawMap', 'cancelLoad', 'legendExtra']) {
+    assert.equal(typeof overview[f], 'function');
+  }
+  assert.doesNotThrow(() => overview.redrawMap()); // före init: gör ingenting
+  assert.doesNotThrow(() => overview.render()); // före init: gör ingenting
+});
+
+test('overview.legendExtra: lägsta kurvfart och spann för gränser', () => {
+  assert.equal(overview.legendExtra('curve', { curves: [{ v: 10 }, { v: 20 }] }), ' (lägst 36 km/h)');
+  assert.equal(overview.legendExtra('limit', { limits: [null, 50, 70] }), ' (50–70 km/h)');
+  assert.equal(overview.legendExtra('limit', { limits: [null] }), '');
+  assert.equal(overview.legendExtra('stop', {}), '');
+});
+
+test('overview.render: simulering utan fartmål (fejkad $)', () => {
+  const el = new Proxy({}, { get: (o, k) => (o[k] ||= { textContent: '', innerHTML: '', hidden: false, disabled: true, addEventListener() {} }) });
+  const raf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => 0;
+  let bg = 0;
+  try {
+    const plan = { dest: { name: 'Sim' }, route: { length: 2500 }, targets: [], limits: [], warnings: ['Obs'], sim: { speed: 4 } };
+    overview.init({ $: id => el[id], esc: s => String(s), store: { favorites: [] }, toast() {}, getPlan: () => plan,
+      renderBackgroundStatus: () => bg++ });
+    overview.render();
+  } finally { globalThis.requestAnimationFrame = raf; }
+  assert.equal(el['ov-start'].textContent, 'Starta simulering (4×)');
+  assert.equal(el['ov-start'].disabled, false);
+  assert.equal(el['ov-fav'].hidden, true);
+  assert.equal(el['ov-title'].textContent, 'Sim');
+  assert.match(el['ov-summary'].innerHTML, /<b>0<\/b> fartmål/);
+  assert.equal(el['ov-warn'].innerHTML, 'Obs');
+  assert.equal(bg, 1);
 });
 
 test('nav.js går att importera utan DOM', () => {
@@ -110,7 +143,7 @@ test('app.js anropar inga modulfunktioner som saknas i importlistan', async () =
   const declared = new Set([...src.matchAll(/(?:function\s*\*?\s*|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)/g)].map(m => m[1]));
   const missing = [];
   for (const mod of ['upload.js', 'anonid.js', 'format.js', 'screens/logs.js', 'screens/privacy.js',
-    'screens/settings.js', 'screens/home.js', 'screens/summary.js', 'ui/nav.js', 'settingsummary.js', 'wipe.js', 'router.js']) {
+    'screens/settings.js', 'screens/home.js', 'screens/summary.js', 'screens/overview.js', 'ui/nav.js', 'settingsummary.js', 'wipe.js', 'router.js']) {
     const msrc = fs.readFileSync(new URL(`../js/${mod}`, import.meta.url), 'utf8');
     for (const [, name] of msrc.matchAll(/export\s+(?:async\s+)?(?:function\*?|const|let)\s+([A-Za-z_$][\w$]*)/g)) {
       if (imported.has(name) || declared.has(name)) continue;

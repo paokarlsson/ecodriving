@@ -288,6 +288,7 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/screens/settings.js` | Huvudsidan Inställningar: sammanfattningsraderna, navigering till undersidorna, Dela appen och Radera allt; init(ctx), enter(), renderObdRow() |
 | `js/screens/home.js` | Hem och sök: sökningen medan man skriver, favoriter, senaste, fordonsknappen och nätstatus; init(ctx), enter() |
 | `js/screens/summary.js` | Sammanfattningen efter körningen: rutorna, minikartan, signallistan, Kör tillbaka och delningskortet; init(ctx), show(), redrawMap(). De rena hjälpfunktionerna finns i js/summary.js |
+| `js/screens/overview.js` | Ruttöversikten: planRoute och laddningen i steg, felkortet med Försök igen och Kör utan rutt, kartan, grafen Fart utan broms och Starta/Spara som favorit; init(ctx), enter(), leave(), render(), redrawMap() |
 | `js/ui/nav.js` | Navigering: skärmstacken, show/back/resetTo och bakåtgesten via historiken (router.js); init(ctx) |
 | `js/home.js` | Startsidan: när kortet *Prova en simulerad körning* visas och vilken testväg det startar |
 | `js/router.js` | Skärmarna i webbläsarens historik: vad bakåtgesten ska göra |
