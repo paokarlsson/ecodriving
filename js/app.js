@@ -1796,8 +1796,9 @@ function renderInstrDots(cur) {
   const list = SWIPE_INSTR;
   if ($('d-dots').children.length !== list.length) $('d-dots').innerHTML = '<i></i>'.repeat(list.length);
   $('d-dots').querySelectorAll('i').forEach((el, i) => el.classList.toggle('on', list[i] === cur));
-  const next = VIEW_LABELS.instr[nextInstr(cur, 1)];
-  $('d-dots').setAttribute('aria-label', `Visning: ${VIEW_LABELS.instr[cur]}. Byt till ${next}.`);
+  // UI-38: vänster halva går till förra visningen, höger halva till nästa
+  const prev = VIEW_LABELS.instr[nextInstr(cur, -1)], next = VIEW_LABELS.instr[nextInstr(cur, 1)];
+  $('d-dots').setAttribute('aria-label', `Visning: ${VIEW_LABELS.instr[cur]}. Vänster halva: ${prev}, höger halva: ${next}.`);
 }
 
 /**

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_PROFILES, DEFAULT_VIEW, normalizeProfile, loadProfiles, activeProfile, vehicleSettings,
   capLimits, vehicleModel, coastKeyFor, resolveTheme, describeVehicle, describeView, truckChip,
-  instrSize, bigLayout, normalizeInstr, upcoming, nextAfter, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS, nextInstr, SWIPE_INSTR, VIEW_OPTIONS,
+  instrSize, bigLayout, normalizeInstr, upcoming, nextAfter, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS, nextInstr, dotsDir, SWIPE_INSTR, VIEW_OPTIONS,
   normalizeFields, FIELD_IDS, MAX_FIELDS, FIELDS, DEFAULT_FIELDS, NO_OBD_FIELDS, shownValues, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
 } from '../js/profiles.js';
 import { DEFAULT_MODEL, coastDistance } from '../js/physics.js';
@@ -219,6 +219,17 @@ test('nextInstr (UI-23): svepet går runt Ring, Släppljus och Karta', () => {
   assert.equal(nextInstr('tidslinje', -1), 'karta');
   assert.equal(nextInstr('okänd'), 'ring');
   assert.ok(SWIPE_INSTR.every(i => VIEW_OPTIONS.instr.includes(i)));
+});
+
+test('dotsDir (UI-38): vänster halva förra, höger nästa', () => {
+  assert.equal(dotsDir(10, 144), -1);
+  assert.equal(dotsDir(71.9, 144), -1);
+  assert.equal(dotsDir(72, 144), 1);
+  assert.equal(dotsDir(140, 144), 1);
+  assert.equal(dotsDir(NaN, 144), 1);
+  assert.equal(dotsDir(10, 0), 1);
+  assert.equal(nextInstr('ring', dotsDir(10, 144)), SWIPE_INSTR[SWIPE_INSTR.length - 1]);
+  assert.equal(nextInstr('ring', dotsDir(130, 144)), 'slappljus');
 });
 
 test('tidslinjens etiketter: lika mål i rad slås ihop', async () => {

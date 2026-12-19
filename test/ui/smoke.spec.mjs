@@ -88,6 +88,51 @@ describe('UI-röktester', () => {
     await ctx.close();
   });
 
+  it('tryckytor är minst 44 px och prickarna går åt båda håll (UI-38)', async () => {
+    const { ctx, page, errors } = await newPage(browser, { w: 360, h: 780 });
+    await page.goto(BASE + '?demo=drive&mode=approach&instr=ring');
+    await waitScreen(page, 'drive');
+    const box = await page.locator('#d-dots').boundingBox();
+    assert.ok(box.height >= 44, `prickarna är ${box.height} px höga`);
+    const active = () => page.evaluate(() => [...document.querySelectorAll('#d-dots i')].findIndex(el => el.classList.contains('on')));
+    await page.click('#d-dots', { position: { x: 10, y: box.height / 2 } });
+    await page.waitForTimeout(100);
+    assert.equal(SWIPE_INSTR[await active()], SWIPE_INSTR[SWIPE_INSTR.length - 1], 'vänster halva: förra visningen');
+    await page.click('#d-dots', { position: { x: box.width - 10, y: box.height / 2 } });
+    await page.waitForTimeout(100);
+    assert.equal(SWIPE_INSTR[await active()], 'ring', 'höger halva: nästa visning');
+    const chip = await page.evaluate(() => {
+      const el = document.createElement('button');
+      el.className = 'obd-chip';
+      document.body.append(el);
+      const h = el.getBoundingClientRect().height;
+      el.remove();
+      return h;
+    });
+    assert.ok(chip >= 44, `OBD-chipet är ${chip} px högt`);
+    await page.goto(BASE);
+    await waitScreen(page, 'home');
+    await page.click('#open-settings');
+    await waitScreen(page, 'settings');
+    await page.click('#set-go-style');
+    await waitScreen(page, 'settings-style');
+    const range = await page.locator('#set-margin').boundingBox();
+    assert.ok(range.height >= 44, `reglaget är ${range.height} px högt`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  it('prickarnas halvor är minst 44 px breda även liggande (UI-38)', async () => {
+    const { ctx, page, errors } = await newPage(browser, { w: 844, h: 390 });
+    await page.goto(BASE + '?demo=drive&mode=approach&instr=ring');
+    await waitScreen(page, 'drive');
+    const box = await page.locator('#d-dots').boundingBox();
+    assert.ok(box.height >= 44, `prickarna är ${box.height} px höga`);
+    assert.ok(box.width >= 88, `prickarna är ${box.width} px breda`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
   for (const [w, h] of [[360, 780], [844, 390]]) {
     it(`✕ ligger inom skärmen när kurvskylten visas (${w}x${h})`, async () => {
       const { ctx, page, errors } = await newPage(browser, { w, h });

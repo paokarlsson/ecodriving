@@ -5,7 +5,7 @@
 import { EDIT_TARGETS, partName, instrPart, thumbMods } from './parts.js';
 import {
   VIEW_OPTIONS, VIEW_LABELS, FIELDS, FIELD_IDS, shownValues, removePart, swapPart, addPart,
-  setField, addField, removeField, partOptions, INSTR_HINTS, editRows, driveLocks,
+  setField, addField, removeField, partOptions, INSTR_HINTS, editRows, driveLocks, dotsDir,
 } from '../profiles.js';
 
 let ctx = null;
@@ -246,7 +246,11 @@ export function init(c) {
     if (Math.abs(dx) >= 50 && Math.abs(dx) > 1.5 * Math.abs(dy) && performance.now() - sw.t < 1000) switchInstr(dx < 0 ? 1 : -1);
   });
   $('d-instr').addEventListener('pointercancel', () => { instrSwipe = null; });
-  $('d-dots').addEventListener('click', () => switchInstr(1));
+  $('d-dots').addEventListener('click', e => {
+    // UI-38: vänster halva förra, höger halva nästa. e.detail === 0: Enter/Space från tangentbordet, så nästa
+    const r = e.currentTarget.getBoundingClientRect();
+    switchInstr(e.detail === 0 ? 1 : dotsDir(e.clientX - r.left, r.width));
+  });
   document.addEventListener('keydown', e => {
     if ($('drive').hidden || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.target.closest?.('input, textarea, select')) return;

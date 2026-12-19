@@ -29,7 +29,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 34 | [UI-38](#ui-38) Tryckytor på minst 44 px i körvyn och i reglagen | Genomgående | medel | S | 0,3 M | förbättring |
 | 35 | [B-05](#b-05) Vad sparas om man kör 10 km/h långsammare (eller snabbare)? | Statistik | medel | S | 0,4 M | ny funktion |
 | 36 | [UI-15](#ui-15) Flytta toasten från knapparna och ge fel en åtgärd | Genomgående | medel | M | 0,75 M | omtag |
 | 37 | [UI-34](#ui-34) Gemensamma UI-komponenter för listrader, tomlägen och val | Kod | medel | M | 1,25 M | teknisk skuld |
@@ -48,20 +47,9 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 
-**Summa:** ca 18,35 M tokens för de 18 punkter som är kvar, med Ultracode: 14,7 M för medel nytta och 3,65 M för låg (inga punkter med hög nytta kvar).
+**Summa:** ca 18,05 M tokens för de 17 punkter som är kvar, med Ultracode: 14,4 M för medel nytta, 3,65 M för låg nytta.
 
 ## Nytta medel, insats S
-
-<a id="ui-38"></a>
-### 34. UI-38 Tryckytor på minst 44 px i körvyn och i reglagen
-
-*Genomgående · nytta medel · insats S · ca 0,3 M tokens · förbättring*
-
-**Problem.** Prickarna under instruktionen är en enda knapp på 134×22 px som bara stegar framåt. OBD-chipet är 32 px, Lägg till-pillren 40 px och reglagen i Inställningar 16 px höga.
-
-**Förslag.** Prickarna: 44 px höjd, där vänster halva går till förra visningen och höger till nästa. Chip och piller: min-height 44 px. Reglagen: ett tumgrepp på 28 px med 44 px träffyta.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-38)
 
 <a id="b-05"></a>
 ### 35. B-05 Vad sparas om man kör 10 km/h långsammare (eller snabbare)?
@@ -304,3 +292,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-26 Gör siffrorna och grafen i ruttöversikten begripliga
 - UI-31 Förhandsvisningen visar Värden som de blir utan OBD-dosa
 - UI-32 OBD-kortet utan Bluetooth: neutral ram och Kräver Chrome på Android, Diagnostik hopfälld
+- UI-38 Tryckytor på minst 44 px i körvyn och i reglagen

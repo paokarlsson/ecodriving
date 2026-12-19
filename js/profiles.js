@@ -42,6 +42,12 @@ export function nextInstr(cur, dir = 1) {
   return list[(i + (dir < 0 ? list.length - 1 : 1)) % list.length];
 }
 
+/** UI-38: tryck på prickarna. Vänster halva går till förra visningen, höger halva till nästa. Tangentbord/okänd position: nästa. */
+export function dotsDir(x, width) {
+  if (!(width > 0) || !Number.isFinite(x)) return 1;
+  return x < width / 2 ? -1 : 1;
+}
+
 /**
  * Fälten som går att visa i rutorna (Värden → Rutor). obd: värdet kommer
  * från OBD-dosan och visas som – utan den. short: kortare etikett i rutan. Ordningen är den i väljaren.
