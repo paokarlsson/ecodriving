@@ -16,6 +16,33 @@ const PLURAL = {
   limit: 'sänkta gränser', give_way: 'väjningsplikter', stop: 'stopplikter',
 };
 
+/** UI-26: rutorna i sammanfattningen, [{ value, unit }]: sträcka, tid och ställen att rulla. */
+export function summaryStats({ length, duration, stops }) {
+  const out = [];
+  const d = fmtDist(length);                 // t.ex. "9,5 km" eller "800 m"
+  const i = d.lastIndexOf(' ');
+  if (i > 0) out.push({ value: d.slice(0, i), unit: d.slice(i + 1) });
+  if (duration) out.push({ value: String(Math.round(duration / 60)), unit: 'min' });
+  if (stops != null) out.push({ value: String(stops), unit: stops === 1 ? 'ställe att rulla' : 'ställen att rulla' });
+  return out;
+}
+
+/** UI-26: unika sänkningar i ruttordning, t.ex. ['80→50', '70→30'] (samma villkor som limit-målen i osm.js). */
+export function limitDrops(limits = []) {
+  const seen = new Set(), out = [];
+  for (let i = 1; i < limits.length; i++) {
+    const a = limits[i - 1], b = limits[i];
+    if (a != null && b != null && b < a) {
+      const k = `${a}→${b}`;
+      if (!seen.has(k)) { seen.add(k); out.push(k); }
+    }
+  }
+  return out;
+}
+
+const statsHtml = list => list.map(s =>
+  `<div class="ov-stat"><b>${ctx.esc(s.value)}</b><span>${ctx.esc(s.unit)}</span></div>`).join('');
+
 export function planRoute(dest) {
   ctx.rememberTrip(dest);
   ovDest = dest;
@@ -30,6 +57,7 @@ async function loadRoute(dest) {
   const live = () => seq === ovSeq && !$('overview').hidden;
   ctx.setPlan(null); ovPre = null; ctx.resetBgProgress();
   $('ov-title').textContent = dest.name;
+  $('ov-title').title = dest.name;
   $('ov-summary').innerHTML = '';
   $('ov-counts').innerHTML = '';
   $('ov-warn').hidden = true;
@@ -51,8 +79,7 @@ async function loadRoute(dest) {
     if (!live()) return;
     ovPre = buildRoute(r.coords);
     requestAnimationFrame(() => { if (live() && !ctx.getPlan() && ovPre) drawOverview($('ov-map'), ovPre, []); });
-    $('ov-summary').innerHTML = `<span><b>${fmtDist(r.distance)}</b></span>` +
-      (r.duration ? `<span><b>${Math.round(r.duration / 60)}</b> min</span>` : '');
+    $('ov-summary').innerHTML = statsHtml(summaryStats({ length: r.distance, duration: r.duration }));
     steps('roaddata');
     const p = await prepare(r.coords, null, (text, prog) => steps('roaddata', prog),
       full => applyFullPlan(full.route, full));
@@ -93,12 +120,9 @@ export function render() {
   $('ov-err').hidden = true;
   $('ov-start').hidden = false;
   $('ov-title').textContent = dest.name;
+  $('ov-title').title = dest.name;
   const n = targets.filter(t => t.kind !== 'end').length;
-  $('ov-summary').innerHTML =
-    `<span><b>${fmtDist(route.length)}</b></span>` +
-    (duration ? `<span><b>${Math.round(duration / 60)}</b> min</span>` : '') +
-    `<span><b>${n}</b> fartmål</span>` +
-    (plan.coverage != null && !plan.partial ? `<span><b>${Math.round(plan.coverage * 100)}</b> % med gräns</span>` : '');
+  $('ov-summary').innerHTML = statsHtml(summaryStats({ length: route.length, duration, stops: n }));
   const c = countKinds(targets);
   // UI-20: trafikljus ger inget fartmål men visas ändå, som gröna
   const ns = (plan.signals || []).length;
@@ -108,6 +132,7 @@ export function render() {
     `<li><i style="background:${KIND_COLOR[k]}"></i>${k === 'traffic_signals'
       ? esc(signalCountText(ns))
       : `${c[k]} ${esc(c[k] > 1 ? PLURAL[k] : kindLabel(k))}${esc(legendExtra(k, plan))}`}</li>`).join('');
+  // UI-26: täckningen visas bara som varning under 60 % (warnings, prepare i app.js), inte som ruta
   const w = [...(warnings || [])];
   $('ov-warn').innerHTML = w.map(esc).join('<br>');
   $('ov-warn').hidden = !w.length;
@@ -125,18 +150,18 @@ function renderEnvelope() {
   $('ov-envwrap').hidden = !env;
   if (!env) return;
   const braking = env.brake.some(Boolean);
-  $('ov-envnote').textContent = `· gränsen + ${env.overKmh} km/h` + (braking ? ' · rött: broms kan behövas' : '');
+  $('ov-envnote').textContent = braking ? '· randigt: broms kan behövas' : '';
   drawEnvelope($('ov-env'), env, plan.route.length);
 }
 
-/** Tillägg i teckenförklaringen: lägsta kurvfart och spannet för sänkta gränser. */
+/** Tillägg i teckenförklaringen: lägsta kurvfart och de faktiska sänkningarna av gränsen (UI-26). */
 export function legendExtra(k, plan) {
   if (k === 'curve' && plan.curves && plan.curves.length) {
     return ` (lägst ${kmh(Math.min(...plan.curves.map(c => c.v)))} km/h)`;
   }
   if (k === 'limit') {
-    const known = plan.limits.filter(x => x != null);
-    if (known.length) return ` (${Math.min(...known)}–${Math.max(...known)} km/h)`;
+    const d = limitDrops(plan.limits);
+    if (d.length) return ` (${d.slice(0, 3).join(', ')}${d.length > 3 ? ' …' : ''})`;
   }
   return '';
 }

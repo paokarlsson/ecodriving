@@ -27,7 +27,8 @@ test('skärmmodulerna går att importera utan DOM och exporterar init/enter', ()
   assert.doesNotThrow(() => settings.renderObdRow()); // före init: gör ingenting
   for (const f of ['init', 'show', 'redrawMap']) assert.equal(typeof summary[f], 'function');
   assert.doesNotThrow(() => summary.redrawMap()); // före init: gör ingenting
-  for (const f of ['init', 'enter', 'leave', 'planRoute', 'render', 'redrawMap', 'cancelLoad', 'legendExtra']) {
+  for (const f of ['init', 'enter', 'leave', 'planRoute', 'render', 'redrawMap', 'cancelLoad', 'legendExtra',
+    'summaryStats', 'limitDrops']) {
     assert.equal(typeof overview[f], 'function');
   }
   assert.doesNotThrow(() => overview.redrawMap()); // före init: gör ingenting
@@ -73,11 +74,29 @@ test('obd.renderCard: ingen dosa sparad, sedan en sparad dosa (fejkad $)', () =>
   assert.equal(rows, 2);
 });
 
-test('overview.legendExtra: lägsta kurvfart och spann för gränser', () => {
+test('overview.legendExtra: lägsta kurvfart och faktiska sänkningar (UI-26)', () => {
   assert.equal(overview.legendExtra('curve', { curves: [{ v: 10 }, { v: 20 }] }), ' (lägst 36 km/h)');
-  assert.equal(overview.legendExtra('limit', { limits: [null, 50, 70] }), ' (50–70 km/h)');
+  assert.equal(overview.legendExtra('limit', { limits: [null, 50, 70] }), '');
+  assert.equal(overview.legendExtra('limit', { limits: [80, 80, 50, null, 70, 30, 80, 50] }), ' (80→50, 70→30)');
+  assert.equal(overview.legendExtra('limit', { limits: [90, 80, 70, 60, 50] }), ' (90→80, 80→70, 70→60 …)');
   assert.equal(overview.legendExtra('limit', { limits: [null] }), '');
   assert.equal(overview.legendExtra('stop', {}), '');
+});
+
+test('overview.limitDrops: unika sänkningar i ruttordning, null bryter (UI-26)', () => {
+  assert.deepEqual(overview.limitDrops([]), []);
+  assert.deepEqual(overview.limitDrops(), []);
+  assert.deepEqual(overview.limitDrops([80, 50, 80, 50]), ['80→50']);
+  assert.deepEqual(overview.limitDrops([80, null, 50]), []);
+  assert.deepEqual(overview.limitDrops([50, 70, 70]), []);
+});
+
+test('overview.summaryStats: sträcka, tid och ställen att rulla (UI-26)', () => {
+  assert.deepEqual(overview.summaryStats({ length: 9500, duration: 600, stops: 4 }), [
+    { value: '9,5', unit: 'km' }, { value: '10', unit: 'min' }, { value: '4', unit: 'ställen att rulla' }]);
+  assert.equal(overview.summaryStats({ length: 9500, duration: 600, stops: 1 })[2].unit, 'ställe att rulla');
+  assert.equal(overview.summaryStats({ length: 800, stops: 0 }).length, 2);
+  assert.deepEqual(overview.summaryStats({ length: 800 }), [{ value: '800', unit: 'm' }]);
 });
 
 test('overview.render: simulering utan fartmål (fejkad $)', () => {
@@ -95,7 +114,8 @@ test('overview.render: simulering utan fartmål (fejkad $)', () => {
   assert.equal(el['ov-start'].disabled, false);
   assert.equal(el['ov-fav'].hidden, true);
   assert.equal(el['ov-title'].textContent, 'Sim');
-  assert.match(el['ov-summary'].innerHTML, /<b>0<\/b> fartmål/);
+  assert.match(el['ov-summary'].innerHTML, /<b>0<\/b><span>ställen att rulla<\/span>/);
+  assert.doesNotMatch(el['ov-summary'].innerHTML, /fartmål|med gräns/);
   assert.equal(el['ov-warn'].innerHTML, 'Obs');
   assert.equal(bg, 1);
 });

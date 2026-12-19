@@ -29,7 +29,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 31 | [UI-26](#ui-26) Gör siffrorna och grafen i ruttöversikten begripliga | Ruttöversikt | medel | S | 0,3 M | förbättring |
 | 32 | [UI-31](#ui-31) Låt förhandsvisningen visa Värden som de blir utan OBD-dosa | Körvyn-anpassning | medel | S | 0,2 M | bugg |
 | 33 | [UI-32](#ui-32) Visa inte OBD-kortet som ett fel när Bluetooth saknas | Inställningar | medel | S | 0,25 M | förbättring |
 | 34 | [UI-38](#ui-38) Tryckytor på minst 44 px i körvyn och i reglagen | Genomgående | medel | S | 0,3 M | förbättring |
@@ -51,20 +50,9 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 
-**Summa:** ca 19,1 M tokens för de 21 punkter som är kvar, med Ultracode: 15,45 M för medel nytta och 3,65 M för låg (inga punkter med hög nytta kvar).
+**Summa:** ca 18,8 M tokens för de 20 punkter som är kvar, med Ultracode: 15,15 M för medel nytta och 3,65 M för låg (inga punkter med hög nytta kvar).
 
 ## Nytta medel, insats S
-
-<a id="ui-26"></a>
-### 31. UI-26 Gör siffrorna och grafen i ruttöversikten begripliga
-
-*Ruttöversikt · nytta medel · insats S · ca 0,3 M tokens · förbättring*
-
-**Problem.** '9,5' och 'km' hamnar på olika rader, och 'fartmål' och '82 % med gräns' är internt språk. Förklaringen för sänkt gräns visar lägsta–högsta gräns på hela rutten ('30–80'), inte själva sänkningen. Grafen 'Fart utan broms' saknar enhet, och 'rött: broms kan behövas' syns inte, eftersom hela ytan under kurvan är lerfärgad. Rubriken bryts över två rader.
-
-**Förslag.** Använd fyra statistikrutor med white-space:nowrap: siffran i Jost 22–24 px och enheten under. Visa sträcka, tid och 'N ställen att rulla'. Visa täckningen bara som varning under 60 %. Förklaringen visar faktiska sänkningar ('80→50'). Grafen får rubriken 'Så fort du kan köra och ändå bara rulla', 'km/h' på axeln, 'gräns' på den streckade linjen och delar där bromsen behövs i för fort-färgen med snedstreck. Rubriken visas på en rad med ellips.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-26)
 
 <a id="ui-31"></a>
 ### 32. UI-31 Låt förhandsvisningen visa Värden som de blir utan OBD-dosa
@@ -337,3 +325,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-30 En redigerare för körvyn, i den riktiga förhandsvisningen och med bilder på visningarna
 - UI-24 Ge körvyn en egen layout för liggande telefon
 - UI-33 Dela upp js/app.js per skärm och ta bort sidoeffekter vid import (12 steg: js/screens/*, js/ui/nav.js, js/drive/{render,edit,preview,state}.js; förhandsvisningen med egen plan, leave i navigeringen, drive delat i driveSession och driveUi)
+- UI-26 Gör siffrorna och grafen i ruttöversikten begripliga
