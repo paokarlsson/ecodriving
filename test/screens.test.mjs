@@ -143,8 +143,72 @@ test('recordSpeed/resetSpeedGraph: fartens historik med fejkad ctx', () => {
 });
 
 test('nav.js går att importera utan DOM', () => {
-  for (const f of ['show', 'back', 'resetTo', 'init', 'depth']) assert.equal(typeof nav[f], 'function');
+  for (const f of ['show', 'back', 'resetTo', 'init', 'depth', 'hooks']) assert.equal(typeof nav[f], 'function');
   assert.equal(nav.depth(), 0);
+});
+
+test('nav.hooks: enter-funktion eller { enter, leave } (ren)', () => {
+  const f = () => {}, g = () => {};
+  assert.deepEqual(nav.hooks(f), { enter: f, leave: null });
+  assert.deepEqual(nav.hooks({ enter: f, leave: g }), { enter: f, leave: g });
+  assert.deepEqual(nav.hooks(undefined), { enter: null, leave: null });
+  assert.deepEqual(nav.hooks({ enter: f }), { enter: f, leave: null });
+});
+
+test('nav: leave anropas vid byte och vid bakåt (fejkad DOM och historik)', () => {
+  const sections = ['a', 'b', 'c'].map(id => ({ id, hidden: true, addEventListener() {} }));
+  const listeners = {};
+  let hstate = null, backs = 0;
+  globalThis.document = { querySelectorAll: () => sections };
+  globalThis.window = { scrollTo() {}, addEventListener: (t, f) => { listeners[t] = f; } };
+  globalThis.history = {
+    get state() { return hstate; },
+    replaceState: s => { hstate = s; }, pushState: s => { hstate = s; }, back: () => { backs++; },
+  };
+  try {
+    const log = [];
+    const mk = id => ({ enter: () => log.push('enter:' + id), leave: next => log.push(`leave:${id}>${next}`) });
+    nav.init({ screens: { a: mk('a'), b: mk('b'), c: () => log.push('enter:c') }, beforeRender: id => log.push('before:' + id), guarded: () => false, onGuard() {} });
+    nav.resetTo('a');
+    const gen = hstate.gen;
+    nav.show('b');
+    assert.deepEqual(log, ['before:a', 'enter:a', 'leave:a>b', 'before:b', 'enter:b']);
+    assert.equal(sections.find(s => !s.hidden).id, 'b');
+    // Samma skärm igen: enter men ingen leave
+    log.length = 0;
+    nav.show('b');
+    assert.deepEqual(log, ['before:b', 'enter:b']);
+    assert.equal(nav.depth(), 2);
+    // Bakåtgesten: popstate till djup 0 med samma gen
+    log.length = 0;
+    listeners.popstate({ state: { app: 1, gen, depth: 0 } });
+    assert.deepEqual(log, ['leave:b>a', 'before:a', 'enter:a']);
+    assert.equal(nav.depth(), 1);
+    // Enter-funktion utan leave (c), sedan back() när historiken har en annan gen: popTo
+    nav.show('c');
+    log.length = 0;
+    hstate = { app: 1, gen: 'annan', depth: 1 };
+    nav.back();
+    assert.equal(backs, 0);
+    assert.deepEqual(log, ['before:a', 'enter:a']);
+    nav.show('b');
+    log.length = 0;
+    hstate = { app: 1, gen: 'annan', depth: 1 };
+    nav.back();
+    assert.deepEqual(log, ['leave:b>a', 'before:a', 'enter:a']);
+    // back() med samma gen går via history.back (popstate gör bytet)
+    nav.show('b');
+    nav.back();
+    assert.equal(backs, 1);
+    // resetTo: leave på skärmen som lämnas
+    log.length = 0;
+    nav.resetTo('c');
+    assert.deepEqual(log, ['leave:b>c', 'before:c', 'enter:c']);
+  } finally {
+    delete globalThis.document;
+    delete globalThis.window;
+    delete globalThis.history;
+  }
 });
 
 test('settings: privacySummary och shareLink', () => {

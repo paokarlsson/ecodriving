@@ -6,14 +6,22 @@ import { popAction, newGen } from '../router.js';
 const stack = [];
 let gen = newGen();
 let ctx = null;
+let current = null;   // skärmen som visas nu (för leave)
 const hstate = () => ({ app: 1, gen, depth: stack.length - 1 });
 
-/** Visar skärmen id (gemensamt för show och bakåt). */
+/** Posten i screens kan vara en enter-funktion eller { enter, leave } (ren). */
+export function hooks(entry) {
+  if (typeof entry === 'function') return { enter: entry, leave: null };
+  return { enter: entry?.enter || null, leave: entry?.leave || null };
+}
+
+/** Visar skärmen id (gemensamt för show och bakåt). Skärmen som lämnas får leave först. */
 function render(id) {
+  if (current && current !== id) hooks(ctx.screens[current]).leave?.(id);
+  current = id;
   ctx.beforeRender(id);
   document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== id; });
-  const enter = ctx.screens[id];
-  if (enter) enter();
+  hooks(ctx.screens[id]).enter?.();
 }
 export function show(id, { replace = false } = {}) {
   const first = !stack.length;
@@ -40,7 +48,8 @@ function popTo(depth) {
 export const depth = () => stack.length;
 
 /**
- * ctx: { screens, beforeRender(id), guarded(), onGuard() } från app.js.
+ * ctx: { screens: { id: enter | { enter, leave } }, beforeRender(id), guarded(), onGuard() } från app.js.
+ * leave(nyttId) anropas på skärmen som lämnas, före beforeRender.
  * Binder bakåtgesten (popstate) och knapparna med data-back.
  */
 export function init(c) {

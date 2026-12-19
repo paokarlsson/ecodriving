@@ -31,7 +31,6 @@ import {
   normalizeProfile, vehicleProfiles, migrateProfiles, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
   resolveTheme, describeView, truckChip, isTruck, isVehicleKind, nextInstr, SWIPE_INSTR,
   VIEW_LABELS, VEHICLE_KINDS, VEHICLE_NAMES,
-  FIELDS, MAX_FIELDS, normalizeFields,
 } from './profiles.js';
 import { newAnonId } from './anonid.js';
 import { parseDemoParams } from './demohook.js';
@@ -49,7 +48,7 @@ import * as prefsScreen from './screens/prefs.js';
 import * as obdScreen from './screens/obd.js';
 import * as customizeScreen from './screens/customize.js';
 import * as previewScreen from './drive/preview.js';
-import { renderGMeter, drawGField, setRing, setBrakeBadge, renderDrive, sizeInstr, resetSpeedGraph, recordSpeed, speedGraphData, init as initRender } from './drive/render.js';
+import { renderGMeter, drawGField, setRing, setBrakeBadge, renderDrive, sizeInstr, resetSpeedGraph, recordSpeed, speedGraphData, renderObdDrive, init as initRender } from './drive/render.js';
 import { setEditing, renderEditUi, resetDriveLocks, setFocus, init as initEdit } from './drive/edit.js';
 import { show, back, resetTo, depth as navDepth, init as initNav } from './ui/nav.js';
 import {
@@ -100,6 +99,7 @@ function finishOnboarding() {
   resetTo('home');
 }
 
+const noop = () => {};
 const screens = {
   home: homeScreen.enter,
   settings: settingsScreen.enter,
@@ -111,7 +111,11 @@ const screens = {
   vehicle: enterVehicle,
   customize: () => customizeScreen.enter(),
   privacy: privacyScreen.enter,
-  overview: overviewScreen.enter,
+  overview: { enter: overviewScreen.enter, leave: overviewScreen.leave },
+  // Krokar för UI-03-resten; tomma för att beteendet ska vara oförändrat
+  drive: { enter: noop, leave: noop },
+  summary: { enter: noop, leave: noop },
+  sim: { enter: noop, leave: noop },
 };
 initNav({
   screens,
@@ -1676,142 +1680,6 @@ function fuelNowText(f) {
   return `<b>${n1(f.lh)}</b> l/h`;
 }
 
-/** Förbrukning som värde och enhet för rutan "Bränsle". */
-function fuelCell(f) {
-  if (!f) return { v: '–', u: '' };
-  const n1 = x => x.toFixed(1).replace('.', ',');
-  if (f.cut && f.lh < 0.05) return { v: '0', u: 'l/100 km' };
-  if (f.l100 != null) return { v: n1(Math.min(99, f.l100)), u: 'l/100 km' };
-  return { v: n1(f.lh), u: 'l/h' };
-}
-
-/** Exempelvärden för förhandsvisningen av körvyn. */
-const PREVIEW_OBD = { t: Infinity, pedal: 0, released: true, rpm: 1150, fuelCut: true, load: 14, coolant: 88 };
-
-/** Körtid i sekunder (GPS-tid sedan första positionen). */
-function driveSecs() {
-  const t0 = drive.engine?.stats?.startT;
-  return t0 != null && drive.lastObs ? Math.max(0, drive.lastObs.t - t0) : null;
-}
-/** Körd sträcka i meter. */
-function driveDist() {
-  const plan = drivePlan();
-  if (plan?.free) return drive.free?.dist ?? null;
-  return drive.engine?.stats?.distance ?? null;
-}
-
-/** Exempelvärden för fälten i förhandsvisningen (de som inte kommer från PREVIEW_OBD). */
-const PREVIEW_FIELDS = { bransle: { v: '0', u: 'l/100 km' }, sparat: { v: '35', u: 'ml' }, snitt: { v: '54', u: 'km/h' }, tid: { v: '12:40', u: '' }, kord: { v: '11,4', u: 'km' } };
-
-/** Värde och enhet för ett fält i rutorna. s = senaste OBD-värden (eller null). */
-function fieldValue(id, s) {
-  const plan = drivePlan();
-  const none = { v: '–', u: '' };
-  const n1 = x => x.toFixed(1).replace('.', ',');
-  if (drive.preview && PREVIEW_FIELDS[id]) return PREVIEW_FIELDS[id];
-  switch (id) {
-    case 'gas': return !s ? none : s.cruise ? { v: 'farthållare', u: '' } : s.pedal != null ? { v: `${Math.round(s.pedal)}`, u: '%' } : none;
-    case 'bransle': return s ? fuelCell(drive.fuelNow) : none;
-    case 'varvtal': return s?.rpm != null ? { v: Math.round(s.rpm).toLocaleString('sv-SE'), u: '' } : none;
-    case 'last': return s?.load != null ? { v: `${Math.round(s.load)}`, u: '%' } : none;
-    case 'kylvatska': return s?.coolant != null ? { v: `${Math.round(s.coolant)}`, u: '°C' } : none;
-    case 'sparat': {
-      if (!drive.saving || !drive.obdUsed) return none;
-      const ml = Math.round(drive.saving.totalL() * 1000);
-      return ml >= 1000 ? { v: n1(ml / 1000), u: 'l' } : { v: String(ml), u: 'ml' };
-    }
-    case 'lutning': {
-      const lv = drive.lastView;
-      if (!plan?.route || !lv) return none;
-      const g = gradeAvg(plan.route, lv.s || 0, 50) * 100;
-      const r = Math.round(g * 10) / 10;
-      return { v: (r > 0 ? '+' : r < 0 ? '−' : '') + n1(Math.abs(r)), u: '%' };
-    }
-    case 'snitt': {
-      const t = driveSecs(), d = driveDist();
-      return t > 10 && d != null ? { v: String(Math.round(d / t * 3.6)), u: 'km/h' } : none;
-    }
-    case 'tid': {
-      const t = driveSecs();
-      if (t == null) return none;
-      const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = Math.floor(t % 60);
-      return { v: h ? `${h}:${String(m).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`, u: h ? 'h' : '' };
-    }
-    case 'kord': {
-      const d = driveDist();
-      return d == null ? none : d < 1000 ? { v: String(Math.round(d / 10) * 10), u: 'm' } : { v: n1(d / 1000), u: 'km' };
-    }
-  }
-  return none;
-}
-
-/** Pedalbågen, brickan och värdena i körvyn, efter profilens val. */
-function renderObdDrive() {
-  if (!drive.engine && !drive.preview) return;
-  const mode = drive.view?.bilvarden || 'gas';
-  const falt = normalizeFields(drive.view?.falt);
-  const live = drive.preview || obdActive();
-  const s = drive.preview ? PREVIEW_OBD : live ? obd.last : null;
-  // Rutorna syns utan dosa om något fält inte behöver den, och alltid när körvyn redigeras
-  const on = mode !== 'av' && (live || drive.editing || (mode === 'allt' && falt.some(f => !FIELDS[f].obd)));
-  const arc = $('d-pedalarc');
-  arc.toggleAttribute('hidden', !live || mode === 'av');
-  const row = $('d-obdrow');
-  const wasHidden = row.hidden;
-  row.hidden = !on;
-  // UI-30: rubrikraden (namn, ⇄, ×) följer ramens synlighet i redigeringsläget
-  if (drive.editing && wasHidden !== row.hidden) renderEditUi();
-  row.classList.toggle('all', mode === 'allt');
-  if (live) {
-    arc.classList.toggle('released', !!s.released);
-    $('d-pedalfg').setAttribute('stroke-dasharray', `${(s.pedal ?? 0).toFixed(1)} 100`);
-  }
-  const ebrake = $('d-ebrake');
-  ebrake.hidden = !live || !(s.fuelCut ?? engineBraking(s));
-  if (live) ebrake.textContent = s.fuelCut ? 'Bränsle av' : 'Motorbroms';
-  if (on && mode === 'allt') {
-    const ed = !!drive.editing;
-    const plus = ed && falt.length < MAX_FIELDS;
-    // Samma rutor som förut: bara värdena byts, så att ett tryck på en ruta inte tappas
-    const key = `${falt.join(',')}|${ed}`;
-    if (row.dataset.cells !== key) {
-      row.dataset.cells = key;
-      row.querySelectorAll('.obd-cell').forEach(c => c.remove());
-      const label = id => esc(FIELDS[id].label);
-      const html = falt.map((id, i) => (ed
-        ? `<button type="button" class="obd-cell" data-slot="${i}" aria-label="${label(id)}: byt eller ta bort"><span>${label(id)}</span><b></b></button>`
-        : `<span class="obd-cell"><span>${label(id)}</span><b></b></span>`)).join('')
-        + (plus ? '<button type="button" class="obd-cell ed-plus" data-slot="add" aria-label="Lägg till ruta"><span>Lägg till</span><b>+</b></button>' : '');
-      row.style.setProperty('--cells', String(Math.max(1, falt.length + (plus ? 1 : 0))));
-      row.insertAdjacentHTML('afterbegin', html);
-    }
-    const cells = row.querySelectorAll('.obd-cell:not(.ed-plus) > b');
-    falt.forEach((id, i) => {
-      const f = fieldValue(id, s);
-      // Text i stället för siffra (farthållare) får mindre stil för att rymmas i cellen
-      cells[i].className = /^[a-zåäö]/i.test(f.v) ? 'txt' : '';
-      cells[i].innerHTML = `${esc(f.v)}${f.u ? `<small> ${esc(f.u)}</small>` : ''}`;
-    });
-    $('d-obdline').innerHTML = '';
-  } else {
-    row.querySelectorAll('.obd-cell').forEach(c => c.remove());
-    delete row.dataset.cells;
-  }
-  if (on && mode !== 'allt') {
-    const gas = fieldValue('gas', s), rpm = fieldValue('varvtal', s);
-    $('d-obdline').innerHTML = `gas <b>${esc(gas.v)}${gas.u ? ' ' + esc(gas.u) : ''}</b> · <b>${esc(rpm.v)}</b> rpm`;
-  }
-  const b = drive.badge;
-  const badge = $('d-badge');
-  badge.hidden = !b || Date.now() > b.until;
-  if (b && !badge.hidden) { badge.textContent = b.text; badge.className = 'ring-badge' + (b.late ? ' late' : '') + (b.muted ? ' muted' : ''); }
-  // UI-18: utanför ringen visas samma kvitto under instruktionen, i alla andra visningar
-  const rc = $('d-receipt');
-  const showRc = !badge.hidden && !(instrPart(drive.view?.instr).size === 'stor' && drive.bigLayout !== 'block');
-  rc.hidden = !showRc;
-  if (showRc) { rc.textContent = b.text; rc.className = 'cue-receipt' + (b.late ? ' late' : '') + (b.muted ? ' muted' : ''); }
-}
-
 // ---------- OBD-kortet (js/screens/obd.js) ----------
 obdScreen.init({ $, esc, store, obdLink, obd, pickAndConnectObd, renderObdRow: settingsScreen.renderObdRow });
 
@@ -1977,7 +1845,7 @@ function updateView(fn, logData = null) {
 }
 
 // ---------- Körvyns rendering (js/drive/render.js) ----------
-initRender({ $, esc, drive, drivePlan, profile, model, planSettings, routeEnvelope, freeRoadText, renderObdDrive, releaseFresh, releasePhase });
+initRender({ $, esc, drive, drivePlan, profile, model, planSettings, routeEnvelope, freeRoadText, obd, obdActive, releaseFresh, releasePhase });
 
 // ---------- Redigera körvyn (js/drive/edit.js) ----------
 initEdit({ $, esc, toast, drive, updateView, switchInstr, renderObdDrive, sizeInstr, renderDrive });
