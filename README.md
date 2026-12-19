@@ -287,6 +287,7 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/screens/privacy.js` | Skärmen Integritet och körningar: fråga efter körning, anonymt ID, export och radering av skickat |
 | `js/screens/settings.js` | Huvudsidan Inställningar: sammanfattningsraderna, navigering till undersidorna, Dela appen och Radera allt; init(ctx), enter(), renderObdRow() |
 | `js/screens/prefs.js` | Inställningars undersidor: fordon, ljud, körstil, avancerat och tema; init(ctx), enterVehicle(), enterSound(), enterStyle(), enterAdv(), renderThemeSettings() |
+| `js/screens/obd.js` | OBD-kortet under Inställningar → OBD-dosa: status, testresultatet, livevärdena och knapparna Anslut, Testa igen, Koppla från och Glöm; init(ctx), enter(), renderCard(), renderLive(). Anslutningen och körningens OBD-data finns i app.js |
 | `js/screens/home.js` | Hem och sök: sökningen medan man skriver, favoriter, senaste, fordonsknappen och nätstatus; init(ctx), enter() |
 | `js/screens/summary.js` | Sammanfattningen efter körningen: rutorna, minikartan, signallistan, Kör tillbaka och delningskortet; init(ctx), show(), redrawMap(). De rena hjälpfunktionerna finns i js/summary.js |
 | `js/screens/overview.js` | Ruttöversikten: planRoute och laddningen i steg, felkortet med Försök igen och Kör utan rutt, kartan, grafen Fart utan broms och Starta/Spara som favorit; init(ctx), enter(), leave(), render(), redrawMap() |

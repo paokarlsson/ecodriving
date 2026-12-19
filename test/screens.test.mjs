@@ -9,6 +9,7 @@ import * as settings from '../js/screens/settings.js';
 import * as summary from '../js/screens/summary.js';
 import * as overview from '../js/screens/overview.js';
 import * as prefs from '../js/screens/prefs.js';
+import * as obdScreen from '../js/screens/obd.js';
 import * as nav from '../js/ui/nav.js';
 
 test('skärmmodulerna går att importera utan DOM och exporterar init/enter', () => {
@@ -30,6 +31,41 @@ test('skärmmodulerna går att importera utan DOM och exporterar init/enter', ()
     assert.equal(typeof prefs[f], 'function');
     if (f !== 'init') assert.doesNotThrow(() => prefs[f]()); // före init: gör ingenting
   }
+  for (const f of ['init', 'enter', 'renderCard', 'renderLive']) {
+    assert.equal(typeof obdScreen[f], 'function');
+    if (f !== 'init') assert.doesNotThrow(() => obdScreen[f]()); // före init: gör ingenting
+  }
+});
+
+test('obd.protocolName: kända och okända protokoll', () => {
+  assert.equal(obdScreen.protocolName('A6'), 'CAN 11 bit, 500 kbit/s');
+  assert.equal(obdScreen.protocolName(null), '–');
+  assert.equal(obdScreen.protocolName('Z'), 'Z');
+});
+
+test('obd.renderCard: ingen dosa sparad, sedan en sparad dosa (fejkad $)', () => {
+  const el = new Proxy({}, { get: (o, k) => (o[k] ||= { textContent: '', innerHTML: '', hidden: false, checked: false, className: '', classList: { toggle() {} }, style: {}, addEventListener() {} }) });
+  const store = { obd: null };
+  let rows = 0;
+  obdScreen.init({
+    $: id => el[id], esc: s => String(s), store,
+    obdLink: { state: 'off', session: null, device: null, error: null },
+    obd: { last: null, step: null },
+    pickAndConnectObd() {}, renderObdRow: () => rows++,
+  });
+  obdScreen.enter();
+  assert.equal(el['obd-title'].textContent, 'Ingen dosa ansluten');
+  assert.equal(el['obd-connect'].textContent, 'Anslut OBD-dosa');
+  assert.equal(el['obd-forget'].hidden, true);
+  assert.equal(el['obd-live'].hidden, true);
+  assert.equal(rows, 1);
+  store.obd = { name: 'Vgate', auto: true };
+  obdScreen.renderCard();
+  assert.equal(el['obd-title'].textContent, 'Vgate · inte ansluten');
+  assert.equal(el['obd-connect'].textContent, 'Anslut');
+  assert.equal(el['obd-auto'].checked, true);
+  assert.equal(el['obd-forget'].hidden, false);
+  assert.equal(rows, 2);
 });
 
 test('overview.legendExtra: lägsta kurvfart och spann för gränser', () => {
@@ -148,7 +184,7 @@ test('app.js anropar inga modulfunktioner som saknas i importlistan', async () =
   const declared = new Set([...src.matchAll(/(?:function\s*\*?\s*|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)/g)].map(m => m[1]));
   const missing = [];
   for (const mod of ['upload.js', 'anonid.js', 'format.js', 'screens/logs.js', 'screens/privacy.js',
-    'screens/settings.js', 'screens/home.js', 'screens/summary.js', 'screens/overview.js', 'ui/nav.js', 'settingsummary.js', 'wipe.js', 'router.js']) {
+    'screens/settings.js', 'screens/home.js', 'screens/summary.js', 'screens/overview.js', 'screens/obd.js', 'ui/nav.js', 'settingsummary.js', 'wipe.js', 'router.js']) {
     const msrc = fs.readFileSync(new URL(`../js/${mod}`, import.meta.url), 'utf8');
     for (const [, name] of msrc.matchAll(/export\s+(?:async\s+)?(?:function\*?|const|let)\s+([A-Za-z_$][\w$]*)/g)) {
       if (imported.has(name) || declared.has(name)) continue;
