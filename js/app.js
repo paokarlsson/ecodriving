@@ -33,6 +33,7 @@ import {
   resolveTheme, describeVehicle, describeView, truckChip, instrSize, upcoming, timeline, groupMarks, placeLabels, isTruck, isVehicleKind, nextInstr,
   VIEW_OPTIONS, VIEW_LABELS, VEHICLE_KINDS, VEHICLE_NAMES, DEFAULT_PROFILES, THEMES, TRUCK,
   FIELDS, FIELD_IDS, MAX_FIELDS, normalizeFields, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
+  driveLocks,
 } from './profiles.js';
 import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
@@ -605,7 +606,13 @@ function startDrive() {
   startGpsWatch();
   renderObdChip();
   $('d-preview').hidden = !plan.sim;
-  if (plan.sim) { $('d-preview').textContent = `Simulering ${plan.sim.speed}× · håll in ✕ för att avsluta`; startSimFeed(); return; }
+  if (plan.sim) {
+    $('d-preview').textContent = `SIM ${plan.sim.speed}×`;
+    $('d-preview').classList.add('sim-badge');
+    $('d-preview').setAttribute('aria-label', `Simulering ${plan.sim.speed} gånger snabbare. Håll in ✕ för att avsluta.`);
+    startSimFeed();
+    return;
+  }
   autoConnectObd();
   drive.stops.push(watchGps(onDriveObs, e => toast(e.message, true)));
   drive.stops.push(watchCompass(h => { drive.compass = h; drive.raw?.addCompass(Date.now() / 1000, h); }));
@@ -715,6 +722,7 @@ function stopDrive() {
   if (drive.focus) setFocus(false);
   drive.stops.forEach(f => f());
   drive.stops = [];
+  resetDriveLocks();
 }
 
 // ---------- GPS-vakt (UI-02) ----------
@@ -806,7 +814,12 @@ function startSimFeed() {
     onDriveObs(obs);
     if (car.s >= plan.route.length - 2 && car.v < 0.5) clearInterval(timer);
   }, 1000 / plan.sim.speed);
-  drive.stops.push(() => { clearInterval(timer); drive.sim = null; $('d-preview').textContent = 'Förhandsvisning på testväg · ✕ stänger'; $('d-preview').hidden = true; });
+  drive.stops.push(() => { clearInterval(timer); drive.sim = null;
+    $('d-preview').textContent = 'Förhandsvisning på testväg · ✕ stänger';
+    $('d-preview').classList.remove('sim-badge');
+    $('d-preview').removeAttribute('aria-label');
+    $('d-preview').hidden = true;
+  });
 }
 $('set-sim').addEventListener('click', enterSim);
 
@@ -1599,6 +1612,7 @@ function instruction(view) {
 function renderDrive(view, obs = null) {
   drive.lastView = view;
   $('d-speed').textContent = view.paused === 'nogps' ? '–' : kmh(view.v || 0);
+  updateDriveLocks(view.paused === 'nogps' ? null : (view.v || 0) * 3.6);
   if (plan?.free) {
     const secs = Math.max(0, Math.round(Date.now() / 1000 - (drive.free?.startWall ?? Date.now() / 1000)));
     const mm = String(Math.floor(secs / 60)).padStart(2, '0'), ss = String(secs % 60).padStart(2, '0');
@@ -2793,6 +2807,7 @@ function renderInstrDots(cur) {
  */
 function switchInstr(dir) {
   if ($('drive').hidden) return;
+  if (drive.locks?.swipe && !drive.preview) { toast('Stanna för att ändra körvyn', false, 2000); return; }
   const instr = nextInstr(drive.view?.instr || profile().view.instr, dir);
   updateView(v => ({ ...v, instr }), { instr });
   const box = $('d-instr');
@@ -2874,7 +2889,22 @@ function renderEditUi() {
     : '<span class="ed-none">Allt är redan med.</span>';
 }
 
-$('d-edit').addEventListener('click', () => setEditing(!drive.editing));
+/** UI-04: dölj penna och helskärm i fart och stäng pennläget om bilen börjar rulla. */
+function updateDriveLocks(vKmh) {
+  drive.locks = driveLocks(vKmh, { preview: !!drive.preview, prev: drive.locks });
+  $('drive').classList.toggle('moving', drive.locks.edit);
+  if (drive.locks.edit && drive.editing) { setEditing(false); toast('Stanna för att ändra körvyn', false, 2500); }
+}
+/** Låsningen följer inte med till nästa körning eller förhandsvisning. */
+function resetDriveLocks() {
+  drive.locks = null;
+  $('drive').classList.remove('moving');
+}
+
+$('d-edit').addEventListener('click', () => {
+  if (drive.locks?.edit && !drive.editing && !drive.preview) { toast('Stanna för att ändra körvyn'); return; }
+  setEditing(!drive.editing);
+});
 
 /**
  * Helskärm: bara farten och instruktionen syns (övriga delar döljs, men
@@ -2896,6 +2926,7 @@ function setFocus(on) {
   });
 }
 $('d-full').addEventListener('click', () => {
+  if (!drive.focus && drive.locks?.edit && !drive.preview) { toast('Stanna för att ändra körvyn'); return; }
   if (drive.editing) setEditing(false);
   setFocus(!drive.focus);
 });
@@ -3101,6 +3132,10 @@ function previewDrive(p) {
   previewSaved = { plan };
   drive.preview = true;
   drive.previewProfile = p;
+  resetDriveLocks();
+  $('d-preview').textContent = 'Förhandsvisning på testväg · ✕ stänger';
+  $('d-preview').classList.remove('sim-badge');
+  $('d-preview').removeAttribute('aria-label');
   const d = demoData();
   plan = { ...planFromElements(buildRoute(d.coords), d.elements, [], null), dest: { name: 'Testväg (förhandsvisning)' }, free: false };
   applyDriveView(p);
@@ -3131,6 +3166,7 @@ function endPreview(goBack = true) {
   drive.previewProfile = null;
   plan = previewSaved?.plan ?? null;
   previewSaved = null;
+  resetDriveLocks();
   $('d-preview').hidden = true;
   applyTheme();
   if (goBack) back();

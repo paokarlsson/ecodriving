@@ -30,7 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 3 | [UI-04](#ui-04) Lås pennläget och svepet under färd och rensa toppraden | Körvyn | hög | S | 0,35 M | förbättring |
 | 4 | [UI-07](#ui-07) Ta bort taket på ringens storlek och gör helskärm meningsfull | Körvyn | hög | S | 0,3 M | förbättring |
 | 5 | [UI-08](#ui-08) Höj kontrasten för lägesfärger, linjer och ringspår | Genomgående | hög | S | 0,4 M | förbättring |
 | 6 | [UI-09](#ui-09) Läsbar text i körvyn: Jost, golv på 16 px och bort med 'SEDAN' | Körvyn | hög | S | 0,4 M | förbättring |
@@ -83,17 +82,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 **Summa:** ca 47,1 M tokens för hela listan med Ultracode: 27,8 M för hög nytta, 15,7 M för medel och 3,6 M för låg.
 
 ## Nytta hög, insats S
-
-<a id="ui-04"></a>
-### 3. UI-04 Lås pennläget och svepet under färd och rensa toppraden
-
-*Körvyn · nytta hög · insats S · ca 0,35 M tokens · förbättring*
-
-**Problem.** Pennan fungerar i full fart och ger 30 px knappar (⇄, ×), en Lägg till-lista och en vy som skrollar. Det strider mot välkomstskärmens 'rör inte telefonen under körning'. Hela instruktionsytan är också en svepyta, där 50 px räcker för att byta visning, och bytet sparas direkt i fordonets profil. Den som rättar telefonen i hållaren byter alltså visning för gott. Under färd visas fyra lika stora knappar, varav två (helskärm, penna) är inställningar. Simuleringsraden i accentrött ser ut som en varning.
-
-**Förslag.** Över cirka 5 km/h: dölj penna och helskärm och visa bara ljud och ✕, med pennan åtkomlig vid stillastående och i förhandsvisningen. Visa annars toasten 'Stanna för att ändra körvyn'. Lås svepet över cirka 10 km/h, eller spara ett byte först när visningen använts i 30 s. Ersätt simuleringsraden med en neutral bricka 'SIM 10×'.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-04)
 
 <a id="ui-07"></a>
 ### 4. UI-07 Ta bort taket på ringens storlek och gör helskärm meningsfull
@@ -651,3 +639,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 
 - UI-01 Håll ✕ (Avsluta) alltid synlig i körvyns topprad (önskemål 6). Körvyns topprad är ett rutnät med knapparna i en fast högerkolumn, och under 340 px får knapparna en egen rad så att farten syns. Fart och knappar flyttas inte när skyltar kommer och går. Verktygsraden på hem kortar ett långt fordonsnamn med …, så inställningsknappen får plats. Raderna på de andra skärmarna (tillbaka och rubrik) får plats ner till 240 px.
 - UI-02 Visa när GPS:en tystnar i stället för att frysa instruktionen
+- UI-04 Lås pennläget och svepet under färd och rensa toppraden

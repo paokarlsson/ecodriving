@@ -416,3 +416,19 @@ export function removeField(view, i) {
   if (!falt.length) return { ...view, falt: [...DEFAULT_FIELDS], bilvarden: 'av' };
   return { ...view, falt };
 }
+
+/** UI-04: över denna fart döljs penna och helskärm (km/h). */
+export const EDIT_LOCK_KMH = 5;
+/** UI-04: över denna fart byter svep, prickar och pilar inte visning (km/h). */
+export const SWIPE_LOCK_KMH = 10;
+/**
+ * Vad som är låst under färd. vKmh = aktuell fart (null = okänd).
+ * prev = förra resultatet: hysteres på 2 km/h, så att GPS-brus kring gränsen
+ * inte får knapparna att blinka. Förhandsvisningen låses aldrig.
+ */
+export function driveLocks(vKmh, { preview = false, prev = null } = {}) {
+  if (preview) return { edit: false, swipe: false };
+  if (vKmh == null || !Number.isFinite(vKmh)) return prev ?? { edit: false, swipe: false };
+  const lock = (limit, was) => (was ? vKmh > limit - 2 : vKmh > limit);
+  return { edit: lock(EDIT_LOCK_KMH, prev?.edit), swipe: lock(SWIPE_LOCK_KMH, prev?.swipe) };
+}

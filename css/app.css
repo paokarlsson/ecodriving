@@ -371,6 +371,12 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 #d-sound[aria-pressed="true"] .snd-on { display: none; }
 #d-sound[aria-pressed="true"] .snd-off { display: inline; }
 .preview-note { margin: -8px 0 0; font: 500 13px var(--display); color: var(--accent); }
+/* UI-04: i fart visas bara ljud och ✕ */
+#drive.moving #d-full, #drive.moving #d-edit { display: none; }
+/* Neutral simuleringsbricka i stället för en röd rad */
+.preview-note.sim-badge { justify-self: start; align-self: flex-start; width: fit-content; margin: -4px 0 0;
+  padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px;
+  font: 600 12px var(--display); letter-spacing: .06em; color: var(--muted); }
 
 .instr { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
 .instr > * { flex: none; }
