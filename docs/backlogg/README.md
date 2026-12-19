@@ -404,7 +404,7 @@ Hemskärmen är tom vid första start, och ruttöversikten är en karta utan bak
 
 **Medvetet beslut som omprövas.** README.md:121 (och :218): sammanfattningen visar avsiktligt bara sträcka, tid, signaler och bränsle; allt annat finns i loggen.
 
-**Genomfört (sprint).** js/summary.js (signalRows, learnText, compareText, findPrevious) med test/summary.test.mjs; showSummary i js/app.js visar minikartan (drawOverview med marks i js/mapview.js), jämförelsen, inlärningsraden och listan *Signalerna* (index.html #sum-map, #sum-compare, #sum-learn, #sum-signals), plus rutorna sena släpp och bromsvarningar. Signalerna samlas i drive.signalLog (release- och follow-händelserna). **Kvarstår:** knappen *Kör tillbaka*, som kräver ny ruttplanering från målet.
+**Genomfört (sprint).** js/summary.js (signalRows, learnText, compareText, findPrevious) med test/summary.test.mjs; showSummary i js/app.js visar minikartan (drawOverview med marks i js/mapview.js), jämförelsen, inlärningsraden och listan *Signalerna* (index.html #sum-map, #sum-compare, #sum-learn, #sum-signals), plus rutorna sena släpp och bromsvarningar. Signalerna samlas i drive.signalLog (release- och follow-händelserna). Knappen *Kör tillbaka* är genomförd i UI-49 (`backTarget` i js/summary.js, #sum-back i index.html, lyssnaren efter sum-done i js/app.js).
 
 <a id="ui-36"></a>
 ### UI-36 Lägg till 'Mina körningar' och gör loggexporten till en enkel lista

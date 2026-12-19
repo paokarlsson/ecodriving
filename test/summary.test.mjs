@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { signalOutcome, signalRows, learnText, compareText, findPrevious } from '../js/summary.js';
+import { signalOutcome, signalRows, learnText, compareText, findPrevious, backTarget, BACK_NAME } from '../js/summary.js';
 
 test('signalOutcome: följd, sen, missad och ej avgjord', () => {
   assert.equal(signalOutcome({ followed: true }), 'followed');
@@ -63,4 +63,33 @@ test('findPrevious: nyaste körningen till samma mål, inte den aktuella', () =>
   assert.equal(findPrevious(list, null, 'drive-3'), null);
   assert.equal(findPrevious(list, 'Jobbet', 'drive-3'), null);
   assert.equal(findPrevious(undefined, 'Ica', null), null);
+});
+
+test('backTarget (UI-49): startpunkten när körningen hade en rutt', () => {
+  const plan = { apiRoute: { from: { lat: 59.3, lon: 18.0 }, to: { lat: 59.4, lon: 18.1 } } };
+  assert.deepEqual(backTarget(plan), { name: 'Tillbaka till start', lat: 59.3, lon: 18.0, back: true });
+  assert.equal(BACK_NAME, 'Tillbaka till start');
+  // ca 5 km bort: knappen visas
+  assert.ok(backTarget(plan, { lat: 59.345, lon: 18.0 }));
+  // okänd position räknas som okänd
+  assert.ok(backTarget(plan, { lat: null, lon: null }));
+});
+
+test('backTarget (UI-49): ingen knapp utan rutt, i simuleringen eller nära starten', () => {
+  const from = { lat: 59.3, lon: 18.0 };
+  assert.equal(backTarget(null), null);
+  assert.equal(backTarget({}), null);
+  assert.equal(backTarget({ free: true, apiRoute: { from } }), null);
+  assert.equal(backTarget({ sim: { id: 'x' }, apiRoute: { from } }), null);
+  assert.equal(backTarget({ preview: true, apiRoute: { from } }), null);
+  assert.equal(backTarget({ apiRoute: { from: { lat: NaN, lon: 18 } } }), null);
+  // ca 50 m från starten
+  assert.equal(backTarget({ apiRoute: { from } }, { lat: 59.30045, lon: 18.0 }), null);
+});
+
+test('backTarget (UI-49): körningens start (origin) gäller även efter omplanerad rutt', () => {
+  // Omplaneringen skriver om apiRoute.from till platsen där bilen lämnade rutten
+  const plan = { origin: { lat: 59.3, lon: 18.0 }, apiRoute: { from: { lat: 59.4, lon: 18.2 } } };
+  assert.deepEqual(backTarget(plan), { name: BACK_NAME, lat: 59.3, lon: 18.0, back: true });
+  assert.equal(backTarget(plan, { lat: 59.30045, lon: 18.0 }), null);
 });

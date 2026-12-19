@@ -43,7 +43,7 @@ import {
 import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
 import { parseDemoParams } from './demohook.js';
-import { signalRows, learnText, compareText, findPrevious } from './summary.js';
+import { signalRows, learnText, compareText, findPrevious, backTarget } from './summary.js';
 import { instruction as buildInstruction, instrLine, instrSub, blockText, describeTarget, targetKmh } from './drive/instruction.js';
 import { instrPart, partVisibility, miniMapOn, EDIT_TARGETS, partName, thumbMods } from './drive/parts.js';
 import { RealCar, seededRandom } from './sim.js';
@@ -510,7 +510,8 @@ const TRIP_MAX_AGE = 12 * 3600 * 1000;
 
 function rememberTrip(dest) {
   store.lastTrip = { dest: dest ? { name: dest.name, lat: dest.lat, lon: dest.lon } : null, stage: 'overview', at: Date.now() };
-  if (dest) {
+  // UI-49: returresan ("Tillbaka till start") hamnar inte i Senaste, raden vore tvetydig
+  if (dest && !dest.back) {
     store.recents = [{ name: dest.name, lat: dest.lat, lon: dest.lon }, ...store.recents.filter(r => r.name !== dest.name)];
   }
 }
@@ -575,7 +576,8 @@ async function loadRoute(dest) {
     const p = await prepare(r.coords, null, (text, prog) => steps('roaddata', prog),
       full => applyFullPlan(full.route, full));
     if (!live()) return;
-    plan = { dest, ...p, duration: r.duration,
+    // origin = körningens startpunkt; ligger kvar när rutten planeras om (UI-49)
+    plan = { dest, ...p, duration: r.duration, origin: { lat: here.lat, lon: here.lon },
       apiRoute: { from: { lat: here.lat, lon: here.lon }, to: { lat: dest.lat, lon: dest.lon }, distance: r.distance, duration: r.duration, coords: r.coords } };
     ovPre = null;
     renderOverview();
@@ -625,7 +627,7 @@ function renderOverview() {
   $('ov-warn').hidden = !w.length;
   $('ov-start').disabled = false;
   $('ov-start').textContent = plan.sim ? `Starta simulering (${plan.sim.speed}×)` : 'Starta';
-  $('ov-fav').hidden = !!plan.sim || store.favorites.some(f => f.name === dest.name);
+  $('ov-fav').hidden = !!plan.sim || !!dest.back || store.favorites.some(f => f.name === dest.name);
   renderBackgroundStatus();
   requestAnimationFrame(() => { drawOverview($('ov-map'), route, targets, plan.curves); renderOverviewEnvelope(); });
 }
@@ -2249,6 +2251,7 @@ if ('ResizeObserver' in window) new ResizeObserver(() => sizeInstr()).observe($(
  * samma mål och en rad per signal (js/summary.js). Resten finns i den exporterade loggen.
  */
 let sumMap = null; // {route, marks}: minikartan, ritas om vid resize
+let sumBack = null; // UI-49: målet för "Kör tillbaka" (startpunkten), eller null
 function showSummary(st, arrived = false, logId = null) {
   const secs = st.endT != null && st.startT != null ? st.endT - st.startT : null;
   const mins = secs != null ? Math.max(0, Math.round(secs / 60)) : null;
@@ -2284,8 +2287,9 @@ function showSummary(st, arrived = false, logId = null) {
   const lt = learnText(drive.coastUsed ?? 0, !!plan?.sim);
   $('sum-learn').hidden = !lt;
   $('sum-learn').textContent = lt || '';
-  // Jämförelse med förra körningen till samma mål (inte fri körning eller simulering)
-  const destName = plan?.free ? null : drive.log?.meta?.dest?.name;
+  // Jämförelse med förra körningen till samma mål (inte fri körning, simulering
+  // eller "Tillbaka till start", vars namn är detsamma för alla startpunkter)
+  const destName = plan?.free || plan?.dest?.back ? null : drive.log?.meta?.dest?.name;
   const prev = findPrevious(logStore.list(), destName, logId);
   const ct = compareText(st, prev ? logStore.load(prev.id)?.stats ?? null : null);
   $('sum-compare').hidden = !ct;
@@ -2293,6 +2297,10 @@ function showSummary(st, arrived = false, logId = null) {
   const showMap = !!plan?.route && !free && sigs.length > 0;
   $('sum-map').hidden = !showMap;
   $('sum-map-key').hidden = !showMap;
+  // UI-49: "Kör tillbaka" när körningen hade en rutt och startpunkten är känd
+  const lo = drive.lastObs;
+  sumBack = backTarget(plan, lo ? { lat: lo.lat, lon: lo.lon } : null);
+  $('sum-back').hidden = !sumBack;
   resetTo('home');
   show('summary');
   // Kartan ritas när canvasen syns och har fått sin storlek
@@ -2303,6 +2311,14 @@ function showSummary(st, arrived = false, logId = null) {
 }
 
 $('sum-done').addEventListener('click', () => resetTo('home'));
+// UI-49: planera rutten från nuvarande position till startpunkten och öppna översikten
+$('sum-back').addEventListener('click', () => {
+  const d = sumBack;
+  if (!d) return;
+  sumBack = null;
+  resetTo('home');
+  planRoute(d);
+});
 
 // Frivillig delning av körningen som just slutade. Kortet förklarar vad som
 // skickas, så knappen räcker som svar och ingen extra fråga visas.

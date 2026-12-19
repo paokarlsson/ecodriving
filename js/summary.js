@@ -2,6 +2,8 @@
 // släpp-signal, inlärningen och jämförelsen med förra körningen till samma mål.
 // Rena funktioner utan DOM, så att de kan testas.
 
+import { haversine } from './geo.js';
+
 /** Utfall per signal: 'followed' | 'late' | 'missed' | 'open' */
 export function signalOutcome(sig) {
   if (sig.followed === true) return sig.late ? 'late' : 'followed';
@@ -49,4 +51,25 @@ export function compareText(cur, prev) {
 export function findPrevious(list, destName, currentId) {
   if (!destName) return null;
   return (list || []).find(e => e.id !== currentId && e.kind === 'drive' && e.title === destName) || null;
+}
+
+// UI-49: knappen "Kör tillbaka" planerar en rutt till körningens startpunkt.
+export const BACK_NAME = 'Tillbaka till start';
+export const BACK_MIN_M = 200; // närmare än så: ingen poäng att köra tillbaka
+
+const isPos = p => !!p && Number.isFinite(p.lat) && Number.isFinite(p.lon);
+
+/**
+ * Startpunkten att köra tillbaka till, eller null. plan = körningens plan
+ * (startpunkten i plan.origin, som ligger kvar när rutten planeras om; äldre
+ * planer utan origin faller tillbaka på plan.apiRoute.from), here = {lat, lon} | null (senaste GPS).
+ * Ingen knapp vid fri körning, simulering, förhandsvisning, okänd start eller
+ * när man redan är närmare startpunkten än BACK_MIN_M.
+ */
+export function backTarget(plan, here = null) {
+  if (!plan || plan.free || plan.sim || plan.preview) return null;
+  const f = isPos(plan.origin) ? plan.origin : plan.apiRoute?.from;
+  if (!isPos(f)) return null;
+  if (isPos(here) && haversine(here.lat, here.lon, f.lat, f.lon) < BACK_MIN_M) return null;
+  return { name: BACK_NAME, lat: f.lat, lon: f.lon, back: true };
 }

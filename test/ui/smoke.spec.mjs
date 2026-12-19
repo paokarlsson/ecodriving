@@ -104,10 +104,13 @@ describe('UI-röktester', () => {
       rows: document.querySelectorAll('#sum-signal-list li').length,
       mapHidden: document.getElementById('sum-map').hidden,
       keyHidden: document.getElementById('sum-map-key').hidden,
+      backHidden: document.getElementById('sum-back').hidden,
     }));
     assert.equal(s.learnHidden, true);
     assert.equal(s.mapHidden, s.rows === 0);
     assert.equal(s.keyHidden, s.mapHidden);
+    // UI-49: ingen "Kör tillbaka" efter en simulering
+    assert.equal(s.backHidden, true);
     assert.deepEqual(errors, []);
     await ctx.close();
   });
