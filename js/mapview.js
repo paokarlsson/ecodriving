@@ -4,17 +4,9 @@
 /** Kurvor snävare än så här får radien utskriven på kartan (m). */
 export const TIGHT_RADIUS = 100;
 
-// Teak & Terrakotta: lera för ljus och stopp, senap för väjning, teak för
-// rondell, oliv för kurvor och bläckbrunt för gränser.
-export const KIND_COLOR = {
-  traffic_signals: '#8A8278', stop: '#C4562F', give_way: '#D6A029',
-  roundabout: '#8C5A36', curve: '#4F5D36', limit: '#5B4A38', end: '#CDBB9C',
-};
-
-function css(name, fallback) {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return v || fallback;
-}
+// Färger ur CSS-variablerna (UI-35): måltyperna är --kind-* per tema, skyltarna --sign-*.
+import { tok, kindColor, KIND_VAR } from './theme.js';
+export { KIND_VAR };
 
 function setup(canvas) {
   const dpr = window.devicePixelRatio || 1;
@@ -45,7 +37,7 @@ export function drawOverview(canvas, route, targets, curves = null, marks = null
   const sc = Math.min((w - 2 * pad) / Math.max(1, maxX - minX), (h - 2 * pad) / Math.max(1, maxY - minY));
   const ox = (w - (maxX - minX) * sc) / 2, oy = (h - (maxY - minY) * sc) / 2;
   const P = (x, y) => [ox + (x - minX) * sc, h - (oy + (y - minY) * sc)];
-  drawRoute(g, route, P, 0, route.n - 1, css('--route', '#4a5568'), 5);
+  drawRoute(g, route, P, 0, route.n - 1, tok('--route'), 5);
   drawTargets(g, route, targets, P);
   // Radien för snäva kurvor. Etiketter som skulle hamna på varandra hoppas
   // över, snävast kurva först så att den viktigaste syns.
@@ -61,17 +53,17 @@ export function drawOverview(canvas, route, targets, curves = null, marks = null
   if (marks) {
     // I sammanfattningen får start (ring) och mål (kvadrat) egna former, så att
     // de inte förväxlas med de runda signalprickarna
-    ring(g, sx, sy, 7, css('--accent', '#9C3B1B'), css('--bg', '#F4EDE1'));
-    square(g, ex, ey, 7, css('--fg', '#241C14'), css('--bg', '#F4EDE1'));
+    ring(g, sx, sy, 7, tok('--accent'), tok('--bg'));
+    square(g, ex, ey, 7, tok('--fg'), tok('--bg'));
   } else {
-    dot(g, sx, sy, 7, css('--accent', '#9C3B1B'), css('--bg', '#F4EDE1'));
-    dot(g, ex, ey, 7, css('--fg', '#241C14'), css('--bg', '#F4EDE1'));
+    dot(g, sx, sy, 7, tok('--accent'), tok('--bg'));
+    dot(g, ex, ey, 7, tok('--fg'), tok('--bg'));
   }
   if (marks?.length) {
-    const col = { followed: css('--state-rulla', '#2E353B'), late: css('--state-snart', '#8A6410'), missed: css('--state-over', '#C4562F'), open: css('--muted', '#8a8070') };
+    const col = { followed: tok('--state-rulla'), late: tok('--state-snart'), missed: tok('--state-over'), open: tok('--muted') };
     for (const m of marks) {
       const [x, y] = P(...xyAtIndex(route, m.s));
-      dot(g, x, y, 6, col[m.outcome] || col.open, css('--bg', '#F4EDE1'));
+      dot(g, x, y, 6, col[m.outcome] || col.open, tok('--bg'));
     }
   }
 }
@@ -101,7 +93,7 @@ export function drawDrive(canvas, route, targets, s, headingDeg, { limits = null
     const far = viewMeters * 1.5;
     const toP = p => { const [x, y] = route.proj.toXY(p.lat, p.lon); return [x, y]; };
     g.lineCap = 'round'; g.lineJoin = 'round';
-    g.strokeStyle = css('--line', '#dfe3df');
+    g.strokeStyle = tok('--line');
     g.lineWidth = 7;
     g.beginPath();
     for (const way of free.roads || []) {
@@ -113,7 +105,7 @@ export function drawDrive(canvas, route, targets, s, headingDeg, { limits = null
     }
     g.stroke();
     if (free.trail && free.trail.length > 1) {
-      g.strokeStyle = css('--release', '#C4562F');
+      g.strokeStyle = tok('--release');
       g.lineWidth = 5;
       g.beginPath();
       free.trail.forEach((p, k) => { const [a, b] = P(...toP(p)); if (k) g.lineTo(a, b); else g.moveTo(a, b); });
@@ -121,12 +113,12 @@ export function drawDrive(canvas, route, targets, s, headingDeg, { limits = null
     }
     if (free.horizon) {
       g.setLineDash([10, 8]);
-      drawRoute(g, route, P, i, end, css('--route', '#4a5568'), 5);
+      drawRoute(g, route, P, i, end, tok('--route'), 5);
       g.setLineDash([]);
     }
   } else {
-    drawRoute(g, route, P, back, i, css('--route-done', '#a0aec0'), 9);
-    drawRoute(g, route, P, i, end, css('--route', '#4a5568'), 9);
+    drawRoute(g, route, P, back, i, tok('--route-done'), 9);
+    drawRoute(g, route, P, i, end, tok('--route'), 9);
   }
   drawTargets(g, route, targets.filter(t => t.s >= s && t.s - s < viewMeters * 1.2), P);
   const ahead = t => t >= s - 20 && t - s < viewMeters;
@@ -149,8 +141,8 @@ export function drawDrive(canvas, route, targets, s, headingDeg, { limits = null
   // Bilen
   g.save();
   g.translate(px, py);
-  g.fillStyle = css('--fg', '#241C14');
-  g.strokeStyle = css('--bg', '#F4EDE1');
+  g.fillStyle = tok('--fg');
+  g.strokeStyle = tok('--bg');
   g.lineWidth = 2;
   g.beginPath();
   g.moveTo(0, -12); g.lineTo(9, 10); g.lineTo(0, 5); g.lineTo(-9, 10); g.closePath();
@@ -177,7 +169,7 @@ function drawTargets(g, route, targets, P) {
     if (t.kind === 'end') continue;
     const i = Math.min(route.n - 1, Math.round(t.s / route.step));
     const [x, y] = P(route.X[i], route.Y[i]);
-    dot(g, x, y, 6, KIND_COLOR[t.kind] || '#666', '#F4EDE1');
+    dot(g, x, y, 6, kindColor(t.kind), tok('--bg'));
   }
 }
 
@@ -210,12 +202,12 @@ function xyAtIndex(route, s) {
 function limitSign(g, x, y, kmh) {
   g.beginPath();
   g.arc(x, y, 14, 0, Math.PI * 2);
-  g.fillStyle = '#F4EDE1';
+  g.fillStyle = tok('--sign-bg');
   g.fill();
   g.lineWidth = 4;
-  g.strokeStyle = '#C4562F';
+  g.strokeStyle = tok('--sign-ring');
   g.stroke();
-  g.fillStyle = '#241C14';
+  g.fillStyle = tok('--sign-ink');
   g.font = '600 12px Jost, system-ui, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -224,14 +216,14 @@ function limitSign(g, x, y, kmh) {
 
 function curveSign(g, x, y, kmh) {
   const w = 30, h = 22;
-  g.fillStyle = '#D6A029';
-  g.strokeStyle = '#241C14';
+  g.fillStyle = tok('--sign-yellow');
+  g.strokeStyle = tok('--sign-ink');
   g.lineWidth = 1.5;
   g.beginPath();
   g.roundRect ? g.roundRect(x - w / 2, y - h / 2, w, h, 4) : g.rect(x - w / 2, y - h / 2, w, h);
   g.fill();
   g.stroke();
-  g.fillStyle = '#241C14';
+  g.fillStyle = tok('--sign-ink');
   g.font = '600 12px Jost, system-ui, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -273,7 +265,7 @@ function pill(g, b, text) {
   g.beginPath();
   g.roundRect ? g.roundRect(b.x, b.y, b.w, b.h, b.h / 2) : g.rect(b.x, b.y, b.w, b.h);
   g.fill();
-  g.fillStyle = '#F4EDE1';
+  g.fillStyle = tok('--c-paper');
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(text, b.x + b.w / 2, b.y + b.h / 2 + 0.5);

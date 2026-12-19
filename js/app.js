@@ -1,4 +1,5 @@
 // Bromsfri körning – appens vyer och flöden.
+import { tok } from './theme.js';
 import { haversine, angleDiff, headingXY } from './geo.js';
 import { store, osmCache, netCache } from './store.js';
 import { getRoute, elevations, ApiError } from './api.js';
@@ -1803,7 +1804,7 @@ function applyTheme() {
   const t = resolveTheme(hookTema || store.theme, darkMq.matches);
   if (document.documentElement.dataset.theme !== t) {
     document.documentElement.dataset.theme = t;
-    document.querySelector('meta[name="theme-color"]').content = t === 'dark' ? '#241C14' : '#F4EDE1';
+    document.querySelector('meta[name="theme-color"]').content = tok('--bg');
     driveUi.gfieldKey = null;
   }
 }

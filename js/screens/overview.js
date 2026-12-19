@@ -3,7 +3,7 @@
 import { fmtDist, signalCountText, routeErrorText, overviewSteps } from '../format.js';
 import { buildRoute } from '../route.js';
 import { countKinds, kindLabel } from '../osm.js';
-import { drawOverview, KIND_COLOR } from '../mapview.js';
+import { drawOverview, KIND_VAR } from '../mapview.js';
 import { drawEnvelope } from '../speedgraph.js';
 
 let ctx = null;
@@ -129,7 +129,7 @@ export function render() {
   if (ns) c.traffic_signals = ns;
   const order = ['traffic_signals', 'roundabout', 'curve', 'limit', 'give_way', 'stop'];
   $('ov-counts').innerHTML = order.filter(k => c[k]).map(k =>
-    `<li><i style="background:${KIND_COLOR[k]}"></i>${k === 'traffic_signals'
+    `<li><i style="background:var(${KIND_VAR[k]})"></i>${k === 'traffic_signals'
       ? esc(signalCountText(ns))
       : `${c[k]} ${esc(c[k] > 1 ? PLURAL[k] : kindLabel(k))}${esc(legendExtra(k, plan))}`}</li>`).join('');
   // UI-26: täckningen visas bara som varning under 60 % (warnings, prepare i app.js), inte som ruta

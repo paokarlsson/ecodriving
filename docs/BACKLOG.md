@@ -29,7 +29,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 38 | [UI-35](#ui-35) Samla färger, textstorlekar och mått i tokens, även i canvas | Kod | medel | M | 1 M | teknisk skuld |
 | 39 | [UI-36](#ui-36) Lägg till 'Mina körningar' och gör loggexporten till en enkel lista | Hem och sök | medel | M | 1,25 M | ny funktion |
 | 40 | [B-02](#b-02) OBD-dosan ansluter av sig själv | OBD | medel | M | 1 M | förbättring |
 | 41 | [UI-39](#ui-39) Gör ljudet pålitligt och låt släpp-signalen gå före andra meddelanden | Genomgående | medel | M | 0,75 M | förbättring |
@@ -44,20 +43,9 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 
-**Summa:** ca 15,65 M tokens för de 14 punkter som är kvar, med Ultracode: 12 M för medel nytta, 3,65 M för låg nytta.
+**Summa:** ca 14,65 M tokens för de 13 punkter som är kvar, med Ultracode: 11 M för medel nytta, 3,65 M för låg nytta.
 
 ## Nytta medel, insats M
-
-<a id="ui-35"></a>
-### 38. UI-35 Samla färger, textstorlekar och mått i tokens, även i canvas
-
-*Kod · nytta medel · insats M · ca 1 M tokens · teknisk skuld*
-
-**Problem.** CSS:en har 61 hex-värden, varav flera utanför :root, 23 textstorlekar, sju radier och 516 px-värden mot 11 rem. mapview.js har 28 hårdkodade färger från ljust tema (KIND_COLOR syns fel i mörk ruttöversikt), och speedgraph.js har en gammal blå reservpalett. --radius, --warn-bg och --zone-yellow används aldrig. Följden blir att mörkt tema och omdesignen i UI-08 och UI-19 missar ställen.
-
-**Förslag.** Inför en typskala (--fs-*), en avståndsskala och tre radier, med rem för text. Lägg alla canvasfärger i en gemensam theme() som läser tokens, och ge kartans måltyper tokens per tema. Ta bort de oanvända variablerna, och lägg till en stylelint-regel mot hex utanför :root.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-35)
 
 <a id="ui-36"></a>
 ### 39. UI-36 Lägg till 'Mina körningar' och gör loggexporten till en enkel lista
@@ -258,3 +246,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-15 Flytta toasten från knapparna och ge fel en åtgärd
 - UI-34 Gemensamma UI-komponenter för listrader, tomlägen och val (choiceGroup, emptyState, confirmButton, listRow för sökträffarna; gemensam CSS .list-row/.choice och resterande listrader är kvar i UI-34b)
 - UI-34b Gemensam CSS för rader och val (.list-row/.choice) och resterande listrader
+- UI-35 Samla färger, textstorlekar och mått i tokens, även i canvas

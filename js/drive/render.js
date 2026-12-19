@@ -17,6 +17,7 @@ import { instrSize, bigLayout, upcoming, nextAfter, timeline, groupMarks, placeL
 import { engineBraking } from '../obd.js';
 import { driveState } from '../drivestate.js';
 import { updateDriveLocks, renderEditUi } from './edit.js';   // edit.js har inga sidoeffekter och importerar inte render.js
+import { tok } from '../theme.js';
 
 let ctx = null;
 let driveSession = null, driveUi = null;   // UI-33: körningens och körvyns tillstånd i app.js; byts aldrig ut
@@ -401,7 +402,7 @@ function drawGrade(view) {
   let lo = Math.min(...pts.map(p => p[1])), hi = Math.max(...pts.map(p => p[1]));
   if (hi - lo < 20) { const m = (hi + lo) / 2; lo = m - 10; hi = m + 10; }
   const X = x => (x - s0) / range * w, Y = e => 8 + (1 - (e - lo) / (hi - lo)) * (h - 14);
-  const col = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const col = tok;
   g.beginPath(); g.moveTo(0, h);
   for (const [x, e] of pts) g.lineTo(X(x), Y(e));
   g.lineTo(X(end), h); g.closePath();
