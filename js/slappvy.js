@@ -5,6 +5,7 @@
 //  - slappljus: lamprad som räknar ner de sista 8 s och sedan blir vattenpass
 // slappFas är ren logik (testas i Node); ritningen behöver en canvas.
 import { profileAt } from './speedgraph.js';
+import { modeToColor } from './drivestate.js';
 
 export const SLAPP_KINDS = Object.freeze(['matare', 'zonkurva', 'slappljus']);
 
@@ -18,10 +19,12 @@ const WORDS = {
   gas: 'Gasa', snart: 'Snart', slapp: 'Släpp nu', rulla: 'Rulla', over: 'För fort',
   bromsa: 'Bromsa', under: 'Under kurvan', fri: 'Fri väg', paus: 'Pausad', framme: 'Framme',
 };
-// Färg per fas, som CSS-variabel: oliv gasa, senap snart, lera släpp, teak rulla
+// Färg per fas, som CSS-variabel, samma lägesfärger som resten av körvyn (UI-19):
+// oliv gasa, senap snart, lera släpp och för fort, grafit rulla
 const COLORS = {
-  gas: '--free', snart: '--approach', slapp: '--release', rulla: '--paused', over: '--danger',
-  bromsa: '--danger', under: '--approach', fri: '--muted', paus: '--muted', framme: '--muted',
+  gas: modeToColor('fri'), snart: modeToColor('snart'), slapp: modeToColor('slapp'), rulla: modeToColor('rulla'),
+  over: modeToColor('over'), bromsa: modeToColor('over'), under: modeToColor('snart'),
+  fri: '--muted', paus: modeToColor('paus'), framme: modeToColor('framme'),
 };
 
 /**
@@ -80,7 +83,8 @@ const rootScale = () => { try { return (parseFloat(getComputedStyle(document.doc
 /** Canvastypsnitt: minst 14 px, skalat efter telefonens textstorlek (UI-09). */
 export const canvasFont = (w, px) => `${w} ${Math.round(Math.max(14, px) * rootScale())}px Jost, system-ui, sans-serif`;
 const FONT = canvasFont;
-const KEYVAR = { free: '--free', approach: '--approach', release: '--release', paused: '--paused', danger: '--danger' };
+/** Lampornas färg: samma lägesfärger som övriga körvyn (UI-19). Mittlamporna (rulla) är grafit. */
+export const KEYVAR = Object.freeze({ free: modeToColor('fri'), approach: modeToColor('snart'), release: modeToColor('slapp'), paused: modeToColor('rulla'), danger: modeToColor('over') });
 
 function withAlpha(g, a, fn) { g.globalAlpha = a; fn(); g.globalAlpha = 1; }
 
@@ -102,7 +106,7 @@ function bar(g, w, h, d, c) {
   const r0 = Math.max(d.s, d.releaseS), t = d.target.s;
   g.fillStyle = c.line; g.beginPath(); g.roundRect(L, y, w - L - R, bh, 6); g.fill();
   if (r0 > d.s) { g.fillStyle = c.free; g.beginPath(); g.roundRect(X(d.s), y, X(r0) - X(d.s), bh, [6, 0, 0, 6]); g.fill(); }
-  if (t > r0) { g.fillStyle = c.release; g.beginPath(); g.roundRect(X(r0), y, X(t) - X(r0), bh, r0 > d.s ? [0, 6, 6, 0] : 6); g.fill(); }
+  if (t > r0) { g.fillStyle = c.rulla; g.beginPath(); g.roundRect(X(r0), y, X(t) - X(r0), bh, r0 > d.s ? [0, 6, 6, 0] : 6); g.fill(); }
   g.font = FONT(600, 12); g.fillStyle = c.muted; g.textAlign = 'center';
   if (X(r0) - X(d.s) > 40) g.fillText('gasa', (X(d.s) + X(r0)) / 2, y + bh + 17);
   if (X(t) - X(r0) > 40) g.fillText('rulla', (X(r0) + X(t)) / 2, y + bh + 17);
@@ -134,7 +138,7 @@ function drawMatare(g, w, h, d, f, c) {
   if (pk != null) {
     const ap = A(pk);
     g.save(); g.translate(cx + Math.cos(ap) * (r + 13), cy + Math.sin(ap) * (r + 13)); g.rotate(ap + Math.PI / 2);
-    g.fillStyle = c.release; g.beginPath(); g.moveTo(0, 14); g.lineTo(-11, -6); g.lineTo(11, -6); g.closePath(); g.fill(); g.restore();
+    g.fillStyle = c.rulla; g.beginPath(); g.moveTo(0, 14); g.lineTo(-11, -6); g.lineTo(11, -6); g.closePath(); g.fill(); g.restore();
   }
   if (known) {
     const av = A(vk);
@@ -189,7 +193,7 @@ function drawZonkurva(g, w, h, d, f, c) {
     g.fillStyle = c.release; g.font = FONT(600, 11); g.fillText('släpp', X(d.releaseS), h - 7);
   }
   g.save(); g.beginPath(); g.rect(L, T - 10, w - L - R, h - T + 10); g.clip();
-  g.strokeStyle = c.release; g.lineWidth = 4; g.lineJoin = 'round';
+  g.strokeStyle = c.rulla; g.lineWidth = 4; g.lineJoin = 'round';
   g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke();
   const hist = (d.hist || []).filter(p => p[0] >= x0 - 10);
   if (hist.length > 1) {
@@ -256,8 +260,8 @@ function paint(canvas) {
   const f = slappFas(d);
   const c = {
     fg: css('--fg', '#241C14'), muted: css('--muted', '#5B4A38'), line: css('--line', '#CDBB9C'),
-    bg: css('--bg', '#F4EDE1'), surface: css('--surface', '#E7D9C2'), free: css('--free', '#4F5D36'),
-    release: css('--release', '#C4562F'), danger: css('--danger', '#9C3B1B'), phase: css(f.color, '#5B4A38'),
+    bg: css('--bg', '#F4EDE1'), surface: css('--surface', '#E7D9C2'), free: css('--state-fri', '#4F5D36'),
+    release: css('--state-slapp', '#C4562F'), rulla: css('--state-rulla', '#2E353B'), danger: css('--state-over', '#C4562F'), phase: css(f.color, '#5B4A38'),
   };
   const blinking = kind === 'slappljus' && lights(f).blink;
   const on = !blinking || Math.floor(performance.now() / 170) % 2 === 0;

@@ -30,8 +30,8 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 19 | [UI-19](#ui-19) Inför ett eget färgsystem för körlägena, skilt från accenten och lika i alla visningar | Körvyn | hög | M | 1,5 M | omtag |
 | 20 | [UI-20](#ui-20) Skilj på 'inget framför' och 'vet inte': okänd gräns, saknad vägdata och trafikljus | Körvyn | hög | M | 1,25 M | förbättring |
+| 20b | [UI-47](#ui-47) Ringen i Rullar som avvikelsemätare: för fort eller rätt fart mot rullkurvan | Körvyn | hög | S | 0,4 M | förbättring |
 | 21 | [UI-21](#ui-21) Samla körvyns delar i ett register | Kod | hög | M | 1,25 M | teknisk skuld |
 | 22 | [UI-22](#ui-22) Bryt ut instruction() till en ren, testad modul | Kod | hög | M | 1 M | teknisk skuld |
 | 23 | [UI-23](#ui-23) Färre instruktionsvisningar med ett gemensamt språk | Körvyn | hög | M | 1,5 M | omtag |
@@ -68,17 +68,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 ## Nytta hög, insats M
 
-<a id="ui-19"></a>
-### 19. UI-19 Inför ett eget färgsystem för körlägena, skilt från accenten och lika i alla visningar
-
-*Körvyn · nytta hög · insats M · ca 1,5 M tokens · omtag*
-
-**Problem.** Lera betyder nästan allt: för hög fart (fartsiffran), Släpp nu, Rullar, gränsskyltens kant och aktiv prick. Släpp mot rulla har bara 1,30:1. I ljust tema är --danger samma färg som --accent (primärknapparna). I mörkt tema är --accent samma senap som 'snart', så 'Släpp nu' blir senapsgul. Släpp om har senapsgul ring men lerröd rubrik. Varje visning har dessutom eget färgspråk: blocket fylls med accent, tidslinje- och kartkorten är neutrala, och släppvyerna har en egen tabell där 'rulla' är teak. För hög fart signaleras bara med färg.
-
-**Förslag.** Definiera --state-fri, --state-snart, --state-slapp, --state-rulla och --state-over per tema. Krav: ingen av dem är --accent, och varje par skiljer sig i både kulör och ljushet (minst 1,8:1). Låt rulla bli en lugn ton (oliv eller grafit), eftersom rullning är det goda läget, och lera bara gälla 'släpp' eller 'för fort'. En gemensam modeToColor() och data-mode används av alla visningar. Komplettera för hög fart med form ('+9' eller en ram runt farten). Paletten i Stil A kan stå kvar, men rollerna görs om. Rest från UI-05: låt ringen i Rullar bli en avvikelsemätare (för fort eller rätt fart mot rullkurvan) i stället för en fylld ring.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-19)
-
 <a id="ui-20"></a>
 ### 20. UI-20 Skilj på 'inget framför' och 'vet inte': okänd gräns, saknad vägdata och trafikljus
 
@@ -89,6 +78,15 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-19)
 **Förslag.** Visa en grå gränsskylt med '?' när gränsen är okänd. Saknas vägdata framför: 'Fri väg · bara kurvor kända här' och en liten laddningsprick medan hämtningen pågår, sedan en kort bricka 'Vägdata klar'. Visa trafikljus som neutrala markörer utan signal: 'Trafikljus om 300 m – räknas som grönt'. I översikten visas 'N trafikljus (räknas som gröna)'.
 
 Bevis: [backlogg/README.md](backlogg/README.md#ui-20)
+
+<a id="ui-47"></a>
+### 20b. UI-47 Ringen i Rullar som avvikelsemätare: för fort eller rätt fart mot rullkurvan
+
+*Körvyn · nytta hög · insats S · ca 0,4 M tokens · förbättring*
+
+**Problem.** Rest från UI-05 och UI-19. Under rullningen är ringen helt fylld i --state-rulla och säger inget om hur det går. Föraren ser inte om farten följer rullkurvan mot målet eller ligger för högt, förrän brickan 'X km/h för fort för rullning' kommer.
+
+**Förslag.** Låt ringen i Rullar visa avvikelsen från rullkurvan (slappvy.js räknar redan dev): fylld i --state-rulla när farten ligger på kurvan, och en båge eller markering i --state-over som växer med överskottet. Ingen ny förloppsbåge. Samma avvikelse i Block (förloppsraden) och i rösten bara via brickan från UI-06. Enhetstest för mappningen dev → ringens läge, och en demolägesbild för 'för fort'.
 
 <a id="ui-21"></a>
 ### 21. UI-21 Samla körvyns delar i ett register
@@ -465,9 +463,10 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-14 Låt inte sökningen misslyckas tyst och visa när nätet saknas
 - UI-27 Prova en simulerad körning på den tomma hemskärmen
 - UI-03 Bakåtgesten följer webbläsarens historik (utom enter/leave för alla skärmar, som flyttats till UI-33)
-- UI-05 Gör kommandot störst vid släppet och låt siffran bara betyda en sak (utom att ringen blir avvikelsemätare för fort/rätt: ringen är fylld under rullningen, flyttad till UI-19)
+- UI-05 Gör kommandot störst vid släppet och låt siffran bara betyda en sak (utom att ringen blir avvikelsemätare för fort/rätt: ringen är fylld under rullningen; flyttad till UI-47)
 - B-01 Tid i stället för sträcka till släppet
 - UI-06 Ge 'broms kan behövas' ett eget element och ett skäl
 - UI-16 Lägg ett skärmbildsskript och fasta UI-tillstånd i repot (mockat nät för sök, översikt och sammanfattning flyttat till UI-17)
 - UI-17 Kör UI-röktester i CI, visuell jämförelse och mockat nät i skärmbilderna
 - UI-18 Låt körvyn reagera på vad föraren gör: 'Släpp nu' tills släppt och kvitto på varje signal
+- UI-19 Eget färgsystem för körlägena, skilt från accenten och lika i alla visningar (avvikelsemätaren i Rullar från UI-05 är flyttad till UI-47)

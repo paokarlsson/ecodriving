@@ -39,6 +39,14 @@
   --control-line: #857358; /* kanter på knappar, piller, fält och prickar (--line bara för avdelare) */
   --zone-green: #4F5D36;
   --zone-yellow: #D6A029;
+  /* UI-19: körlägenas eget färgsystem, skilt från --accent (knappar). Släpp mot rulla
+     och snart mot rulla minst 1,8:1; släpp mot snart skiljs med kulör och form. */
+  --state-fri: #4F5D36;    /* oliv */
+  --state-snart: #8A6410;  /* djup senap */
+  --state-slapp: #C4562F;  /* lera, bara släpp och för fort */
+  --state-rulla: #2E353B;  /* grafit: lugnt, det goda läget */
+  --state-over: #C4562F;   /* som släpp, kompletteras med form (ram och +N) */
+  --on-state: #F4EDE1;
   --display: 'Jost', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
   --text: 'Newsreader', Georgia, 'Times New Roman', serif;
   --r-sm: 6px; --r-md: 20px; --r-pill: 999px;
@@ -54,6 +62,8 @@
   --free: #A3B07A; --approach: #D6A029; --release: #C4562F; --paused: #8C5A36;
   --approach-ink: #D6A029; --release-ink: #E0703F; --paused-ink: #BC875B; --control-line: #8E7A5F;
   --zone-green: #A3B07A; --zone-yellow: #D6A029;
+  --state-fri: #A3B07A; --state-snart: #EFCB6E; --state-slapp: #F29A6A; --state-rulla: #6E7C86;
+  --state-over: #F29A6A; --on-state: #241C14;
   color-scheme: dark;
 }
 
@@ -357,11 +367,16 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .speed-now { display: flex; align-items: baseline; gap: 4px; font: 600 44px/46px var(--display); font-variant-numeric: tabular-nums; transition: color 0.2s; }
 .drive.small-speed .speed-now { font-size: 28px; line-height: 32px; }
 .speed-now small { font: 400 16px var(--display); color: var(--muted); }
-.speed-now.over { color: var(--release-ink); }
+.speed-now.over, .ring-speed.over { color: var(--state-over); outline: 3px solid var(--state-over); outline-offset: 2px; border-radius: var(--r-sm); }
+/* UI-19: överskottet ('+9') bredvid farten, så att för fort syns med form och inte bara färg */
+.speed-over { font: 600 20px var(--display); color: var(--state-over); margin-left: 4px; }
+.speed-over[hidden] { display: none; }
+/* UI-19: överskottet (+N) tar enhetens plats så att det inte klipps i den smala fartrutan. */
+.speed-now.over small { display: none; }
+.drive-top > .speed-now .speed-over { font-size: 16px; margin-left: 0; }
 /* UI-07: i helskärm med ringen står farten under ringen */
 .ring-speed { display: none; justify-content: center; align-items: baseline; gap: 4px; margin-top: 8px; font: 600 44px/46px var(--display); font-variant-numeric: tabular-nums; transition: color 0.2s; }
 .ring-speed small { font: 400 16px var(--display); color: var(--muted); }
-.ring-speed.over { color: var(--release-ink); }
 .signs { grid-area: signs; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
 .signs .obd-chip { margin-left: auto; }
 /* Smal skärm: skyltarna får en egen rad under. Raden har fast höjd, så att
@@ -428,15 +443,19 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .instr-dots i.on { width: 18px; background: var(--accent); }
 .instr-dots:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
 
+/* UI-19: körskärmens läge (data-state, driveState i js/drivestate.js) ger lägesfärgen --sc
+   som ring, block, tidslinje och karta delar. Bara släpp fyller ytan. */
+.screen.drive { --sc: var(--state-fri); }
+.screen.drive[data-state="snart"] { --sc: var(--state-snart); }
+.screen.drive[data-state="slapp"] { --sc: var(--state-slapp); }
+.screen.drive[data-state="rulla"] { --sc: var(--state-rulla); }
+.screen.drive[data-state="paus"], .screen.drive[data-state="framme"] { --sc: var(--muted); }
+
 /* Ring: storleken sätts av app.js efter utrymmet (--ring-d) */
 .ring-wrap {
-  --c: var(--free); --d: var(--ring-d, 260px);
+  --c: var(--sc, var(--free)); --d: var(--ring-d, 260px);
   position: relative; width: var(--d); height: var(--d);
 }
-.ring-wrap[data-mode="approach"] { --c: var(--approach-ink); }
-.ring-wrap[data-mode="coasting"] { --c: var(--release-ink); }
-.ring-wrap[data-mode="paused"] { --c: var(--paused-ink); }
-.ring-wrap[data-mode="arrived"] { --c: var(--free); }
 .ring { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .ring-bg { fill: none; stroke: var(--ring-bg); stroke-width: 20; }
 .ring-fg { fill: none; stroke: var(--c); stroke-width: 20; stroke-linecap: round; transition: stroke-dasharray 0.6s linear, stroke 0.3s; }
@@ -446,7 +465,8 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
   gap: 4px; text-align: center; pointer-events: none;
 }
 .ring-main { font: 600 calc(var(--d) * 0.09) / 1.1 var(--display); color: var(--muted); }
-.ring-wrap[data-mode="approach"] .ring-main, .ring-wrap[data-mode="coasting"] .ring-main { color: var(--accent); }
+.screen.drive[data-state="snart"] .ring-main, .screen.drive[data-state="slapp"] .ring-main,
+.screen.drive[data-state="rulla"] .ring-main { color: var(--sc); }
 .ring-sub { font: 600 calc(var(--d) * 0.2) / 1 var(--display); letter-spacing: -0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ring-sub:empty { display: none; }
 .ring-note { font-size: max(16px, calc(var(--d) * 0.055)); line-height: 1.3; color: var(--muted); max-width: 100%; }
@@ -501,12 +521,12 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .blk-sub { font-size: 17px; line-height: 26px; }
 .blk-sub:empty { display: none; }
 .blk-bar { height: 8px; border-radius: var(--r-pill); margin-top: 8px; background: var(--surface); overflow: hidden; }
-.blk-bar div { height: 100%; width: 0; border-radius: var(--r-pill); background: var(--clay); transition: width .6s linear; }
-.instr-block .eyebrow { color: var(--accent); }
-.instr-block.urgent { background: var(--fill); border-color: var(--fill); color: var(--on-fill); }
-.instr-block.urgent .eyebrow { color: var(--on-fill); opacity: .85; }
-.instr-block.urgent .blk-bar { background: color-mix(in srgb, var(--on-fill) 25%, transparent); }
-.instr-block.urgent .blk-bar div { background: var(--on-fill); }
+.blk-bar div { height: 100%; width: 0; border-radius: var(--r-pill); background: var(--sc, var(--clay)); transition: width .6s linear; }
+.instr-block .eyebrow { color: var(--sc, var(--accent)); }
+.instr-block.urgent { background: var(--sc); border-color: var(--sc); color: var(--on-state); }
+.instr-block.urgent .eyebrow { color: var(--on-state); opacity: .85; }
+.instr-block.urgent .blk-bar { background: color-mix(in srgb, var(--on-state) 25%, transparent); }
+.instr-block.urgent .blk-bar div { background: var(--on-state); }
 .instr-block[data-mode="free"], .instr-block[data-mode="paused"] { border-color: var(--control-line); }
 /* Kompakt: lite utrymme kvar. Rubrik och siffra på en rad, stapeln längs kortets nederkant */
 .instr-block { overflow: hidden; position: relative; }
@@ -538,8 +558,8 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .tl-card > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .tl-head { font: 600 40px/42px var(--display); white-space: nowrap; }
 .tl-side { font-size: 16px; line-height: 20px; text-align: right; color: var(--muted); }
-.tl-card.urgent { background: var(--fill); color: var(--on-fill); }
-.tl-card.urgent .eyebrow, .tl-card.urgent .tl-side { color: var(--on-fill); }
+.tl-card.urgent { background: var(--sc); color: var(--on-state); }
+.tl-card.urgent .eyebrow, .tl-card.urgent .tl-side { color: var(--on-state); }
 .tl-card.urgent .tl-head { font-size: 36px; }
 
 /* Karta som instruktion */
@@ -559,8 +579,8 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .map-card { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 1; border-radius: var(--r-md); padding: 16px; display: flex; flex-direction: column; gap: 2px; background: var(--bg); }
 .map-card .eyebrow { color: var(--accent); }
 .map-head { font: 600 34px/38px var(--display); white-space: nowrap; }
-.map-card.urgent { background: var(--fill); color: var(--on-fill); }
-.map-card.urgent .eyebrow { color: var(--on-fill); }
+.map-card.urgent { background: var(--sc); color: var(--on-state); }
+.map-card.urgent .eyebrow { color: var(--on-state); }
 
 /* Moduler */
 .mod { flex: none; }

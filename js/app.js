@@ -44,6 +44,7 @@ import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
 import { parseDemoParams } from './demohook.js';
 import { RealCar, seededRandom } from './sim.js';
+import { driveState } from './drivestate.js';
 import { sendLog, keyFor, recordSent, sentLabel, readShared, listShared, deleteShared } from './upload.js';
 import {
   isIOS, needsMotionPermission, requestMotionPermission, startPosition, locationGranted,
@@ -1660,6 +1661,7 @@ async function reroute(obs) {
 function setRing(mode, main, sub, progress) {
   const wrap = $('d-ringwrap');
   wrap.dataset.mode = mode;
+  if (mode === 'paused') $('drive').dataset.state = 'paus';   // UI-19: även under ny rutt
   // Släpp om och Rullar: siffran först, vad den gäller under (UI-05)
   wrap.classList.toggle('lead-num', mode === 'approach' || mode === 'coasting');
   $('d-main').textContent = main;
@@ -1764,6 +1766,7 @@ function renderDrive(view, obs = null) {
     $('d-remaining').innerHTML = `<span class="rec-dot small" aria-hidden="true"></span>${mm}:${ss} · ${esc(fmtDist(drive.free?.dist) || '0 m')}`;
   } else $('d-remaining').textContent = view.remaining != null ? fmtDist(view.remaining) + ' kvar' : '';
   const ins = instruction(view);
+  $('drive').dataset.state = driveState(ins);   // UI-19: lägesfärgen för alla visningar
   setBrakeBadge(brakeText(ins.brake));
   const v = drive.view || profile().view;
   if (v.instr === 'ring') {
@@ -2107,6 +2110,12 @@ function renderSigns(view) {
   const over = view.paused !== 'nogps' && rec != null && vk > rec + 3;
   $('d-speed').parentElement.classList.toggle('over', over);
   $('d-ringspeed').classList.toggle('over', over);
+  // UI-19: för fort visas också med form: ram (CSS) och överskottet i km/h
+  const overText = over ? `+${Math.round(vk - rec)}` : '';
+  for (const id of ['d-speedover', 'd-ringspeedover']) {
+    $(id).textContent = overText;
+    $(id).hidden = !over;
+  }
 }
 
 /** Kurs längs rutten över de närmaste ca 50 m – lugnare än enskilda segment. */
