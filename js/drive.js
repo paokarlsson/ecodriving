@@ -2,10 +2,20 @@
 // Ren logik utan DOM: matas med GPS-observationer, ger tillstånd och händelser.
 import { matchToRoute, gradeAt, headingAt } from './route.js';
 import { angleDiff, headingXY, makeProjector, haversine } from './geo.js';
-import { releasePoint } from './physics.js';
+import { releasePoint, coastCurveSpeed } from './physics.js';
+import { brakeText } from './format.js';
+
+/** Skäl till att broms kan behövas, eller null. Ordning: backe > forFort > sen. */
+export function brakeInfo({ hill = false, late = false, overKmh = null } = {}) {
+  if (hill) return { reason: 'backe' };
+  if (overKmh != null && overKmh > 0) return { reason: 'forFort', overKmh };
+  if (late) return { reason: 'sen' };
+  return null;
+}
 
 export const DRIVE = {
   maxAccuracy: 30,     // m; sämre GPS → pausa
+  lateHold: 4,         // s; 'Sent – broms kan behövas' visas så länge efter ett sent släpp
   offRouteDist: 40,    // m från rutten räknas som avvikelse (vid sämre GPS)
   offRouteMin: 25,     // m: lägsta gräns vid god GPS (gränsen är 15 m + 2 × noggrannheten)
   offRouteHold: 4,     // s innan avvikelse bekräftas
@@ -137,8 +147,9 @@ export class DriveEngine {
         // Föraren gav gas igen – sluta visa "rullar".
         this.coast = null;
       } else {
-        const brakeNeeded = c.brakeNeeded || this.overCoastCurve(c.target, v, s);
-        return { view: this.view('coasting', { target: c.target, distToTarget: c.target.s - s, brakeNeeded }), events };
+        const brake = this.coastBrake(c.target, v, s, c.brake, t - c.t0 < DRIVE.lateHold);
+        const brakeNeeded = !!brake;
+        return { view: this.view('coasting', { target: c.target, distToTarget: c.target.s - s, brakeNeeded, brake }), events };
       }
     }
 
@@ -165,15 +176,17 @@ export class DriveEngine {
       this.stats.signals++;
       if (late) this.stats.late++;
       if (best.rp.brakeNeeded) this.stats.brakeWarnings++;
-      events.push({ type: 'release', target: best.target, late, brakeNeeded: best.rp.brakeNeeded });
+      const brake = brakeInfo({ hill: best.rp.brakeNeeded, late });
+      events.push({ type: 'release', target: best.target, late, brakeNeeded: best.rp.brakeNeeded, brake });
       this.pending.push({ t0: t, v0: v, minV: v, done: false, target: best.target });
-      this.coast = { target: best.target, t0: t, minV: v, brakeNeeded: best.rp.brakeNeeded, released: this.released === true };
-      return { view: this.view('coasting', { target: best.target, distToTarget: best.target.s - s, brakeNeeded: best.rp.brakeNeeded, justReleased: true }), events };
+      this.coast = { target: best.target, t0: t, minV: v, brakeNeeded: best.rp.brakeNeeded, brake, released: this.released === true };
+      return { view: this.view('coasting', { target: best.target, distToTarget: best.target.s - s, brakeNeeded: best.rp.brakeNeeded, brake, justReleased: true }), events };
     }
     if (dist <= 0) {
       // Redan signalerat för detta mål men föraren gav gas igen.
-      const brakeNeeded = best.rp.brakeNeeded || this.overCoastCurve(best.target, v, s);
-      return { view: this.view('coasting', { target: best.target, distToTarget: best.target.s - s, brakeNeeded }), events };
+      const brake = this.coastBrake(best.target, v, s, brakeInfo({ hill: best.rp.brakeNeeded }));
+      const brakeNeeded = !!brake;
+      return { view: this.view('coasting', { target: best.target, distToTarget: best.target.s - s, brakeNeeded, brake }), events };
     }
     const mode = dist <= this.approachDist ? 'approach' : 'free';
     // Långt till släppet (fri väg): visa närmaste mål framför bilen. Det som
@@ -181,7 +194,7 @@ export class DriveEngine {
     // målet i slutet av rutten) och finns kvar som target.
     const next = mode === 'free' ? (this.targets.find(tg => tg.s > s + 2) || best.target) : best.target;
     return {
-      view: this.view(mode, { target: best.target, distToRelease: dist, brakeNeeded: best.rp.brakeNeeded, next, distToNext: next.s - s }),
+      view: this.view(mode, { target: best.target, distToRelease: dist, brakeNeeded: best.rp.brakeNeeded, brake: brakeInfo({ hill: best.rp.brakeNeeded }), next, distToNext: next.s - s }),
       events,
     };
   }
@@ -248,6 +261,24 @@ export class DriveEngine {
       const t = targets.find(x => same(x, this.coast.target));
       if (t) { this.coast.target = t; this.fired.add(t.id); } else this.coast = null;
     }
+  }
+
+  /**
+   * Skälet till broms under rullningen. En nedförsbacke mellan bil och mål
+   * (rullkurvan slår i noll, eller base säger backe) ger 'backe'; ligger
+   * farten över rullkurvan på plan väg ges hur mycket för fort. 'sen' från
+   * släppet behålls bara medan keepLate (de första sekunderna efter släppet),
+   * så att en rullning som hamnat under kurvan inte varnar ända fram.
+   */
+  coastBrake(target, v, s, base, keepLate = false) {
+    const rp = releasePoint(target, Math.max(0, v - DRIVE.brakeSlack), s, this.gradeAt, this.model);
+    let overKmh = null, hill = base?.reason === 'backe' || !!rp.brakeNeeded;
+    if (!hill && rp.late) {
+      const curve = coastCurveSpeed(target, s, this.gradeAt, this.model);
+      if (curve <= 0) hill = true;
+      else overKmh = Math.max(1, Math.round((v - curve) * 3.6));
+    }
+    return brakeInfo({ hill, late: keepLate && base?.reason === 'sen', overKmh });
   }
 
   /**
@@ -329,7 +360,7 @@ export function releaseMessage(ev) {
   }
   let msg = ev.late ? 'Släpp nu' : 'Släpp gasen';
   if (what) msg += ', ' + what;
-  if (ev.brakeNeeded) msg += '. Nedförsbacke, broms kan behövas';
-  else if (ev.late) msg += '. Broms kan behövas';
+  const b = ev.brake ?? brakeInfo({ hill: ev.brakeNeeded, late: ev.late });
+  if (b) msg += '. ' + brakeText(b).replace(' – ', ', ');
   return msg;
 }

@@ -30,7 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 15 | [UI-06](#ui-06) Ge 'broms kan behövas' ett eget element och ett skäl | Körvyn | hög | M | 0,75 M | förbättring |
 | 16 | [UI-16](#ui-16) Lägg ett skärmbildsskript och fasta UI-tillstånd i repot | Kod | hög | M | 1 M | teknisk skuld |
 | 17 | [UI-17](#ui-17) Kör UI-röktester och visuell jämförelse i CI | Kod | hög | M | 1 M | teknisk skuld |
 | 18 | [UI-18](#ui-18) Låt körvyn reagera på vad föraren gör: 'Släpp nu' tills släppt och kvitto på varje signal | Körvyn | hög | M | 1,25 M | förbättring |
@@ -71,17 +70,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 **Summa:** ca 44 M tokens för de 41 punkter som är kvar, med Ultracode: 24,75 M för hög nytta, 15,65 M för medel och 3,65 M för låg.
 
 ## Nytta hög, insats M
-
-<a id="ui-06"></a>
-### 15. UI-06 Ge 'broms kan behövas' ett eget element och ett skäl
-
-*Körvyn · nytta hög · insats M · ca 0,75 M tokens · förbättring*
-
-**Problem.** Det mest säkerhetskritiska beskedet står sist i ringens anteckningsrad, i serif, cirka 14 px och dämpad färg, och bryts över två rader. Samma flagga (brakeNeeded) kan betyda sen signal, nedförsbacke eller för hög fart. Den visas som '· nedförsbacke' i Släpp om och som '· broms kan behövas' i Rullar, och rösten säger en tredje variant. Föraren kan inte förstå varför.
-
-**Förslag.** Låt motorn ge ett skäl ('sen' | 'backe' | 'forFort') i stället för en boolean. Visa det som en fylld bricka under siffran i alla visningar: bromssymbol plus 'Sent – broms kan behövas', 'Nedförsbacke – broms kan behövas' eller '6 km/h för fort för rullning', i Jost 600 och minst 20 px i --danger. Använd samma text i rösten. Ta bort texten ur ring-note.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-06)
 
 <a id="ui-16"></a>
 ### 16. UI-16 Lägg ett skärmbildsskript och fasta UI-tillstånd i repot
@@ -515,3 +503,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-03 Bakåtgesten följer webbläsarens historik (utom enter/leave för alla skärmar, som flyttats till UI-33)
 - UI-05 Gör kommandot störst vid släppet och låt siffran bara betyda en sak (utom att ringen blir avvikelsemätare för fort/rätt: ringen är fylld under rullningen, flyttad till UI-19)
 - B-01 Tid i stället för sträcka till släppet
+- UI-06 Ge 'broms kan behövas' ett eget element och ett skäl

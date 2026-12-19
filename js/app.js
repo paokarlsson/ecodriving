@@ -18,7 +18,7 @@ import { RawRecorder, readRaw, deleteRaw, deleteRawDb, persistStorage } from './
 import { keysToWipe, WIPE_QUESTION } from './wipe.js';
 import { showTryCard, shortestSimRoute } from './home.js';
 import { popAction, newGen } from './router.js';
-import { fmtDist, fmtTimeTo, instrText, searchMeta, searchErrorText } from './format.js';
+import { fmtDist, fmtTimeTo, instrText, brakeText, searchMeta, searchErrorText } from './format.js';
 import { CoastLearner, CoastStats, acceptSegment } from './coastlearn.js';
 import { ObdLink, chooseDevice, knownDevice, bleSupported, engineBraking } from './obd.js';
 
@@ -629,6 +629,7 @@ function startDrive() {
   drive.altTrail = [];
   drive.gasHist = []; drive.gasLearnT = null;
   resetSpeedGraph();
+  setBrakeBadge('');
   drive.coastStart = null;
   drive.rerouting = false;
   drive.lastReroute = 0;
@@ -784,6 +785,7 @@ function stopDrive() {
   drive.stops.forEach(f => f());
   drive.stops = [];
   resetDriveLocks();
+  setBrakeBadge('');
 }
 
 // ---------- GPS-vakt (UI-02) ----------
@@ -1643,7 +1645,9 @@ const targetKmh = t => (t && !['traffic_signals', 'stop', 'end'].includes(t.kind
  */
 function instruction(view) {
   const approachDist = drive.engine?.approachDist ?? (drive.truck ? TRUCK.approachDist : 800);
-  const ins = { mode: view.mode, head: '', ringHead: '', dist: null, note: '', eyebrow: '', progress: 0, urgent: false, sub: '' };
+  const ins = { mode: view.mode, head: '', ringHead: '', dist: null, note: '', eyebrow: '', progress: 0, urgent: false, sub: '', brake: null };
+  // UI-06: skälet till broms visas i en egen bricka under instruktionen
+  if (view.mode === 'approach' || view.mode === 'coasting') ins.brake = view.brake ?? (view.brakeNeeded ? { reason: 'backe' } : null);
   switch (view.mode) {
     case 'free':
       ins.head = ins.ringHead = plan?.free ? 'Utan rutt' : 'Fri väg';
@@ -1658,13 +1662,12 @@ function instruction(view) {
       ins.head = ins.ringHead = 'Släpp om';
       ins.dist = view.distToRelease;
       ins.eyebrow = describeTarget(view.target);
-      ins.note = describeTarget(view.target) + (view.brakeNeeded ? ' · nedförsbacke' : '');
+      ins.note = describeTarget(view.target);
       // B-01: tid till släpp, inte sträcka; bågen krymper mot noll
       const t = instrText({ mode: 'approach', distToRelease: view.distToRelease, v: view.v });
       ins.big = t.big; ins.label = t.label; ins.ringNote = ins.note;
       ins.progress = Math.max(0, Math.min(1, view.distToRelease / approachDist));
       if (view.distToNext != null) ins.sub = `Rullar sedan ${fmtDist(Math.max(0, view.distToNext - view.distToRelease))}`;
-      if (view.brakeNeeded) ins.sub += ' · nedförsbacke';
       break;
     }
     case 'coasting': {
@@ -1674,10 +1677,10 @@ function instruction(view) {
       ins.ringHead = fresh ? 'Släpp nu' : 'Rullar';
       ins.dist = view.distToTarget;
       ins.eyebrow = 'Mot ' + describeTarget(view.target, false);
-      ins.note = ins.eyebrow + (view.brakeNeeded ? ' · broms kan behövas' : '');
-      ins.sub = view.brakeNeeded ? 'Broms kan behövas' : 'kvar till målet';
+      ins.note = ins.eyebrow;
+      ins.sub = 'kvar till målet';
       // UI-05: SLÄPP ensamt, sedan målfarten stor; ringen är fylld hela rullningen
-      const t = instrText({ mode: 'coasting', distToTarget: view.distToTarget, fresh, brakeNeeded: !!view.brakeNeeded,
+      const t = instrText({ mode: 'coasting', distToTarget: view.distToTarget, fresh,
         targetKmh: targetKmh(view.target), targetLabel: view.target ? kindLabel(view.target.kind) : '' });
       ins.big = t.big; ins.label = t.label; ins.ringNote = t.note;
       // Målfarten står redan i big: upprepa den inte i eyebrow
@@ -1697,6 +1700,14 @@ function instruction(view) {
   return ins;
 }
 
+/** Bromsbrickan (UI-06): texten sätts bara när den ändras, så att role=status inte läser upp den hela tiden. */
+function setBrakeBadge(bt) {
+  if (drive.brakeTxt === bt) return;
+  drive.brakeTxt = bt;
+  $('d-braketxt').textContent = bt;
+  $('d-brake').hidden = !bt;
+}
+
 function renderDrive(view, obs = null) {
   drive.lastView = view;
   $('d-speed').textContent = view.paused === 'nogps' ? '–' : kmh(view.v || 0);
@@ -1708,6 +1719,7 @@ function renderDrive(view, obs = null) {
     $('d-remaining').innerHTML = `<span class="rec-dot small" aria-hidden="true"></span>${mm}:${ss} · ${esc(fmtDist(drive.free?.dist) || '0 m')}`;
   } else $('d-remaining').textContent = view.remaining != null ? fmtDist(view.remaining) + ' kvar' : '';
   const ins = instruction(view);
+  setBrakeBadge(brakeText(ins.brake));
   const v = drive.view || profile().view;
   if (v.instr === 'ring') {
     if (ins.big != null) setRing(view.mode, ins.label, ins.big, ins.progress);

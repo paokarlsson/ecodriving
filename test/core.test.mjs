@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildRoute, matchToRoute, curveTargets, gradeAt, gradeAvg } from '../js/route.js';
-import { releasePoint, coastDistance, fitAC, decel, DEFAULT_MODEL } from '../js/physics.js';
+import { releasePoint, coastCurveSpeed, coastDistance, fitAC, decel, DEFAULT_MODEL } from '../js/physics.js';
 import { parseMaxspeed, assignLimits, buildTargets, mergeTargets, countKinds } from '../js/osm.js';
 import { CoastRecorder, analyzeRun, combineRuns } from '../js/calibration.js';
-import { DriveEngine, releaseMessage } from '../js/drive.js';
+import { DriveEngine, releaseMessage, brakeInfo } from '../js/drive.js';
 import { demoData } from '../js/demo.js';
 import { SimCar } from '../js/sim.js';
 import { makeProjector } from '../js/geo.js';
@@ -318,6 +318,8 @@ test('under rullning varnar motorn för broms om modellen visar att farten inte 
   ({ view } = e.update({ t, ...at(e.s + 20), speed: 78 / 3.6, accuracy: 5 }));
   assert.equal(view.mode, 'coasting');
   assert.ok(view.brakeNeeded);
+  assert.equal(view.brake.reason, 'forFort');
+  assert.ok(view.brake.overKmh >= 1);
 });
 
 test('gasrådets lutning: höjddatans hopp jämnas ut, jämn backe behålls', () => {
@@ -334,4 +336,51 @@ test('gasrådets lutning: höjddatans hopp jämnas ut, jämn backe behålls', ()
   assert.ok(peak > 0.05, `kort lutning ${peak}`);
   assert.ok(peakAvg < 0.03, `medellutning ${peakAvg}`);
   assert.ok(Math.abs(gradeAvg(r, 500) - 0.01) < 0.002);
+});
+
+test('brakeInfo: skälet till broms, backe före för fort före sent (UI-06)', () => {
+  assert.deepEqual(brakeInfo({ hill: true, late: true }), { reason: 'backe' });
+  assert.deepEqual(brakeInfo({ overKmh: 6, late: true }), { reason: 'forFort', overKmh: 6 });
+  assert.deepEqual(brakeInfo({ late: true }), { reason: 'sen' });
+  assert.equal(brakeInfo(), null);
+  assert.equal(brakeInfo({ overKmh: 0 }), null);
+});
+
+test('releaseMessage säger skälet till broms (UI-06)', () => {
+  const target = { kind: 'curve', v: 25 / 3.6 };
+  assert.equal(releaseMessage({ target, brakeNeeded: true }), 'Släpp gasen, kurva 25. Nedförsbacke, broms kan behövas');
+  assert.equal(releaseMessage({ target, late: true }), 'Släpp nu, kurva 25. Sent, broms kan behövas');
+  assert.ok(releaseMessage({ target, brake: { reason: 'forFort', overKmh: 6 } }).endsWith('. 6 km/h för fort för rullning'));
+});
+
+test('coastCurveSpeed: farten på rullkurvan stämmer med släpp-punkten', () => {
+  const flat = () => 0;
+  const target = { s: 1000, v: 50 / 3.6 };
+  assert.ok(Math.abs(coastCurveSpeed(target, 1000, flat, DEFAULT_MODEL) - target.v) < 1e-9);
+  const v600 = coastCurveSpeed(target, 600, flat, DEFAULT_MODEL);
+  const v300 = coastCurveSpeed(target, 300, flat, DEFAULT_MODEL);
+  assert.ok(v600 > target.v && v300 > v600);
+  const rp = releasePoint(target, v300, 0, flat, DEFAULT_MODEL);
+  assert.ok(Math.abs(rp.release - 300) <= 5, `release ${rp.release}`);
+});
+
+test('coastBrake: backe, för fort och under kurvan under rullningen (UI-06)', () => {
+  const { coords } = demoData();
+  const eng = new DriveEngine(buildRoute(coords), [], DEFAULT_MODEL);
+  const target = { s: 1000, v: 30 / 3.6 };
+  // Nedförsbacke -6 % mellan bil och mål: rullkurvan slår i noll, skälet är backen
+  eng.gradeAt = s => (s >= 500 && s <= 900 ? -0.06 : 0);
+  assert.deepEqual(eng.coastBrake(target, 50 / 3.6, 600, null), { reason: 'backe' });
+  assert.deepEqual(eng.coastBrake(target, 60 / 3.6, 600, { reason: 'sen' }), { reason: 'backe' });
+  // Plan väg och för hög fart: rimligt antal km/h för fort
+  eng.gradeAt = () => 0;
+  const curve = coastCurveSpeed(target, 900, eng.gradeAt, DEFAULT_MODEL);
+  const b = eng.coastBrake(target, curve + 10 / 3.6, 900, null);
+  assert.equal(b.reason, 'forFort');
+  assert.ok(Math.abs(b.overKmh - 10) <= 1, `overKmh ${b.overKmh}`);
+  // Under kurvan: ingen varning, och 'sen' från släppet hålls bara medan keepLate
+  assert.equal(eng.coastBrake(target, curve - 1, 900, null), null);
+  assert.equal(eng.coastBrake(target, curve - 1, 900, { reason: 'sen' }), null);
+  assert.deepEqual(eng.coastBrake(target, curve - 1, 900, { reason: 'sen' }, true), { reason: 'sen' });
+  assert.deepEqual(eng.coastBrake(target, curve - 1, 900, { reason: 'backe' }), { reason: 'backe' });
 });

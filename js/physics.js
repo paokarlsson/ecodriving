@@ -50,6 +50,17 @@ export function releasePoint(target, vNow, sNow, gradeAt, model, { step = 5, max
   return { release: null, late: false, brakeNeeded, hill };
 }
 
+/** Farten på rullkurvan vid sNow: räknar baklänges från målet som releasePoint. */
+export function coastCurveSpeed(target, sNow, gradeAt, model, step = 5) {
+  let s = target.s, v2 = target.v * target.v;
+  while (s > sNow) {
+    const ds = Math.min(step, s - sNow);
+    const a = decel(Math.sqrt(Math.max(0, v2)), gradeAt(s - ds / 2), model);
+    v2 = Math.max(0, v2 + 2 * a * ds); s -= ds;
+  }
+  return Math.sqrt(v2);
+}
+
 /** Rullsträcka på plan väg från v1 ner till v2 (m/s). */
 export function coastDistance(v1, v2, model, grade = 0) {
   let v = v1, d = 0;

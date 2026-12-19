@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fmtDist, fmtTimeTo, instrText, searchMeta, searchErrorText } from '../js/format.js';
+import { fmtDist, fmtTimeTo, instrText, brakeText, searchMeta, searchErrorText } from '../js/format.js';
 
 test('fmtDist avrundar som förut', () => {
   assert.equal(fmtDist(0), '0 m');
@@ -57,6 +57,14 @@ test('instrText: siffran säger bara en sak och står med vad den gäller', () =
   const stop = instrText({ mode: 'coasting', fresh: false, distToTarget: 80, targetKmh: null, targetLabel: 'stopplikt' });
   assert.equal(stop.big, 'Rullar');
   assert.equal(stop.label, 'stopplikt om 80 m');
-  assert.equal(instrText({ mode: 'coasting', distToTarget: 80, targetKmh: 30, targetLabel: 'kurva', brakeNeeded: true }).note, 'Broms kan behövas');
+  assert.equal(instrText({ mode: 'coasting', distToTarget: 80, targetKmh: 30, targetLabel: 'kurva', brakeNeeded: true }).note, '');
   assert.equal(instrText({ mode: 'free' }), null);
+});
+
+test('brakeText: bromsbrickans text efter skäl (UI-06)', () => {
+  assert.equal(brakeText(null), '');
+  assert.equal(brakeText({ reason: 'backe' }), 'Nedförsbacke – broms kan behövas');
+  assert.equal(brakeText({ reason: 'sen' }), 'Sent – broms kan behövas');
+  assert.equal(brakeText({ reason: 'forFort', overKmh: 6 }), '6 km/h för fort för rullning');
+  assert.equal(brakeText({ reason: 'forFort' }), 'För fort för rullning');
 });

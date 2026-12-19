@@ -38,10 +38,19 @@ export function fmtTimeTo(dist, v) {
 
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** Text för bromsbrickan och rösten. b = null | { reason: 'sen'|'backe'|'forFort', overKmh? } */
+export function brakeText(b) {
+  if (!b) return '';
+  if (b.reason === 'backe') return 'Nedförsbacke – broms kan behövas';
+  if (b.reason === 'forFort') return b.overKmh > 0 ? `${b.overKmh} km/h för fort för rullning` : 'För fort för rullning';
+  return 'Sent – broms kan behövas'; // 'sen' och okänt skäl
+}
+
 /**
  * Texten i instruktionen i lägena Släpp om och Rullar: big är det största,
  * label vad det gäller och note raden under. Övriga lägen ger null.
- * In: { mode, distToRelease, distToTarget, v, fresh, targetKmh, targetLabel, brakeNeeded }
+ * In: { mode, distToRelease, distToTarget, v, fresh, targetKmh, targetLabel }
+ * (broms kan behövas visas i en egen bricka, se brakeText)
  */
 export function instrText(o) {
   if (o.mode === 'approach') return { big: fmtTimeTo(o.distToRelease, o.v), label: 'till släpp', note: '' };
@@ -53,7 +62,7 @@ export function instrText(o) {
     return {
       big: o.targetKmh != null ? `→ ${o.targetKmh} km/h` : 'Rullar',
       label: o.targetLabel ? `${o.targetLabel} om ${fmtDist(Math.max(0, o.distToTarget ?? 0))}` : `${fmtDist(o.distToTarget)} kvar`,
-      note: o.brakeNeeded ? 'Broms kan behövas' : '',
+      note: '',
     };
   }
   return null;
