@@ -124,6 +124,11 @@ Stil A, *Teak & Terrakotta*: varm sandbakgrund (`#F4EDE1`), bläckbrun text, mö
 - **Avsluta**: håll in ✕ i knappt en sekund. En röd ring runt knappen fylls medan du håller (den syns utanför tummen). Ett kort tryck avslutar inte, så ett feltryck under färd kostar inte resan.
 - **Sammanfattningen** visar sträcka, tid, följda släpp-signaler och, med OBD-dosa, sparat bränsle. Rubriken är *Framme* bara när rutten är körd till slut. Allt annat finns i den exporterade loggen.
 
+## Startsidan och navigering
+
+- **Tom startsida**: är både favoriter och senaste tomma, och har ingen riktig körning gjorts, visas kortet *Prova en simulerad körning (2 min)*. Det startar den kortaste testvägen i 4× och slutar med sammanfattningen. Under kortet står *Mål du sparar som favorit hamnar här*. Kortet försvinner när det finns en favorit eller en senaste, eller efter första riktiga körningen (nyckeln `drivenOnce`). En simulering räknas inte som körning (`js/home.js`).
+- **Bakåt**: skärmarna följer webbläsarens historik (`js/router.js`), så Androids bakåtgest och bakåtknappen i en installerad PWA går en skärm bakåt i stället för att lämna appen. I körvyn ignoreras bakåt och toasten *Håll in ✕ för att avsluta körningen.* visas. I förhandsvisningen visas *Tryck på ✕ för att stänga förhandsvisningen.* Efter sammanfattningen och efter välkomst och fordonsval går det inte att backa in i den avslutade körningen eller i fordonsvalet; bakåt från hem lämnar appen.
+
 ## Sökning
 
 - Söker i Sverige via OpenRouteService adressökning (Pelias): adresser, orter, byar och namngivna platser i OpenStreetMap. Kategorier som "bensinstation" fungerar inte.
@@ -216,7 +221,7 @@ Varje riktig körning sparar också all rådata i telefonens databas (IndexedDB,
 
 ## Kör utan rutt
 
-*Kör utan rutt* på startsidan ger samma körvy som med rutt, utan resmål och utan anrop till OpenRouteService. Allt loggas som vid en vanlig körning (logg och rådata), och rullmodellen, gyrot och bränslemodellen lär sig som vanligt.
+*Kör utan rutt* på startsidan (med undertexten *Appen följer vägen du kör och varnar för kurvor och gränser.*) ger samma körvy som med rutt, utan resmål och utan anrop till OpenRouteService. Allt loggas som vid en vanlig körning (logg och rådata), och rullmodellen, gyrot och bränslemodellen lär sig som vanligt.
 
 - **Vägnätet** runt bilen (alla körbara vägar, ca 1,3 km åt varje håll) hämtas från Overpass i samma rutor som vägdatan för rutter, närmast först, och sparas i telefonen i 30 dagar (eget förråd, `osmnet1.`). Vägnät längre bort än ca 2,6 km släpps under körningen.
 - **Vägen framåt** (`js/horizon.js`): bilen matchas mot närmaste väg som går åt färdriktningen (enkelriktat respekteras). Därifrån följer appen samma väg, annars samma vägnamn, annars den väg som går rakt fram (högst 45° sväng och minst 30° rakare än nästa). In- och utfarter (`service`, `track`) räknas inte som val. Vägen framåt slutar efter 1,5 km, i en T-korsning, där två vägar är lika raka, strax in i en rondell eller där vägen tar slut.
@@ -273,6 +278,8 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/backend.js` | utvecklarens server (apps-backend) |
 | `js/sensors.js`, `js/audio.js`, `js/mapview.js` | Webbläsarens sensorer, ljud/röst, karta på canvas |
 | `js/app.js` | Vyer och flöden |
+| `js/home.js` | Startsidan: när kortet *Prova en simulerad körning* visas och vilken testväg det startar |
+| `js/router.js` | Skärmarna i webbläsarens historik: vad bakåtgesten ska göra |
 | `js/rawstore.js` | Rådata (GPS, gyro, accelerometer, kompass, API-svar) i IndexedDB |
 | `js/logbook.js` | Körlogg som JSON och lagring av de senaste loggarna |
 | `js/coastlearn.js` | Rullningar under körning: hitta, rensa och väga ihop till A och C |

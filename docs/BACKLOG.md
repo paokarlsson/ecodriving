@@ -30,8 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 11 | [UI-27](#ui-27) Ge den tomma hemskärmen en väg vidare: prova en simulerad körning | Hem och sök | hög | S | 0,25 M | förbättring |
-| 12 | [UI-03](#ui-03) Koppla skärmarna till webbläsarens historik så att bakåtgesten fungerar | Genomgående | hög | M | 1 M | bugg |
 | 13 | [UI-05](#ui-05) Gör kommandot störst vid släppet och låt siffran bara betyda en sak | Körvyn | hög | M | 1,25 M | omtag |
 | 14 | [B-01](#b-01) Tid i stället för sträcka till släppet | Körvyn | hög | M | 0,75 M | förbättring |
 | 15 | [UI-06](#ui-06) Ge 'broms kan behövas' ett eget element och ett skäl | Körvyn | hög | M | 0,75 M | förbättring |
@@ -74,31 +72,7 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 **Summa:** ca 44 M tokens för de 41 punkter som är kvar, med Ultracode: 24,75 M för hög nytta, 15,65 M för medel och 3,65 M för låg.
 
-## Nytta hög, insats S
-
-<a id="ui-27"></a>
-### 11. UI-27 Ge den tomma hemskärmen en väg vidare: prova en simulerad körning
-
-*Hem och sök · nytta hög · insats S · ca 0,25 M tokens · förbättring*
-
-**Problem.** Efter välkomst och fordonsval möts den nya användaren av en rubrik, ett sökfält och en tom yta, med en toast över 'Kör utan rutt'. Det bästa sättet att förstå appen utan att köra, Simulera körning, ligger längst ner under Inställningar → Övrigt bredvid Radera allt. 'Kör utan rutt' förklaras inte.
-
-**Förslag.** När både favoriter och senaste är tomma visas ett kort: 'Prova en simulerad körning (2 min)', som startar den kortaste testvägen i 4× och slutar med sammanfattningen, och 'Mål du sparar som favorit hamnar här'. Ge 'Kör utan rutt' undertexten 'Appen följer vägen du kör och varnar för kurvor och gränser.' Dölj kortet efter första riktiga körningen.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-27)
-
 ## Nytta hög, insats M
-
-<a id="ui-03"></a>
-### 12. UI-03 Koppla skärmarna till webbläsarens historik så att bakåtgesten fungerar
-
-*Genomgående · nytta hög · insats M · ca 1 M tokens · bugg*
-
-**Problem.** show()/back() har en egen stack i minnet utan pushState och popstate. Androids bakåtgest och bakåtknappen i en installerad PWA lämnar därför hela appen från vilken skärm som helst, också mitt i en körning. Det kringgår det medvetna valet att ✕ ska hållas in för att avsluta. Problemet växer när Inställningar får undersidor (UI-29).
-
-**Förslag.** Lägg till en liten js/router.js med pushState i show() och popstate som anropar back(). I körvyn och förhandsvisningen fångas popstate: pusha tillbaka och visa 'Håll in ✕ för att avsluta'. Använd replaceState efter sammanfattningen och finishOnboarding, så att man inte kan backa in i en avslutad körning eller i fordonsvalet. Ge alla skärmar enter/leave, också overview, drive, summary och sim.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-03)
 
 <a id="ui-05"></a>
 ### 13. UI-05 Gör kommandot störst vid släppet och låt siffran bara betyda en sak
@@ -287,7 +261,7 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-24)
 
 **Problem.** js/app.js har 3 182 rader, cirka 210 toppnivåfunktioner och 72 addEventListener som körs vid import. Alla skärmar delar globala variabler. Filen kan inte importeras utan DOM, så ingen UI-logik är testbar, och varje UI-ändring kräver att man har hela filen i huvudet.
 
-**Förslag.** Dela upp i steg utan att ändra beteendet: js/ui/nav.js, js/screens/{home,settings,logs,privacy,customize,overview,summary}.js och js/drive/{render,edit,preview}.js. Varje modul exporterar init(), som main.js anropar. Börja med logs, privacy och settings och ta körvyn sist. Bör vara klart innan den visuella omdesignen (UI-19, UI-29) börjar på allvar.
+**Förslag.** Dela upp i steg utan att ändra beteendet: js/ui/nav.js, js/screens/{home,settings,logs,privacy,customize,overview,summary}.js och js/drive/{render,edit,preview}.js. Varje modul exporterar init(), som main.js anropar. Ge alla skärmar enter/leave, också overview, drive, summary och sim (rest från UI-03; i dag har `screens` i js/app.js bara enter för några skärmar). Börja med logs, privacy och settings och ta körvyn sist. Bör vara klart innan den visuella omdesignen (UI-19, UI-29) börjar på allvar.
 
 Bevis: [backlogg/README.md](backlogg/README.md#ui-33)
 
@@ -563,3 +537,5 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-11 Visa delningskortet även när körningen når målet
 - UI-13 Spara Körvyn direkt i stället för att kasta ändringarna
 - UI-14 Låt inte sökningen misslyckas tyst och visa när nätet saknas
+- UI-27 Prova en simulerad körning på den tomma hemskärmen
+- UI-03 Bakåtgesten följer webbläsarens historik (utom enter/leave för alla skärmar, som flyttats till UI-33)

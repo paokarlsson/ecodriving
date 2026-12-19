@@ -16,6 +16,8 @@ import { LateralMeter, CurveTracker, isStraightAt } from './lateral.js';
 import { DriveLog, makeLogStore } from './logbook.js';
 import { RawRecorder, readRaw, deleteRaw, deleteRawDb, persistStorage } from './rawstore.js';
 import { keysToWipe, WIPE_QUESTION } from './wipe.js';
+import { showTryCard, shortestSimRoute } from './home.js';
+import { popAction, newGen } from './router.js';
 import { fmtDist, searchMeta, searchErrorText } from './format.js';
 import { CoastLearner, CoastStats, acceptSegment } from './coastlearn.js';
 import { ObdLink, chooseDevice, knownDevice, bleSupported, engineBraking } from './obd.js';
@@ -53,31 +55,52 @@ function esc(s) {
 }
 
 // ---------- Navigering ----------
+// Skärmstacken följer webbläsarens historik (router.js), så att bakåtgesten
+// går en skärm bakåt i stället för att lämna appen.
 const stack = [];
 let onboarding = false;
+let gen = newGen();
+const hstate = () => ({ app: 1, gen, depth: stack.length - 1 });
 
-function show(id, { replace = false } = {}) {
+/** Visar skärmen id (gemensamt för show och bakåt). */
+function render(id) {
   // Tillbaka på hemskärmen = ingen pågående resa att återställa vid omladdning
   if (id === 'home') setTripStage(null);
   hideActionToast();
   document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== id; });
-  if (replace && stack.length) stack[stack.length - 1] = id;
-  else if (stack[stack.length - 1] !== id) stack.push(id);
-  window.scrollTo(0, 0);
   const enter = screens[id];
   if (enter) enter();
 }
-function back() {
-  if (stack.length > 1) {
-    const leaving = stack.pop();
-    const id = stack[stack.length - 1];
-    if (id === 'home') setTripStage(null);
-    hideActionToast();
-    document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== id; });
-    const enter = screens[id];
-    if (enter) enter();
-  }
+function show(id, { replace = false } = {}) {
+  const first = !stack.length;
+  if (replace && stack.length) stack[stack.length - 1] = id;
+  else if (stack[stack.length - 1] !== id) stack.push(id);
+  else replace = true;  // samma skärm: ingen ny historikpost
+  (first || replace ? history.replaceState : history.pushState).call(history, hstate(), '');
+  window.scrollTo(0, 0);
+  render(id);
 }
+/** Nollställ stacken (efter onboarding/körning): gamla historikposter blir inaktuella. */
+function resetTo(id) { gen = newGen(); stack.length = 0; show(id); }
+/** Appens egna tillbaka-knappar går via historiken så att stack och historik följs åt. */
+function back() {
+  if (stack.length <= 1) return;
+  if (history.state?.app === 1 && history.state.gen === gen) history.back();
+  else popTo(stack.length - 2);
+}
+function popTo(depth) {
+  stack.length = Math.max(1, depth + 1);
+  render(stack[stack.length - 1]);
+}
+const guarded = () => !$('drive').hidden && (!!drive.engine || !!drive.preview);
+window.addEventListener('popstate', e => {
+  const a = popAction(e.state, { gen, depth: stack.length - 1, guarded: guarded() });
+  if (a.type === 'skip') history.back();
+  else if (a.type === 'guard') {
+    history.pushState(hstate(), '');
+    toast(drive.preview ? 'Tryck på ✕ för att stänga förhandsvisningen.' : 'Håll in ✕ för att avsluta körningen.');
+  } else if (a.type === 'pop') popTo(a.to);
+});
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', back));
 
 let toastTimer = null;
@@ -111,8 +134,7 @@ function hideActionToast() {
 function finishOnboarding() {
   onboarding = false;
   store.onboarded = true;
-  stack.length = 0;
-  show('home');
+  resetTo('home');
 }
 
 const screens = {
@@ -357,6 +379,7 @@ function renderFavorites() {
     });
     ul.appendChild(li);
   });
+  $('try-card').hidden = !showTryCard({ favorites: store.favorites, recents: store.recents, drivenOnce: store.drivenOnce });
 }
 
 // ---------- Rutt ----------
@@ -815,7 +838,7 @@ async function enterSim() {
   const ul = $('sim-list');
   if (!simIndex) {
     ul.innerHTML = '<li><span class="spinner"></span> Hämtar rutter…</li>';
-    try { simIndex = await (await fetch(SIM_DIR + 'index.json')).json(); }
+    try { await loadSimIndex(); }
     catch { ul.innerHTML = ''; toast('Kunde inte hämta rutterna', true); return; }
   }
   ul.innerHTML = '';
@@ -827,6 +850,21 @@ async function enterSim() {
     ul.appendChild(li);
   }
 }
+async function loadSimIndex() {
+  if (!simIndex) simIndex = await (await fetch(SIM_DIR + 'index.json')).json();
+  return simIndex;
+}
+
+// Hemskärmens kort "Prova en simulerad körning" (UI-27): kortaste testvägen i 4×.
+$('try-sim').addEventListener('click', async () => {
+  let r;
+  try { r = shortestSimRoute(await loadSimIndex()); } catch { /* utan nät */ }
+  if (!r) { toast('Kunde inte hämta testvägen', true); return; }
+  simSpeed = 4;
+  await loadSimRoute(r);           // visar översikten med plan.sim
+  if (plan?.sim) startDrive();     // startar direkt; slutar i sammanfattningen som vanligt
+});
+
 function enterSimSpeeds() {
   pillGroup($('sim-speed'), SIM_SPEEDS.map(k => [k, `${k}×`]), simSpeed, k => { simSpeed = k; }, () => enterSimSpeeds());
 }
@@ -2018,6 +2056,7 @@ $('d-sound').addEventListener('click', () => {
 function finishDrive(stats, event, t = drive.lastObs?.t ?? Date.now() / 1000) {
   const logId = stats ? drive.log?.id ?? null : null;
   if (stats) { drive.log?.event(t, event, { s: drive.engine?.s }); saveDriveLog(stats); }
+  if (stats && drive.log) store.drivenOnce = true;  // bara riktiga körningar (inte simulering/förhandsvisning)
   stopDrive();
   drive.engine = null;
   return logId;
@@ -2087,12 +2126,11 @@ function showSummary(st, arrived = false, logId = null) {
   $('sum-share').hidden = !logId || !store.askShare;
   $('sum-share-btns').hidden = false;
   $('sum-share-done').hidden = true;
-  stack.length = 0;
-  stack.push('home');
+  resetTo('home');
   show('summary');
 }
 
-$('sum-done').addEventListener('click', () => { stack.length = 0; show('home'); });
+$('sum-done').addEventListener('click', () => resetTo('home'));
 
 // Frivillig delning av körningen som just slutade. Kortet förklarar vad som
 // skickas, så knappen räcker som svar och ingen extra fråga visas.

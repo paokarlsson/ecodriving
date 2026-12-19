@@ -68,6 +68,9 @@ export const store = {
   set askShare(v) { set('askShare', v ? null : false); },
   get onboarded() { return get('onboarded', false); },
   set onboarded(v) { set('onboarded', v); },
+  /** Minst en riktig körning (inte simulering eller förhandsvisning) har sparats. */
+  get drivenOnce() { return get('drivenOnce', false); },
+  set drivenOnce(v) { set('drivenOnce', v); },
   get installDismissed() { return get('installDismissed', 0); },
   set installDismissed(v) { set('installDismissed', v); },
   get safetyAck() { return get('safetyAck', false); },

@@ -153,6 +153,9 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .card p { margin: 0 0 10px; }
 .card p:last-child { margin-bottom: 0; }
 .card.install { background: transparent; border: 1px solid var(--accent); }
+.card.try { background: transparent; border: 1px solid var(--accent); margin-top: 16px; }
+.card.try .btn { margin-bottom: 10px; }
+#free-btn .sub { display: block; font-size: .8rem; font-weight: 400; opacity: .75; white-space: normal; }
 .card.warn { background: var(--surface); border-left: 4px solid var(--warn-line); }
 .card .btn + .btn { margin-left: 6px; }
 .card .eyebrow { margin-bottom: 8px; }
