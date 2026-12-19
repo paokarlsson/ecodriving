@@ -4,6 +4,7 @@ import { searchMeta, searchErrorText } from '../format.js';
 import { showTryCard } from '../home.js';
 import { startPosition, locationGranted } from '../sensors.js';
 import { VEHICLE_NAMES } from '../profiles.js';
+import { emptyState, listRow } from '../ui/components.js';
 
 let ctx = null;
 let lastFocus = null;
@@ -55,17 +56,11 @@ async function runSearch(q, partial) {
 }
 
 function renderSearchResults(res) {
-  const { $, esc, planRoute } = ctx;
+  const { $, planRoute } = ctx;
   const ul = $('search-results');
   ul.innerHTML = '';
-  if (!res.length) { ul.innerHTML = '<li><span class="pick">Inga träffar i Sverige.</span></li>'; return; }
-  for (const r of res) {
-    const li = document.createElement('li');
-    const meta = searchMeta(r.kind, r.distance);
-    li.innerHTML = `<button class="pick">${esc(r.name)}${meta ? `<span class="meta">${esc(meta)}</span>` : ''}</button>`;
-    li.querySelector('button').addEventListener('click', () => planRoute(r));
-    ul.appendChild(li);
-  }
+  if (!res.length) { emptyState(ul, 'Inga träffar i Sverige.'); return; }
+  for (const r of res) ul.appendChild(listRow({ title: r.name, meta: searchMeta(r.kind, r.distance), onClick: () => planRoute(r) }));
 }
 
 function renderFavorites() {

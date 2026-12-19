@@ -4,6 +4,7 @@ import { describeModel } from '../calibration.js';
 import { unlockAudio, sounds, speak } from '../audio.js';
 import { isTruck, VEHICLE_KINDS, VEHICLE_NAMES, THEMES, TRUCK } from '../profiles.js';
 import { FuelModel } from '../fuelmodel.js';
+import { confirmButton } from '../ui/components.js';
 import { SPEED_COST, speedCost, speedCostText, speedCostSource, speedCostShown } from '../speedcost.js';
 
 let ctx = null;
@@ -142,16 +143,15 @@ export function init(c) {
   });
   $('set-voice').addEventListener('change', e => { store.settings = { ...store.settings, voice: e.target.checked }; });
 
-  $('set-coast-reset').addEventListener('click', e => {
-    const b = e.currentTarget;
-    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tryck igen för att glömma'; return; }
-    delete b.dataset.sure;
-    b.textContent = 'Glöm inlärda rullningar';
-    const all = { ...(store.coastLearn || {}) };
-    delete all[coastKey()];
-    store.coastLearn = all;
-    renderCoastShow();
-    toast('De inlärda rullningarna är borttagna. Rullprovet gäller.');
+  confirmButton($('set-coast-reset'), {
+    confirmText: 'Tryck igen för att glömma',
+    onConfirm: () => {
+      const all = { ...(store.coastLearn || {}) };
+      delete all[coastKey()];
+      store.coastLearn = all;
+      renderCoastShow();
+      toast('De inlärda rullningarna är borttagna. Rullprovet gäller.');
+    },
   });
   document.querySelectorAll('[data-test-sound]').forEach(b => b.addEventListener('click', () => {
     unlockAudio();

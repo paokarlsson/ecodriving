@@ -302,6 +302,7 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/screens/summary.js` | Sammanfattningen efter körningen: rutorna, minikartan, signallistan, Kör tillbaka och delningskortet; init(ctx), show(), redrawMap(). De rena hjälpfunktionerna finns i js/summary.js |
 | `js/screens/overview.js` | Ruttöversikten: planRoute och laddningen i steg, felkortet med Försök igen och Kör utan rutt, kartan, grafen Så fort du kan köra och ändå bara rulla och Starta/Spara som favorit; init(ctx), enter(), leave(), render(), redrawMap() |
 | `js/ui/nav.js` | Navigering: skärmstacken, show/back/resetTo och bakåtgesten via historiken (router.js); init(ctx). Posten i screens är en enter-funktion eller { enter, leave } (ren hooks()); leave anropas på skärmen som lämnas |
+| `js/ui/components.js` | Gemensamma komponenter (UI-34): choiceGroup (radiogrupp som bara byter aria-checked, så att fokus ligger kvar på det tryckta valet), emptyState (tomläge i listor, som text), confirmButton (kräver två tryck och återställs efter 3 s; används för *Radera* i Körloggar och *Glöm inlärda rullningar*) och listRow (sökträffarna). Gemensam CSS för rader och val (.list-row/.choice) och resterande listrader är inte gjorda ännu (UI-34b i docs/BACKLOG.md) |
 | `js/home.js` | Startsidan: när kortet *Prova en simulerad körning* visas och vilken testväg det startar |
 | `js/router.js` | Skärmarna i webbläsarens historik: vad bakåtgesten ska göra |
 | `js/rawstore.js` | Rådata (GPS, gyro, accelerometer, kompass, API-svar) i IndexedDB |

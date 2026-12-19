@@ -1,6 +1,7 @@
 // Skärmen Körloggar (Inställningar → Övrigt → Körloggar). Inga sidoeffekter vid import (UI-33).
 import { fmtDist } from '../format.js';
 import { sentLabel } from '../upload.js';
+import { emptyState, confirmButton } from '../ui/components.js';
 
 let ctx = null;
 
@@ -21,7 +22,7 @@ export function enter() {
   const ul = $('logs-list');
   ul.innerHTML = '';
   const list = logStore.list();
-  if (!list.length) { ul.innerHTML = '<li><span class="pick">Ingen data ännu. Varje körning sparas här.</span></li>'; return; }
+  if (!list.length) { emptyState(ul, 'Ingen data ännu. Varje körning sparas här.'); return; }
   for (const e of list) {
     const li = document.createElement('li');
     const when = new Date(e.startedAt).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
@@ -38,7 +39,7 @@ export function enter() {
         <button class="btn small" data-a="send-gps">Skicka med GPS</button>
         <button class="btn small" data-a="send-nogps">Skicka utan GPS</button>
       </span>`;
-    li.querySelectorAll('button[data-a]').forEach(b => b.addEventListener('click', async () => {
+    li.querySelectorAll('button[data-a]:not([data-a="del"])').forEach(b => b.addEventListener('click', async () => {
       const log = logStore.load(e.id);
       if (!log) { toast('Loggen gick inte att läsa.', true); return; }
       const a = b.dataset.a;
@@ -46,11 +47,11 @@ export function enter() {
       if (a === 'file') downloadLog(log);
       if (a === 'share') shareLog(log);
       if (a === 'send-gps' || a === 'send-nogps') sendToDeveloper(log, a === 'send-gps', b);
-      if (a === 'del') {
-        if (b.dataset.sure) { logStore.remove(e.id); enter(); }
-        else { b.dataset.sure = '1'; b.textContent = 'Tryck igen för att radera'; }
-      }
     }));
+    confirmButton(li.querySelector('[data-a="del"]'), {
+      confirmText: 'Tryck igen för att radera',
+      onConfirm: () => { logStore.remove(e.id); enter(); },
+    });
     ul.appendChild(li);
   }
 }

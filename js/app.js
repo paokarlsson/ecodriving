@@ -35,6 +35,7 @@ import {
 } from './profiles.js';
 import { newAnonId } from './anonid.js';
 import { parseDemoParams } from './demohook.js';
+import { choiceGroup } from './ui/components.js';
 import { targetKmh } from './drive/instruction.js';
 import { instrPart, partVisibility, miniMapOn } from './drive/parts.js';
 import { RealCar, seededRandom } from './sim.js';
@@ -1902,20 +1903,9 @@ initRender({ $, esc, driveSession, driveUi, drivePlan, profile, model, planSetti
 initEdit({ $, esc, toast, driveUi, hasObd: () => !!store.obd, updateView, switchInstr, renderObdDrive, sizeInstr, renderDrive });
 
 // ---------- Hjälp: valpiller ----------
-/** Grupp med valbara piller (radioknappar). */
+/** Grupp med valbara piller (radioknappar). Byggs bara om när värdena ändras, så att fokus ligger kvar (UI-34). */
 function pillGroup(box, options, current, onPick, rerender) {
-  box.setAttribute('role', 'radiogroup');
-  box.innerHTML = '';
-  for (const [value, label] of options) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'pill';
-    b.setAttribute('role', 'radio');
-    b.setAttribute('aria-checked', String(value === current));
-    b.textContent = label;
-    b.addEventListener('click', () => { onPick(value); rerender(); });
-    box.appendChild(b);
-  }
+  choiceGroup(box, options, current, v => { onPick(v); rerender(); });
 }
 
 // ---------- Förhandsvisning av körvyn (js/drive/preview.js) ----------
