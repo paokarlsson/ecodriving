@@ -29,7 +29,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 36 | [UI-15](#ui-15) Flytta toasten från knapparna och ge fel en åtgärd | Genomgående | medel | M | 0,75 M | omtag |
 | 37 | [UI-34](#ui-34) Gemensamma UI-komponenter för listrader, tomlägen och val | Kod | medel | M | 1,25 M | teknisk skuld |
 | 38 | [UI-35](#ui-35) Samla färger, textstorlekar och mått i tokens, även i canvas | Kod | medel | M | 1 M | teknisk skuld |
 | 39 | [UI-36](#ui-36) Lägg till 'Mina körningar' och gör loggexporten till en enkel lista | Hem och sök | medel | M | 1,25 M | ny funktion |
@@ -46,20 +45,9 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 
-**Summa:** ca 17,65 M tokens för de 16 punkter som är kvar, med Ultracode: 14 M för medel nytta, 3,65 M för låg nytta.
+**Summa:** ca 16,9 M tokens för de 15 punkter som är kvar, med Ultracode: 13,25 M för medel nytta, 3,65 M för låg nytta.
 
 ## Nytta medel, insats M
-
-<a id="ui-15"></a>
-### 36. UI-15 Flytta toasten från knapparna och ge fel en åtgärd
-
-*Genomgående · nytta medel · insats M · ca 0,75 M tokens · omtag*
-
-**Problem.** Det finns en enda toast. Den sitter fast 18 px från nederkanten och täcker huvudknappen: 'Kör utan rutt' på Hem (direkt efter fordonsvalet, med texten 'Personbil är valt…' som bara upprepar pillret), Starta i översikten och delarna i körvyn. I liggande läge täcker den instruktionen. Ett nytt meddelande skriver över det förra, och felmeddelanden försvinner utan knapp för att försöka igen.
-
-**Förslag.** Utanför körvyn: lägg toasten ovanför .actions eller under headern. I körvyn: visa meddelanden i statusraden under farten och visningens namn i prickarnas rad. Inför en kö och toast(msg, {action:{label, fn}}). Fel ligger kvar tills de trycks bort. Ta bort fordonstoasten efter onboardingen.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-15)
 
 <a id="ui-34"></a>
 ### 37. UI-34 Gemensamma UI-komponenter för listrader, tomlägen och val
@@ -279,3 +267,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-32 OBD-kortet utan Bluetooth: neutral ram och Kräver Chrome på Android, Diagnostik hopfälld
 - UI-38 Tryckytor på minst 44 px i körvyn och i reglagen
 - B-05 Vad sparas om man kör 10 km/h långsammare (eller snabbare)?
+- UI-15 Flytta toasten från knapparna och ge fel en åtgärd

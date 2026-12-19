@@ -52,6 +52,7 @@ import * as previewScreen from './drive/preview.js';
 import { renderGMeter, drawGField, setRing, setBrakeBadge, renderDrive, sizeInstr, resetSpeedGraph, recordSpeed, speedGraphData, renderObdDrive, init as initRender } from './drive/render.js';
 import { setEditing, renderEditUi, resetDriveLocks, setFocus, init as initEdit } from './drive/edit.js';
 import { show, back, resetTo, depth as navDepth, init as initNav } from './ui/nav.js';
+import { normalize, push as pushToast, next as nextToast, dropScreenScoped, toastBottom } from './ui/toastq.js';
 import {
   isIOS, needsMotionPermission, requestMotionPermission, startPosition, locationGranted,
   watchGps, watchMotion, watchCompass, keepAwake,
@@ -66,31 +67,76 @@ function esc(s) {
 let onboarding = false;
 const guarded = () => !$('drive').hidden && (!!driveSession.engine || !!driveUi.preview);
 
-let toastTimer = null;
-/** Kort meddelande längst ned; action = { label, onClick } ger en knapp (t.ex. Ångra). */
-function toast(msg, isErr = false, ms = 4000, action = null) {
-  const t = $('toast');
-  t.innerHTML = `<span>${esc(msg)}</span>`;
-  if (action) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'toast-act';
-    b.textContent = action.label;
-    b.addEventListener('click', () => { clearTimeout(toastTimer); t.hidden = true; action.onClick(); });
-    t.appendChild(b);
-  }
-  t.classList.toggle('err', isErr);
-  t.hidden = false;
+// UI-15: toasten köas (js/ui/toastq.js) och läggs ovanför skärmens knappar, i körvyn under farten.
+let tq = { cur: null, queue: [] }, toastTimer = null;
+/**
+ * Kort meddelande. Både toast(msg, isErr, ms, action) och toast(msg, { err, ms, action });
+ * action = { label, fn } (eller onClick) ger en knapp (Ångra, Försök igen). Fel ligger kvar tills ✕,
+ * utom med sticky: false (fel som appen själv försöker igen med eller går förbi).
+ */
+function toast(msg, a, ms, action) { applyToast(pushToast(tq, normalize(msg, a, ms, action))); }
+function applyToast(s) { tq = s; if (s.changed !== false) renderToast(); }
+function toastBtn(t, cls, text, fn, aria) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = cls;
+  b.textContent = text;
+  if (aria) b.setAttribute('aria-label', aria);
+  b.addEventListener('click', fn);
+  t.appendChild(b);
+}
+function renderToast() {
+  const t = $('toast'), it = tq.cur;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+  if (!it) { t.hidden = true; $('drive').classList.remove('has-toast'); return; }
+  t.innerHTML = `<span>${esc(it.msg)}</span>`;
+  if (it.action) toastBtn(t, 'toast-act', it.action.label, () => { applyToast(nextToast(tq)); it.action.fn(); });
+  if (it.sticky) toastBtn(t, 'toast-x', '✕', () => applyToast(nextToast(tq)), 'Stäng');
+  t.classList.toggle('err', it.err);
+  t.hidden = false;
+  placeToast(t);
+  if (!it.sticky) toastTimer = setTimeout(() => applyToast(nextToast(tq)), it.ms);
+}
+/**
+ * I körvyn: i en statusrad under farten, i farten-kolumnens bredd. Raden reserveras (.drive-top får
+ * padding) så att toasten inte täcker instruktionen eller prickarna. Annars ovanför skärmens .actions,
+ * eller under överkanten när .actions inte syns (liggande, lågt fönster).
+ */
+function placeToast(t) {
+  const drive = !$('drive').hidden;
+  t.classList.toggle('in-drive', drive);
+  const d = $('drive');
+  d.classList.remove('has-toast');
+  if (drive) {
+    const r = document.querySelector('#drive .drive-top')?.getBoundingClientRect();
+    const top = r ? r.bottom : 60, w = r ? r.width : window.innerWidth - 32;
+    t.style.left = r ? `${Math.round(r.left + r.width / 2)}px` : '';
+    t.style.maxWidth = `${Math.round(w)}px`;
+    // I pennläget skrollar körvyn: farten kan ligga ovanför skärmen, så toasten stannar överst
+    t.style.top = `max(${Math.round(top + 6)}px, calc(8px + env(safe-area-inset-top)))`;
+    t.style.bottom = '';
+    d.style.setProperty('--toast-h', `${Math.ceil(t.getBoundingClientRect().height) + 6}px`);
+    d.classList.add('has-toast');
+  } else {
+    t.style.left = t.style.maxWidth = '';
+    const a = document.querySelector('.screen:not([hidden]) .actions');
+    const b = toastBottom({ viewportH: window.innerHeight, actionsTop: a ? a.getBoundingClientRect().top : null });
+    if (b == null) {
+      // Under headern (inte över dess knappar), annars överst
+      const hb = document.querySelector('.screen:not([hidden]) header')?.getBoundingClientRect().bottom;
+      t.style.top = hb > 0 && hb < window.innerHeight / 2 ? `${Math.round(hb + 8)}px` : 'calc(8px + env(safe-area-inset-top))';
+      t.style.bottom = 'auto';
+    } else {
+      t.style.bottom = `calc(${b}px + env(safe-area-inset-bottom))`;
+      t.style.top = '';
+    }
+  }
 }
 
-/** En toast med knapp (Ångra) gäller skärmen den visades på: dölj den vid byte. */
+/** En toast med Ångra gäller skärmen den visades på: släpp den vid byte, och lägg om resten. */
 function hideActionToast() {
-  const t = $('toast');
-  if (t.hidden || !t.querySelector('.toast-act')) return;
-  clearTimeout(toastTimer);
-  t.hidden = true;
+  applyToast(dropScreenScoped(tq));
+  requestAnimationFrame(() => { if (tq.cur) placeToast($('toast')); });
 }
 
 /** Efter säkerhetstexten och fordonsvalet vid första start: till Hem. */
@@ -156,7 +202,6 @@ $('veh-list').addEventListener('click', e => {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   setTimeout(() => {
     finishOnboarding();
-    toast(`${VEHICLE_NAMES[b.dataset.v]} är valt. Du kan byta under Inställningar.`, false, 3500);
   }, reduced ? 0 : 160);
 });
 
@@ -468,7 +513,7 @@ function startDrive() {
     return;
   }
   autoConnectObd();
-  driveSession.stops.push(watchGps(onDriveObs, e => toast(e.message, true)));
+  driveSession.stops.push(watchGps(onDriveObs, e => toast(e.message, { err: true, sticky: e.message !== 'Ingen GPS-position just nu', ms: 6000 })));
   driveSession.stops.push(watchCompass(h => { driveSession.compass = h; driveSession.raw?.addCompass(Date.now() / 1000, h); }));
   driveSession.stops.push(watchMotion(onDriveMotion));
   if (store.settings.voice && !driveUi.muted) speak(`Kör försiktigt. Bromsen används alltid vid behov.`);
@@ -633,7 +678,7 @@ async function enterSim() {
   if (!simIndex) {
     ul.innerHTML = '<li><span class="spinner"></span> Hämtar rutter…</li>';
     try { await loadSimIndex(); }
-    catch { ul.innerHTML = ''; toast('Kunde inte hämta rutterna', true); return; }
+    catch { ul.innerHTML = ''; toast('Kunde inte hämta rutterna', { err: true, action: { label: 'Försök igen', fn: enterSim } }); return; }
   }
   ul.innerHTML = '';
   for (const r of simIndex) {
@@ -653,7 +698,7 @@ async function loadSimIndex() {
 $('try-sim').addEventListener('click', async () => {
   let r;
   try { r = shortestSimRoute(await loadSimIndex()); } catch { /* utan nät */ }
-  if (!r) { toast('Kunde inte hämta testvägen', true); return; }
+  if (!r) { toast('Kunde inte hämta testvägen', { err: true, action: { label: 'Försök igen', fn: () => $('try-sim').click() } }); return; }
   simSpeed = 4;
   await loadSimRoute(r);           // visar översikten med plan.sim
   if (plan?.sim) startDrive();     // startar direkt; slutar i sammanfattningen som vanligt
@@ -666,7 +711,7 @@ function enterSimSpeeds() {
 async function loadSimRoute(r) {
   let d;
   try { d = await (await fetch(`${SIM_DIR}${r.id}.json`)).json(); }
-  catch { toast('Kunde inte hämta rutten', true); return; }
+  catch { toast('Kunde inte hämta rutten', { err: true, action: { label: 'Försök igen', fn: () => loadSimRoute(r) } }); return; }
   overviewScreen.cancelLoad();   // UI-25: en pågående loadRoute får inte rita över eller ersätta simuleringen
   const p = planFromElements(buildRoute(d.coords), d.osm || [], [], null);
   plan = { dest: { name: d.name }, ...p, duration: d.duration, sim: { speed: simSpeed, seed: Math.floor(Math.random() * 1e6) } };
@@ -789,7 +834,7 @@ function ensureNetwork(obs) {
     driveSession.log?.event(driveSession.lastObs?.t ?? Date.now() / 1000, 'network', {
       cells: f.cells.size, fetched: res.fetched.length, failed: res.failed.length, error: res.error, ways: f.net.ways.length,
     });
-    if (res.failed.length && !f.netToast) { f.netToast = true; toast(`Vägdata gick inte att hämta (${res.error}). Försöker igen.`, true); }
+    if (res.failed.length && !f.netToast) { f.netToast = true; toast(`Vägdata gick inte att hämta (${res.error}). Försöker igen.`, { err: true, sticky: false, ms: 6000 }); }
   }).catch(e => {
     for (const k of missing) f.failed.set(k, Date.now());
     driveSession.log?.event(driveSession.lastObs?.t ?? Date.now() / 1000, 'network', { error: e.message });
@@ -1350,7 +1395,7 @@ async function reroute(obs) {
     driveSession.rerouteTries++;
     driveSession.log?.event(obs.t, 'rerouteFailed', { tries: driveSession.rerouteTries, error: e.message });
     // Visa felet en gång; därefter försöker appen tyst igen.
-    if (driveSession.rerouteTries === 1) toast(`${e.message}. Försöker igen.`, true);
+    if (driveSession.rerouteTries === 1) toast(`${e.message}. Försöker igen.`, { err: true, sticky: false, ms: 6000 });
     setRing('paused', 'Ny rutt', 'försöker igen…', 0);
   } finally {
     driveSession.rerouting = false;
@@ -1519,7 +1564,7 @@ async function sendToDeveloper(log, gps, btn, { ask = true } = {}) {
     btn.textContent = label;
     return true;
   } catch (e) {
-    toast(e.message || 'Loggen gick inte att skicka.', true, 6000);
+    toast(e.message || 'Loggen gick inte att skicka.', { err: true, action: { label: 'Försök igen', fn: () => sendToDeveloper(log, gps, btn, { ask: false }) } });
     btn.disabled = false;
     btn.textContent = label;
     return false;
@@ -1621,7 +1666,7 @@ function onObdState(state, link) {
   if (state === 'lost') {
     // Varje nytt försök går via 'lost' igen; loggas bara när anslutningen tappas
     if (prev !== 'lost') driveSession.log?.event(t, 'obd', { state, error: link.error });
-    if (!obd.lostToast) toast('OBD-dosan tappade anslutningen. Fortsätter med GPS.', true);
+    if (!obd.lostToast) toast('OBD-dosan tappade anslutningen. Fortsätter med GPS.', { err: true, sticky: false, ms: 6000 });
     obd.lostToast = true;
   } else if (state === 'connected') {
     const info = link.session?.info;
@@ -1651,7 +1696,7 @@ async function pickAndConnectObd() {
     obd.step = null;
     await obdLink.connect(dev);
   } catch (e) {
-    if (e.message !== 'Ingen dosa valdes.') toast(e.message, true);
+    if (e.message !== 'Ingen dosa valdes.') toast(e.message, { err: true, action: { label: 'Försök igen', fn: pickAndConnectObd } });
     obdScreen.renderCard();
   }
 }
@@ -1807,6 +1852,7 @@ function renderInstrDots(cur) {
  * Valet sparas i fordonets körvy, så att nästa körning börjar med det.
  * Under förhandsvisningen ändras bara det som förhandsvisas.
  */
+let dotsLabelTimer = null;
 function switchInstr(dir) {
   if ($('drive').hidden) return;
   if (driveUi.locks?.swipe && !driveUi.preview) { toast('Stanna för att ändra körvyn', false, 2000); return; }
@@ -1816,7 +1862,11 @@ function switchInstr(dir) {
   box.classList.remove('switching');
   void box.offsetWidth;
   box.classList.add('switching');
-  toast(VIEW_LABELS.instr[instr], false, 1500);
+  // UI-15: visningens namn står en kort stund i prickarnas rad i stället för som toast
+  const dots = $('d-dots');
+  dots.dataset.label = VIEW_LABELS.instr[instr];
+  clearTimeout(dotsLabelTimer);
+  dotsLabelTimer = setTimeout(() => { delete dots.dataset.label; }, 1500);
 }
 
 /**
@@ -1957,7 +2007,7 @@ if (demoHook && store.safetyAck && store.vehicle) {
 }
 
 // Gör det lättare att felsöka i konsolen. simStep(n) stegar en simulerad körning n sekunder.
-window.__bromsfri = { store, plan: () => plan, ApiError, show,
+window.__bromsfri = { store, plan: () => plan, ApiError, show, toast,
   simStep: (n = 1) => { for (let i = 0; i < n && driveSession.sim; i++) driveSession.sim.step(); return driveUi.lastView?.mode ?? null; } };
 
 

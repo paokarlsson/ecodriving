@@ -60,20 +60,20 @@ describe('UI-röktester', () => {
     const { ctx, page, errors } = await newPage(browser);
     await page.goto(BASE + '?demo=drive&mode=approach&instr=ring');
     await waitScreen(page, 'drive');
-    // Tangentbordsbytet ska verkligen byta visning: prickarna och toasten följer med.
+    // Tangentbordsbytet ska verkligen byta visning: prickarna och namnet i prickarnas rad följer med (UI-15).
     const seen = [];
     for (const _ of SWIPE_INSTR) {
       await page.keyboard.press('ArrowRight');
       await page.waitForTimeout(150);
       seen.push(await page.evaluate(() => {
         const i = [...document.querySelectorAll('#d-dots i')].findIndex(el => el.classList.contains('on'));
-        return { i, toast: document.getElementById('toast')?.textContent.trim() };
+        return { i, label: document.getElementById('d-dots').dataset.label };
       }));
     }
     // UI-23: svepet går bara runt Ring, Släppljus och Karta
     const order = SWIPE_INSTR.map((_, k) => SWIPE_INSTR[(SWIPE_INSTR.indexOf('ring') + 1 + k) % SWIPE_INSTR.length]);
     assert.deepEqual(seen.map(s => SWIPE_INSTR[s.i]), order, 'aktiv prick efter varje ArrowRight');
-    assert.deepEqual(seen.map(s => s.toast), order.map(v => VIEW_LABELS.instr[v]), 'toast efter varje ArrowRight');
+    assert.deepEqual(seen.map(s => s.label), order.map(v => VIEW_LABELS.instr[v]), 'visningens namn i prickarnas rad efter varje ArrowRight');
     for (const mode of DEMO_MODES) {
       for (const instr of VIEW_OPTIONS.instr) {
         await page.goto(BASE + `?demo=drive&mode=${mode}&instr=${instr}`);
@@ -142,6 +142,32 @@ describe('UI-röktester', () => {
       await page.waitForTimeout(100);
       const box = await page.locator('#d-stop').boundingBox();
       assert.ok(rectInside(box, w, h), `#d-stop ${JSON.stringify(box)} inom ${w}x${h}`);
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    });
+  }
+
+  // UI-15: toasten i körvyn ligger i statusraden under farten och täcker varken instruktionen eller prickarna
+  for (const [w, h] of [[780, 360], [360, 780]]) {
+    it(`toasten i körvyn täcker inte instruktionen eller prickarna (${w}x${h})`, async () => {
+      const { ctx, page, errors } = await newPage(browser, { w, h });
+      await page.goto(BASE + '?demo=drive&mode=approach&instr=ring');
+      await waitScreen(page, 'drive');
+      await page.evaluate(() => window.__bromsfri.toast('Vägdata gick inte att hämta (nätverksfel). Försöker igen.', true));
+      await page.waitForFunction(() => !document.getElementById('toast').hidden);
+      await page.waitForTimeout(100);
+      const box = s => page.locator(s).boundingBox();
+      const t = await box('#toast');
+      const hit = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+      assert.ok(rectInside(t, w, h), `#toast ${JSON.stringify(t)} inom ${w}x${h}`);
+      for (const s of ['#d-dots', '#d-instr', '#drive .speed-now', '#d-stop']) {
+        const b = await box(s);
+        assert.ok(!hit(t, b), `#toast ${JSON.stringify(t)} täcker ${s} ${JSON.stringify(b)}`);
+      }
+      // 16 px-golvet i körvyn (UI-09) gäller också toasten och dess knappar
+      const sizes = await page.$$eval('#toast, #toast *', els => els.filter(e => e.textContent.trim())
+        .map(e => parseFloat(getComputedStyle(e).fontSize)));
+      assert.ok(sizes.every(f => f >= 16), `textstorlekar i toasten ${sizes}`);
       assert.deepEqual(errors, []);
       await ctx.close();
     });

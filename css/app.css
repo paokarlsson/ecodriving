@@ -507,6 +507,11 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .instr-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--control-line); transition: width .18s, background .18s; }
 .instr-dots i.on { width: 18px; background: var(--accent); }
 .instr-dots:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+/* UI-15: visningens namn en kort stund i prickarnas rad (switchInstr); antalet prickar ändras inte */
+.instr-dots[data-label]::after {
+  content: attr(data-label); position: absolute; left: 100%; white-space: nowrap; pointer-events: none;
+  font: 600 13px var(--display); color: var(--muted);
+}
 
 /* UI-19: körskärmens läge (data-state, driveState i js/drivestate.js) ger lägesfärgen --sc
    som ring, block, tidslinje och karta delar. Bara släpp fyller ytan. */
@@ -884,6 +889,19 @@ button.obd-cell {
   color: inherit; font: 600 15px var(--display); text-decoration: underline;
 }
 .toast.err { background: var(--danger); color: var(--bg); }
+/* UI-15: fel ligger kvar tills de stängs med ✕; bottom/top sätts i placeToast (ovanför .actions, i körvyn under farten) */
+.toast-x {
+  margin: -12px -8px -12px 0; min-width: 44px; min-height: 44px; flex: none; background: none; border: 0; cursor: pointer;
+  color: inherit; font: 600 18px var(--display);
+}
+.toast-act + .toast-x { margin-left: 0; }
+.toast:not(:has(.toast-act)) .toast-x { margin-left: auto; }
+.toast.in-drive {
+  left: 50%; right: auto; bottom: auto; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px);
+  padding: 8px 14px; border-radius: var(--r-pill); font-size: 16px; /* 16 px-golvet i körvyn (UI-09) */
+}
+/* Statusraden under farten: placeToast sätter --toast-h, så att instruktionen och prickarna flyttar ner i stället för att täckas */
+#drive.has-toast .drive-top { padding-bottom: var(--toast-h, 0px); }
 
 .spinner {
   width: 22px; height: 22px; border: 3px solid var(--line); border-top-color: var(--accent);
