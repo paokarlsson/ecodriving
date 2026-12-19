@@ -8,7 +8,7 @@ import { instrPart } from './drive/parts.js';
 
 /** Valen i körvyn. Första värdet är standard. */
 export const VIEW_OPTIONS = Object.freeze({
-  instr: ['ring', 'block', 'tidslinje', 'karta', 'matare', 'zonkurva', 'slappljus'],
+  instr: ['ring', 'tidslinje', 'karta', 'matare', 'zonkurva', 'slappljus'],
   fart: ['stor', 'liten'],
   nasta: ['nasta', 'lista', 'av'],
   hojd: ['av', 'pa'],
@@ -19,7 +19,7 @@ export const VIEW_OPTIONS = Object.freeze({
 
 /** Texter för valen, i den ordning de visas i Anpassa. */
 export const VIEW_LABELS = Object.freeze({
-  instr: { title: 'Instruktion', ring: 'Ring', block: 'Block', tidslinje: 'Tidslinje', karta: 'Karta', matare: 'Fartmätare', zonkurva: 'Rullkurva', slappljus: 'Släppljus' },
+  instr: { title: 'Instruktion', ring: 'Stor', tidslinje: 'Tidslinje', karta: 'Karta', matare: 'Fartmätare', zonkurva: 'Rullkurva', slappljus: 'Släppljus' },
   fart: { title: 'Fart och gräns', stor: 'Stor', liten: 'Liten' },
   nasta: { title: 'Nästa mål', nasta: 'Bara nästa', lista: 'Lista', av: 'Av' },
   hojd: { title: 'Höjdprofil', av: 'Av', pa: 'På' },
@@ -34,7 +34,7 @@ export const SWIPE_INSTR = Object.freeze(['ring', 'slappljus', 'karta']);
 /**
  * Visningen i svepet före eller efter cur (dir = 1 eller -1), runt om. Används
  * när föraren byter instruktion under körningen. Är cur inte med i svepet
- * (t.ex. tidslinje, lastbilens standard, eller block) börjar svepet om.
+ * (t.ex. tidslinje eller rullkurva) börjar svepet om.
  */
 export function nextInstr(cur, dir = 1) {
   const list = SWIPE_INSTR, i = list.indexOf(cur);
@@ -106,12 +106,15 @@ export const DEFAULT_PROFILES = Object.freeze([
   { id: 'bil', name: 'Personbil', vehicle: { ...VEHICLE_DEFAULTS.bil, name: 'Personbil' },
     view: { ...DEFAULT_VIEW, falt: [...DEFAULT_FIELDS] } },
   { id: 'lastbil', name: 'Lastbil', vehicle: { ...VEHICLE_DEFAULTS.lastbil, name: 'Lastbil' },
-    view: { ...DEFAULT_VIEW, instr: 'tidslinje', fart: 'liten', nasta: 'av', hojd: 'pa', falt: [...DEFAULT_FIELDS] } },
+    view: { ...DEFAULT_VIEW, instr: 'ring', fart: 'liten', nasta: 'av', hojd: 'pa', falt: [...DEFAULT_FIELDS] } },
   { id: 'ovriga', name: 'Övriga', vehicle: { ...VEHICLE_DEFAULTS.ovriga, name: 'Övrigt fordon' },
     view: { ...DEFAULT_VIEW, falt: [...DEFAULT_FIELDS] } },
 ]);
 
 export const isVehicleKind = k => VEHICLE_KINDS.includes(k);
+
+/** UI-48: Block är en del av Stor (nyckeln ring); gamla sparade värden flyttas dit. */
+export const normalizeInstr = v => (v === 'block' ? 'ring' : v);
 
 const pick = (v, list) => (list.includes(v) ? v : list[0]);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -131,7 +134,8 @@ export function normalizeProfile(p = {}) {
   }
   v.name = String(v.name || '').slice(0, 40);
   const view = {};
-  for (const [k, list] of Object.entries(VIEW_OPTIONS)) view[k] = pick(p.view?.[k], list);
+  const src = { ...(p.view || {}), instr: normalizeInstr(p.view?.instr) };
+  for (const [k, list] of Object.entries(VIEW_OPTIONS)) view[k] = pick(src[k], list);
   view.falt = normalizeFields(p.view?.falt);
   const name = String(p.name || '').trim().slice(0, 40) || VEHICLE_NAMES[kind];
   return { id: String(p.id || newId()), name, vehicle: v, view };
@@ -257,6 +261,13 @@ export function truckChip(profile) {
   if (!isTruck(profile)) return '';
   const w = String(profile.vehicle.weightT).replace('.', ',');
   return profile.vehicle.trailer ? `${w} t · släp` : `${w} t`;
+}
+
+/** UI-48: Stor visar ringen, men blocket när höjden är liten (under 170 px, där ringen annars blir kompakt) eller i liggande helskärm. */
+export function bigLayout(avail, { focus = false, width = 342 } = {}) {
+  if (avail < 170) return 'block';
+  if (focus && width > avail * 1.6) return 'block';
+  return 'ring';
 }
 
 /**

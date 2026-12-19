@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_PROFILES, DEFAULT_VIEW, normalizeProfile, loadProfiles, activeProfile, vehicleSettings,
   capLimits, vehicleModel, coastKeyFor, resolveTheme, describeVehicle, describeView, truckChip,
-  instrSize, upcoming, nextAfter, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS, nextInstr, SWIPE_INSTR, VIEW_OPTIONS,
+  instrSize, bigLayout, normalizeInstr, upcoming, nextAfter, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS, nextInstr, SWIPE_INSTR, VIEW_OPTIONS,
   normalizeFields, FIELD_IDS, MAX_FIELDS, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
 } from '../js/profiles.js';
 import { DEFAULT_MODEL, coastDistance } from '../js/physics.js';
@@ -13,7 +13,7 @@ test('standardprofiler: en per fordon', () => {
   const list = loadProfiles(null);
   assert.deepEqual(list.map(p => p.id), ['bil', 'lastbil', 'ovriga']);
   assert.deepEqual(list.map(p => p.vehicle.kind), ['bil', 'lastbil', 'ovriga']);
-  assert.equal(list[1].view.instr, 'tidslinje');
+  assert.equal(list[1].view.instr, 'ring');   // UI-48: lastbilen börjar i Stor
   assert.equal(list[1].view.hojd, 'pa');
   assert.equal(list[0].view.tema, undefined);
 });
@@ -28,7 +28,7 @@ test('vehicleProfiles: exakt en profil per fordon', () => {
   const list = vehicleProfiles(saved);
   assert.deepEqual(list.map(p => p.vehicle.kind), ['bil', 'lastbil', 'ovriga']);
   assert.equal(list[1].vehicle.weightT, 60);
-  assert.equal(list[1].view.instr, 'block');
+  assert.equal(list[1].view.instr, 'ring');   // UI-48: Block blir Stor
   assert.equal(list[0].view.instr, 'ring');
 });
 
@@ -42,7 +42,7 @@ test('äldre profiler flyttas till fordon', () => {
   const m = migrateProfiles(old, 'kvall');
   assert.equal(m.vehicle, 'bil');
   assert.deepEqual(m.profiles.map(p => p.id), ['bil', 'lastbil', 'ovriga']);
-  assert.equal(m.profiles[0].view.instr, 'block');      // den valda profilens körvy
+  assert.equal(m.profiles[0].view.instr, 'ring');       // den valda profilens körvy, Block blir Stor (UI-48)
   assert.equal(m.profiles[0].view.bilvarden, 'allt');
   assert.equal(m.profiles[1].vehicle.weightT, 44);
   assert.equal(m.profiles[2].vehicle.kind, 'ovriga');
@@ -126,8 +126,8 @@ test('beskrivningar', () => {
   assert.equal(describeVehicle(truck), 'Lastbil · 38 t · släp · max 80 km/h');
   assert.equal(truckChip(truck), '38 t · släp');
   assert.equal(truckChip(car), '');
-  assert.equal(describeView(car.view), 'Ring · nästa mål');
-  assert.equal(describeView(truck.view), 'Tidslinje · höjdprofil');
+  assert.equal(describeView(car.view), 'Stor · nästa mål');
+  assert.equal(describeView(truck.view), 'Stor · höjdprofil');
   assert.equal(describeVehicle(loadProfiles(null)[2]), 'Övrigt fordon');
 });
 
@@ -287,4 +287,21 @@ test('nextAfter: Sedan-kortet bara när nästa mål ligger inom ca 1 km (UI-09)'
   // Fri väg (shown = null): avståndet räknas från bilen
   assert.equal(nextAfter(ups(t0), null, 500).target, t0);
   assert.equal(nextAfter(ups(far), null, 500), null);
+});
+
+test('UI-48: Block blir Stor (ring) i sparade profiler', () => {
+  assert.equal(normalizeInstr('block'), 'ring');
+  assert.equal(normalizeInstr('karta'), 'karta');
+  assert.ok(!VIEW_OPTIONS.instr.includes('block'));
+  assert.equal(normalizeProfile({ view: { instr: 'block' } }).view.instr, 'ring');
+  assert.equal(normalizeProfile({ view: { instr: 'tidslinje' } }).view.instr, 'tidslinje');
+});
+
+test('UI-48: bigLayout väljer ring eller block efter utrymmet', () => {
+  assert.equal(bigLayout(300), 'ring');
+  assert.equal(bigLayout(170), 'ring');
+  assert.equal(bigLayout(169), 'block');
+  assert.equal(bigLayout(300, { focus: true, width: 800 }), 'block');
+  assert.equal(bigLayout(500, { focus: true, width: 390 }), 'ring');
+  assert.equal(bigLayout(300, { width: 800 }), 'ring');
 });

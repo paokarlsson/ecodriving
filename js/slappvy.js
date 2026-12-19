@@ -180,6 +180,15 @@ function drawMatare(g, w, h, d, f, c) {
   if (big) bar(g, w, h, d, c);
 }
 
+/** UI-48: y-axeln från lägsta relevanta fart (km/h), i steg om 25, minst 50 km/h spann. */
+export function zonAxis(v, tv, limit) {          // m/s in
+  const top = Math.max(v, tv, limit ?? 0) * 3.6, low = Math.min(v, tv) * 3.6;
+  const yMax = Math.max(50, Math.ceil((top + 5) / 25) * 25);
+  let yMin = Math.max(0, Math.floor((low - 5) / 25) * 25);
+  if (yMax - yMin < 50) yMin = Math.max(0, yMax - 50);
+  return { yMin, yMax };
+}
+
 function drawZonkurva(g, w, h, d, f, c) {
   if (!d.profile || !d.target) {
     head(g, f, d, c.phase, c.muted, w, h);
@@ -189,14 +198,14 @@ function drawZonkurva(g, w, h, d, f, c) {
   }
   const t = d.target, s = d.s, v = d.v || 0;
   const x0 = Math.min(s - 150, t.s + 50 - 400), x1 = t.s + 50;
-  const top = Math.max(v, t.v, d.limit ?? 0);
-  const yMax = Math.max(50, Math.ceil((top * 3.6 + 5) / 25) * 25);
-  const L = 32, R = 12, T = 78, B = 24;
+  const { yMin, yMax } = zonAxis(v, t.v, d.limit);
+  // UI-48: marginaler för tresiffriga tal och 14 px under axeln
+  const L = 40, R = 12, T = 78, B = 28;
   const X = m => L + (m - x0) / (x1 - x0) * (w - L - R);
-  const Y = ms => T + (1 - Math.min(yMax, Math.max(0, ms * 3.6)) / yMax) * (h - T - B);
-  g.font = FONT(500, 11); g.fillStyle = c.muted; g.textAlign = 'right'; g.textBaseline = 'middle';
+  const Y = ms => T + (1 - (Math.min(yMax, Math.max(yMin, ms * 3.6)) - yMin) / (yMax - yMin)) * (h - T - B);
+  g.font = FONT(500, 14); g.fillStyle = c.muted; g.textAlign = 'right'; g.textBaseline = 'middle';
   g.strokeStyle = c.line; g.lineWidth = 1;
-  for (let k = 0; k <= yMax; k += 25) { g.beginPath(); g.moveTo(L, Y(k / 3.6)); g.lineTo(w - R, Y(k / 3.6)); g.stroke(); g.fillText(String(k), L - 5, Y(k / 3.6)); }
+  for (let k = yMin; k <= yMax; k += 25) { g.beginPath(); g.moveTo(L, Y(k / 3.6)); g.lineTo(w - R, Y(k / 3.6)); g.stroke(); g.fillText(String(k), L - 5, Y(k / 3.6)); }
   const pts = [];
   for (const [m, pv] of d.profile) if (m >= x0 - 5 && m <= t.s) pts.push([X(m), Y(pv)]);
   pts.push([X(t.s), Y(t.v)], [X(x1), Y(t.v)]);
@@ -208,7 +217,7 @@ function drawZonkurva(g, w, h, d, f, c) {
     g.fillStyle = c.free; withAlpha(g, 0.16, () => g.fill());
     g.restore();
   }
-  g.font = FONT(500, 11); g.textAlign = 'right'; g.fillStyle = c.danger; g.fillText('bromszon', w - R - 6, T + 14);
+  g.font = FONT(500, 14); g.textAlign = 'right'; g.fillStyle = c.danger; g.fillText('bromszon', w - R - 6, T + 14);
   g.textAlign = 'left'; g.fillStyle = c.free; g.fillText('rullzon', L + 6, h - B - 10);
   g.strokeStyle = c.muted; g.beginPath(); g.moveTo(X(t.s), T); g.lineTo(X(t.s), h - B); g.stroke();
   g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = c.muted; g.fillText('mål', X(t.s), h - 7);
@@ -216,7 +225,7 @@ function drawZonkurva(g, w, h, d, f, c) {
     const rv = profileAt(d.profile, d.releaseS) ?? v;
     g.setLineDash([5, 4]); g.strokeStyle = c.release; g.lineWidth = 1.5;
     g.beginPath(); g.moveTo(X(d.releaseS), Y(rv) - 8); g.lineTo(X(d.releaseS), h - B); g.stroke(); g.setLineDash([]);
-    g.fillStyle = c.release; g.font = FONT(600, 11); g.fillText('släpp', X(d.releaseS), h - 7);
+    g.fillStyle = c.release; g.font = FONT(600, 14); g.fillText('släpp', X(d.releaseS), h - 7);
   }
   g.save(); g.beginPath(); g.rect(L, T - 10, w - L - R, h - T + 10); g.clip();
   g.strokeStyle = c.rulla; g.lineWidth = 4; g.lineJoin = 'round';

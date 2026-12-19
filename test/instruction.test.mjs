@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { instruction, instrLine, instrSub, describeTarget, targetKmh, DEFAULT_APPROACH } from '../js/drive/instruction.js';
+import { instruction, instrLine, instrSub, blockText, describeTarget, targetKmh, DEFAULT_APPROACH } from '../js/drive/instruction.js';
 import { PAUSE_TEXT } from '../js/drive.js';
 import { driveState } from '../js/drivestate.js';
 import { kindLabel } from '../js/osm.js';
@@ -167,4 +167,32 @@ test('instrSub (UI-23/UI-20): underraden i släppvyerna visar också fri väg oc
   assert.equal(instrSub(app), app.note);
   assert.equal(instrSub(instruction({ mode: 'arrived' })), '');
   assert.doesNotMatch(instrSub(fri) + instrSub(app), /gasa/i);
+});
+
+test('UI-48: blockets texter (ingen upprepad rubrik vid SLÄPP, etikett vid raden)', () => {
+  const a = blockText(instruction({ mode: 'approach', distToRelease: 400, distToNext: 700, v: 20, target: curve }));
+  assert.equal(a.head, 'Släpp om');
+  assert.equal(a.bar, 'till släpp');
+  const view = { mode: 'coasting', distToTarget: 110, target: curve };
+  const rel = blockText(instruction(view, { phase: 'release' }));
+  assert.equal(rel.head, '');
+  assert.equal(rel.bar, '');
+  const late = blockText(instruction(view, { phase: 'late' }));
+  assert.equal(late.head, '');
+  assert.equal(late.bar, 'sent – släpp nu');
+  const ci = instruction(view);
+  const c = blockText(ci);
+  assert.notEqual(c.head, ci.eyebrow);   // ingen upprepad "Rullar"
+  assert.equal(c.head, '');
+  assert.equal(c.sub, '');
+  assert.equal(c.bar, 'kurva om 110 m');
+  assert.equal(blockText(instruction({ mode: 'paused', paused: 'nogps' })).bar, '');
+  assert.equal(blockText(instruction({ mode: 'arrived' })).bar, '');
+  // Kompakt block visar ingen etikett under raden: den står som rubrik i stället
+  const cc = blockText(ci, { compact: true });
+  assert.equal(cc.head, 'Kurva om 110 m');
+  assert.equal(cc.bar, '');
+  assert.equal(blockText(instruction(view, { phase: 'late' }), { compact: true }).head, 'Sent – släpp nu');
+  assert.equal(blockText(instruction(view, { phase: 'release' }), { compact: true }).head, '');
+  assert.equal(blockText(instruction({ mode: 'approach', distToRelease: 400, distToNext: 700, v: 20, target: curve }), { compact: true }).head, 'Släpp om');
 });

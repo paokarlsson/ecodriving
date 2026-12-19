@@ -533,6 +533,11 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .blk-sub:empty { display: none; }
 .blk-bar { height: 8px; border-radius: var(--r-pill); margin-top: 8px; background: var(--surface); overflow: hidden; }
 .blk-bar div { height: 100%; width: 0; border-radius: var(--r-pill); background: var(--sc, var(--clay)); transition: width .6s linear; }
+/* UI-48: etikett under förloppsraden (till släpp, kurva om 110 m, sent – släpp nu) */
+.blk-barlbl { font-size: 16px; line-height: 20px; margin-top: 4px; color: var(--muted); }
+.blk-barlbl:empty, .instr-block.compact .blk-barlbl { display: none; }
+.instr-block.urgent .blk-barlbl { color: var(--on-state); }
+.blk-head:empty { display: none; }
 .instr-block .eyebrow { color: var(--sc, var(--accent)); }
 .instr-block.urgent { background: var(--sc); border-color: var(--sc); color: var(--on-state); }
 .instr-block.urgent .eyebrow { color: var(--on-state); opacity: .85; }
@@ -545,6 +550,8 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .instr-block.compact .eyebrow { font-size: 16px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .instr-block.compact .blk-body { flex-direction: row; flex-wrap: nowrap; align-items: baseline; gap: 10px; }
 .instr-block.compact .blk-head { white-space: nowrap; }
+/* Luft så att prickarna på stora Ä/Å/Ö inte når rubriken ovanför (UI-48) */
+.instr-block.compact .blk-body { margin-top: 6px; }
 .instr-block.compact .blk-bar { position: absolute; left: 20px; right: 20px; bottom: 8px; height: 4px; margin: 0; }
 
 /* Tidslinje */

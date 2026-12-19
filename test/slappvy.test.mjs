@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { slappFas, lights, LIGHT_SECS, canvasFont, ringOver } from '../js/slappvy.js';
+import { slappFas, lights, LIGHT_SECS, canvasFont, ringOver, zonAxis } from '../js/slappvy.js';
 
 // Rullkurva: 30 m/s vid s = 0 ner till 10 m/s vid s = 1000 (rak linje räcker här)
 const profile = [[0, 30], [1000, 10]];
@@ -71,4 +71,14 @@ test('släppvyn (UI-23): ingen text i vyerna säger gasa, inte heller stapeln', 
   const src = readFileSync(new URL('../js/slappvy.js', import.meta.url), 'utf8');
   const strings = src.match(/(['`])(?:\\.|(?!\1).)*\1/g) || [];
   for (const str of strings) assert.doesNotMatch(str, /gasa/i, str);
+});
+
+test('UI-48: rullkurvans y-axel börjar vid lägsta relevanta fart', () => {
+  assert.deepEqual(zonAxis(70 / 3.6, 30 / 3.6, 80 / 3.6), { yMin: 25, yMax: 100 });
+  assert.deepEqual(zonAxis(0, 0, null), { yMin: 0, yMax: 50 });
+  for (const [v, tv, lim] of [[20, 20, null], [30, 25, 30], [5, 2, 25], [36, 33, 36], [10, 0, 50 / 3.6]]) {
+    const { yMin, yMax } = zonAxis(v, tv, lim);
+    assert.ok(yMax - yMin >= 50, `${v} ${tv}`);
+    assert.ok(yMin <= Math.min(v, tv) * 3.6 && yMax >= Math.max(v, tv) * 3.6);
+  }
 });

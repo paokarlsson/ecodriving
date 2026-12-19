@@ -6,15 +6,15 @@ import { VIEW_OPTIONS } from '../profiles.js';
 /** Instruktionens visningar. el = elementet som visas, render = namn i instrRenderer (app.js),
  *  size = hur sizeInstr hanterar den, thumb = klass i .prof-thumb. */
 export const INSTR_PARTS = Object.freeze({
-  ring:      { el: 'd-ringwrap', render: 'ring',     size: 'ring',   thumb: 't-ring' },
-  block:     { el: 'd-block',    render: 'block',    size: 'block',  thumb: 't-block' },
+  // UI-48: Stor visar ringen eller blocket (alt) efter utrymmet, se bigLayout i profiles.js
+  ring:      { el: 'd-ringwrap', alt: 'd-block', render: 'stor', size: 'stor', thumb: 't-ring' },
   tidslinje: { el: 'd-tl',       render: 'timeline', size: 'redraw', thumb: 't-tl' },
   karta:     { el: 'd-mapwrap',  render: 'map',      size: 'redraw', thumb: 't-map', hostsMap: true },
   matare:    { el: 'd-cvwrap',   render: 'slapp',    size: 'redraw', thumb: 't-meter' },
   zonkurva:  { el: 'd-cvwrap',   render: 'slapp',    size: 'redraw', thumb: 't-zon' },
   slappljus: { el: 'd-cvwrap',   render: 'slapp',    size: 'redraw', thumb: 't-light' },
 });
-export const RENDER_NAMES = Object.freeze(['ring', 'block', 'timeline', 'map', 'slapp']);
+export const RENDER_NAMES = Object.freeze(['stor', 'timeline', 'map', 'slapp']);
 export const INSTR_NAME = 'instruktionen';
 
 /** Modulerna under instruktionen: namn i pennläget och element per val (av = dold).
@@ -36,7 +36,10 @@ export const miniMapOn = v => v.minikarta === 'pa' && !instrPart(v.instr).hostsM
 export function partVisibility(v) {
   const out = {};
   const cur = instrPart(v.instr).el;
-  for (const p of Object.values(INSTR_PARTS)) out[p.el] = out[p.el] || p.el === cur;
+  for (const p of Object.values(INSTR_PARTS)) {
+    out[p.el] = out[p.el] || p.el === cur;
+    if (p.alt) out[p.alt] = out[p.alt] || false;   // sizeInstr väljer mellan el och alt
+  }
   for (const [key, part] of Object.entries(MODULE_PARTS)) {
     if (part.managed) continue;
     for (const [val, id] of Object.entries(part.els)) {

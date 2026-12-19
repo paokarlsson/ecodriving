@@ -20,7 +20,7 @@ test('varje visning har element, ritfunktion, storleksregel, miniatyr och etiket
     assert.ok(p, v);
     assert.ok(p.el, v);
     assert.ok(RENDER_NAMES.includes(p.render), v);
-    assert.ok(['ring', 'block', 'redraw'].includes(p.size), v);
+    assert.ok(['stor', 'redraw'].includes(p.size), v);
     assert.ok(p.thumb, v);
     assert.equal(typeof VIEW_LABELS.instr[v], 'string');
     assert.ok(VIEW_LABELS.instr[v].length > 0, v);

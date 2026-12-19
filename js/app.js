@@ -35,7 +35,7 @@ import { GRAPH, coastProfile, releaseOnProfile, profileAt, drawSpeedGraph, drawE
 import { unlockAudio, sounds, speak } from './audio.js';
 import {
   normalizeProfile, vehicleProfiles, migrateProfiles, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
-  resolveTheme, describeVehicle, describeView, truckChip, instrSize, upcoming, nextAfter, timeline, groupMarks, placeLabels, isTruck, isVehicleKind, nextInstr, SWIPE_INSTR,
+  resolveTheme, describeVehicle, describeView, truckChip, instrSize, bigLayout, upcoming, nextAfter, timeline, groupMarks, placeLabels, isTruck, isVehicleKind, nextInstr, SWIPE_INSTR,
   VIEW_OPTIONS, VIEW_LABELS, VEHICLE_KINDS, VEHICLE_NAMES, DEFAULT_PROFILES, THEMES, TRUCK,
   FIELDS, FIELD_IDS, MAX_FIELDS, normalizeFields, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
   driveLocks,
@@ -43,7 +43,7 @@ import {
 import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
 import { parseDemoParams } from './demohook.js';
-import { instruction as buildInstruction, instrLine, instrSub, describeTarget, targetKmh } from './drive/instruction.js';
+import { instruction as buildInstruction, instrLine, instrSub, blockText, describeTarget, targetKmh } from './drive/instruction.js';
 import { instrPart, partVisibility, miniMapOn, EDIT_TARGETS, partName, thumbMods } from './drive/parts.js';
 import { RealCar, seededRandom } from './sim.js';
 import { driveState } from './drivestate.js';
@@ -1731,8 +1731,8 @@ function renderRingInstr(view, ins) {
 /** Ritar instruktionen efter registrets render-namn (js/drive/parts.js). */
 function instrRenderer(name) {
   switch (name) {
-    case 'ring': return (view, ins) => renderRingInstr(view, ins);
-    case 'block': return (view, ins) => renderBlock(ins);
+    // UI-48: Stor ritar både ring och block, så att inget står kvar med gammalt innehåll när sizeInstr byter
+    case 'stor': return (view, ins) => { renderRingInstr(view, ins); renderBlock(ins); };
     case 'timeline': return (view, ins) => renderTimeline(view, ins);
     case 'map': return (view, ins) => renderMapCard(ins);
     case 'slapp': return (view, ins, kind) => renderSlappvy(view, ins, kind);
@@ -1807,7 +1807,8 @@ function renderBlock(ins) {
   el.classList.toggle('urgent', ins.urgent);
   // Kompakt block visar inte sub: skälet till pausen får stå i eyebrow (UI-02)
   $('d-beye').textContent = ins.mode === 'paused' && drive.blockSub === false ? ins.sub : ins.eyebrow;
-  $('d-bhead').textContent = ins.urgent ? ins.head : (ins.label || ins.head);
+  const bt = blockText(ins, { compact: drive.blockSub === false });
+  $('d-bhead').textContent = bt.head;
   if (ins.big) {
     const [n, u] = splitLast(ins.big);
     $('d-bnum').innerHTML = u ? `${esc(n)}<small> ${esc(u)}</small>` : esc(n);
@@ -1815,7 +1816,8 @@ function renderBlock(ins) {
     const [n, u] = splitDist(ins.dist);
     $('d-bnum').innerHTML = `${esc(n)}<small> ${esc(u)}</small>`;
   } else $('d-bnum').textContent = '';
-  $('d-bsub').textContent = drive.blockSub === false ? '' : ins.sub;
+  $('d-bsub').textContent = drive.blockSub === false ? '' : bt.sub;
+  $('d-bbarlbl').textContent = bt.bar;
   $('d-bbar').style.width = `${Math.round(Math.max(0, Math.min(1, ins.progress)) * 100)}%`;
 }
 
@@ -1961,26 +1963,35 @@ function sizeInstr() {
   if (!box || $('drive').hidden) return;
   const kind = drive.view?.instr || 'ring';
   const part = instrPart(kind);
-  // Helskärm med ringen: farten står under ringen och tar sin höjd av utrymmet
-  const reserve = drive.focus && part.size === 'ring' ? 54 : 0;
-  const sz = instrSize(kind, box.clientHeight - reserve, { truck: !!drive.truck, width: box.clientWidth });
-  if (part.size === 'ring') {
-    box.style.setProperty('--ring-d', `${sz.d}px`);
-    const wrap = $('d-ringwrap');
-    wrap.classList.toggle('compact', sz.compact);
-    wrap.classList.toggle('no-note', !sz.note);
-    if (sz.compact) {
-      wrap.style.setProperty('--ring-dist', `${sz.dist}px`);
-      wrap.style.setProperty('--ring-head', `${Math.max(16, sz.head)}px`);
-      wrap.style.setProperty('--ring-note', `${Math.max(16, sz.sub)}px`);
+  if (part.size === 'stor') {
+    // UI-48: Stor visar ringen, men blocket när det är lågt eller i liggande helskärm.
+    // Helskärm med ringen: farten står under ringen och tar sin höjd av utrymmet
+    const avail = box.clientHeight - (drive.focus ? 54 : 0);
+    const lay = bigLayout(avail, { focus: !!drive.focus, width: box.clientWidth });
+    drive.bigLayout = lay;
+    // Alltid: applyDriveView döljer d-block varje gång vyn används
+    $('d-ringwrap').hidden = lay === 'block';
+    $('d-block').hidden = lay !== 'block';
+    $('drive').classList.toggle('ring-focus', !!drive.focus && lay !== 'block');
+    if (lay === 'ring') {
+      const sz = instrSize('ring', avail, { truck: !!drive.truck, width: box.clientWidth });
+      box.style.setProperty('--ring-d', `${sz.d}px`);
+      const wrap = $('d-ringwrap');
+      wrap.classList.toggle('compact', sz.compact);
+      wrap.classList.toggle('no-note', !sz.note);
+      if (sz.compact) {
+        wrap.style.setProperty('--ring-dist', `${sz.dist}px`);
+        wrap.style.setProperty('--ring-head', `${Math.max(16, sz.head)}px`);
+        wrap.style.setProperty('--ring-note', `${Math.max(16, sz.sub)}px`);
+      }
+    } else {
+      const sz = instrSize('block', box.clientHeight, { truck: !!drive.truck, width: box.clientWidth });
+      box.style.setProperty('--blk-num', `${sz.num}px`);
+      box.style.setProperty('--blk-head', `${sz.head}px`);
+      box.style.setProperty('--blk-unit', `${sz.unit}px`);
+      $('d-block').classList.toggle('compact', sz.compact);
+      if (drive.blockSub !== sz.sub) { drive.blockSub = sz.sub; if (drive.lastView) renderDrive(drive.lastView); }
     }
-  }
-  if (part.size === 'block') {
-    box.style.setProperty('--blk-num', `${sz.num}px`);
-    box.style.setProperty('--blk-head', `${sz.head}px`);
-    box.style.setProperty('--blk-unit', `${sz.unit}px`);
-    $('d-block').classList.toggle('compact', sz.compact);
-    if (drive.blockSub !== sz.sub) { drive.blockSub = sz.sub; if (drive.lastView) renderDrive(drive.lastView); }
   }
   // Tidslinjens etiketter och kartan räknas i pixlar: rita om vid ny storlek
   if (part.size === 'redraw' && drive.lastView && drive.instrH !== box.clientHeight) {
@@ -2742,7 +2753,7 @@ function renderObdDrive() {
   if (b && !badge.hidden) { badge.textContent = b.text; badge.className = 'ring-badge' + (b.late ? ' late' : '') + (b.muted ? ' muted' : ''); }
   // UI-18: utanför ringen visas samma kvitto under instruktionen, i alla andra visningar
   const rc = $('d-receipt');
-  const showRc = !badge.hidden && instrPart(drive.view?.instr).size !== 'ring';
+  const showRc = !badge.hidden && !(instrPart(drive.view?.instr).size === 'stor' && drive.bigLayout !== 'block');
   rc.hidden = !showRc;
   if (showRc) { rc.textContent = b.text; rc.className = 'cue-receipt' + (b.late ? ' late' : '') + (b.muted ? ' muted' : ''); }
 }
@@ -2951,7 +2962,7 @@ function applyDriveView(p) {
   // Delarna läses ur registret (js/drive/parts.js); d-obdrow sköts av renderObdDrive
   for (const [id, on] of Object.entries(partVisibility(v))) $(id).hidden = !on;
   const part = instrPart(v.instr);
-  $('drive').classList.toggle('ring-focus', !!drive.focus && part.size === 'ring');
+  $('drive').classList.toggle('ring-focus', !!drive.focus && part.size === 'stor' && drive.bigLayout !== 'block');
   const mini = miniMapOn(v);
   (part.hostsMap ? $('d-mapwrap') : $('d-miniwrap')).prepend($('d-map'));
   drive.showMap = !!part.hostsMap || mini;

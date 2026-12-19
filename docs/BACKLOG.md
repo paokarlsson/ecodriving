@@ -30,7 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 23b | [UI-48](#ui-48) Resten av UI-23: Ring och Block som en visning, Blockets etiketter och rullkurvans axlar | Körvyn | hög | S | 0,4 M | förbättring |
 | 24 | [UI-25](#ui-25) Ruttöversikten: rita rutten direkt, visa laddningen i steg och stanna kvar vid fel | Ruttöversikt | hög | M | 1 M | förbättring |
 | 25 | [UI-28](#ui-28) Gör sammanfattningen till återkoppling på körningen | Sammanfattning | hög | M | 1,25 M | omtag |
 | 26 | [UI-29](#ui-29) Dela upp Inställningar i en kort huvudsida, undersidor och Avancerat | Inställningar | hög | M | 1,5 M | omtag |
@@ -62,15 +61,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 **Summa:** ca 30,1 M tokens för de 27 punkter som är kvar, med Ultracode: 11,0 M för hög nytta, 15,45 M för medel och 3,65 M för låg.
 
 ## Nytta hög, insats M
-
-<a id="ui-48"></a>
-### 23b. UI-48 Resten av UI-23: Ring och Block som en visning, Blockets etiketter och rullkurvans axlar
-
-*Körvyn · nytta hög · insats S · ca 0,4 M tokens · förbättring*
-
-**Problem.** UI-23 gav alla visningar samma rubrik (instruction(), instrLine) och begränsade svepet till Ring, Släppljus och Karta. Kvar från förslaget: Block visar 'Släpp nu' ovanför ett stort 'SLÄPP', och 'kvar till målet' under målfarten i Rullar läses som avståndet till målfarten. Ring och Block är två visningar av samma sak. Rullkurvan har 11 px-axlar och y-axel från 0.
-
-**Förslag.** Slå ihop Ring och Block till en visning 'Stor' (ringen i stående, blocket när höjden är liten eller i helskärm), med migrering av sparade profiler som har instr 'block'. Ta bort den upprepade rubriken i blocket vid släpp, och ge förloppsraden en etikett som stämmer i varje läge ('till släpp', 'kurva om 110 m'). Rullkurvans axlar minst 14 px och y-axeln från lägsta relevanta fart. Lastbilens standard 'tidslinje' ses över.
 
 <a id="ui-25"></a>
 ### 24. UI-25 Ruttöversikten: rita rutten direkt, visa laddningen i steg och stanna kvar vid fel
@@ -416,3 +406,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-12 Rätta den tomma miniatyren för Fartmätare, Rullkurva och Släppljus (gjord i UI-21: egna miniatyrer t-meter, t-zon och t-light och test per visning)
 - UI-22 Bryt ut instruction() till en ren, testad modul (instruction() i js/drive/instruction.js med enhetstester; att dela drive i driveSession och driveUi och att ge förhandsvisningen en egen plan är inte gjort, flyttat till UI-33)
 - UI-23 Färre instruktionsvisningar med ett gemensamt språk (svepet Ring, Släppljus, Karta; samma rubrik överallt; resten i UI-48)
+- UI-48 Ring och Block som en visning (Stor), blockets etiketter och rullkurvans axlar

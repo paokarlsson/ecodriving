@@ -15,7 +15,9 @@ test('?demo=drive ger standardvärden', () => {
 });
 
 test('giltiga värden används', () => {
-  assert.deepEqual(parseDemoParams('?demo=drive&mode=coasting&instr=block&theme=dark'), { mode: 'coasting', instr: 'block', theme: 'dark' });
+  assert.deepEqual(parseDemoParams('?demo=drive&mode=coasting&instr=karta&theme=dark'), { mode: 'coasting', instr: 'karta', theme: 'dark' });
+  // UI-48: Block är en del av Stor (ring)
+  assert.equal(parseDemoParams('?demo=drive&instr=block').instr, 'ring');
   assert.equal(parseDemoParams('?demo=drive&mode=over').mode, 'over');
 });
 

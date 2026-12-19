@@ -94,6 +94,21 @@ export function instruction(view, { plan = null, approachDist = DEFAULT_APPROACH
 }
 
 /**
+ * UI-48: texterna i blocket. Ingen upprepad rubrik vid SLÄPP eller under rullningen, och förloppsraden
+ * får en etikett som stämmer i varje läge. Kompakt block (`compact`) visar ingen etikett under raden,
+ * så under rullningen och vid sen signal står etiketten som rubrik i stället.
+ */
+export function blockText(ins, { compact = false } = {}) {
+  const cap = t => t ? t[0].toUpperCase() + t.slice(1) : '';
+  if (ins.mode === 'coasting' && compact) return { head: cap(ins.label || ''), sub: '', bar: '' };   // "Sent – släpp nu" / "Kurva om 110 m"
+  if (ins.urgent) return { head: '', sub: '', bar: ins.label || '' };                       // bara SLÄPP (+ "sent – släpp nu" vid raden)
+  if (ins.mode === 'approach') return { head: ins.head, sub: ins.sub, bar: ins.label || '' }; // Släpp om / 8 s / "till släpp"
+  // Rullar / → 22 km/h / "kurva om 110 m"; står Rullar redan i eyebrow upprepas den inte
+  if (ins.mode === 'coasting') return { head: ins.eyebrow === ins.head ? '' : ins.head, sub: '', bar: ins.label || '' };
+  return { head: ins.label || ins.head, sub: ins.sub, bar: '' };
+}
+
+/**
  * Den mindre raden under instrLine i släppvyerna (UI-23): målet före släpp,
  * skälet när det brådskar, och vad appen vet om vägen på fri väg / utan rutt
  * (UI-20) eller varför den är pausad. Aldrig "Gasa".
