@@ -11,6 +11,7 @@ import * as overview from '../js/screens/overview.js';
 import * as prefs from '../js/screens/prefs.js';
 import * as obdScreen from '../js/screens/obd.js';
 import * as nav from '../js/ui/nav.js';
+import * as editUi from '../js/drive/edit.js';
 
 test('skärmmodulerna går att importera utan DOM och exporterar init/enter', () => {
   assert.equal(typeof globalThis.document, 'undefined');
@@ -93,6 +94,18 @@ test('overview.render: simulering utan fartmål (fejkad $)', () => {
   assert.match(el['ov-summary'].innerHTML, /<b>0<\/b> fartmål/);
   assert.equal(el['ov-warn'].innerHTML, 'Obs');
   assert.equal(bg, 1);
+});
+
+test('drive/edit.js (pennläget) går att importera utan DOM och gör ingenting före init', () => {
+  for (const f of ['init', 'setEditing', 'renderEditUi', 'updateDriveLocks', 'resetDriveLocks', 'setFocus', 'renderThumb']) {
+    assert.equal(typeof editUi[f], 'function');
+  }
+  assert.doesNotThrow(() => editUi.renderEditUi());
+  assert.doesNotThrow(() => editUi.resetDriveLocks());
+  assert.doesNotThrow(() => editUi.updateDriveLocks(0));
+  assert.doesNotThrow(() => editUi.setEditing(false));
+  assert.doesNotThrow(() => editUi.setFocus(false));
+  assert.doesNotThrow(() => editUi.renderThumb(null, {}));
 });
 
 test('nav.js går att importera utan DOM', () => {
@@ -184,7 +197,7 @@ test('app.js anropar inga modulfunktioner som saknas i importlistan', async () =
   const declared = new Set([...src.matchAll(/(?:function\s*\*?\s*|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)/g)].map(m => m[1]));
   const missing = [];
   for (const mod of ['upload.js', 'anonid.js', 'format.js', 'screens/logs.js', 'screens/privacy.js',
-    'screens/settings.js', 'screens/home.js', 'screens/summary.js', 'screens/overview.js', 'screens/obd.js', 'ui/nav.js', 'settingsummary.js', 'wipe.js', 'router.js']) {
+    'screens/settings.js', 'screens/home.js', 'screens/summary.js', 'screens/overview.js', 'screens/obd.js', 'drive/edit.js', 'ui/nav.js', 'settingsummary.js', 'wipe.js', 'router.js']) {
     const msrc = fs.readFileSync(new URL(`../js/${mod}`, import.meta.url), 'utf8');
     for (const [, name] of msrc.matchAll(/export\s+(?:async\s+)?(?:function\*?|const|let)\s+([A-Za-z_$][\w$]*)/g)) {
       if (imported.has(name) || declared.has(name)) continue;
