@@ -123,7 +123,7 @@ function openPartSheet(key) {
     ? `<button type="button" class="ed-card" role="radio" aria-checked="${o === v.instr}" data-opt="${o}">`
       + `<span class="prof-thumb" data-thumb="${o}" aria-hidden="true"></span>`
       + `<b>${esc(VIEW_LABELS.instr[o])}</b><small>${esc(INSTR_HINTS[o])}</small></button>`
-    : `<button type="button" class="pill" role="radio" aria-checked="${o === v[key]}" data-opt="${o}">${esc(VIEW_LABELS[key][o])}${noObd && o === 'gas' ? '<small> kräver OBD-dosa</small>' : ''}</button>`)).join('');
+    : `<button type="button" class="choice pill" role="radio" aria-checked="${o === v[key]}" data-opt="${o}">${esc(VIEW_LABELS[key][o])}${noObd && o === 'gas' ? '<small> kräver OBD-dosa</small>' : ''}</button>`)).join('');
   box.querySelectorAll('[data-thumb]').forEach(el => renderThumb(el, { ...v, instr: el.dataset.thumb }));
   $('d-edsheet-rm').hidden = true;
   sheet.hidden = false;
@@ -143,7 +143,7 @@ function openFieldSheet(slot) {
   $('d-edsheet-t').textContent = slot === 'add' ? 'Lägg till ruta' : `Byt ${FIELDS[cur].label.toLowerCase()} mot`;
   $('d-edfields').innerHTML = FIELD_IDS
     .filter(id => slot !== 'add' || !falt.includes(id))
-    .map(id => `<button type="button" class="pill" role="radio" aria-checked="${id === cur}" data-field="${id}">${esc(FIELDS[id].label)}${FIELDS[id].obd ? '<small> kräver OBD-dosa</small>' : ''}</button>`).join('');
+    .map(id => `<button type="button" class="choice pill" role="radio" aria-checked="${id === cur}" data-field="${id}">${esc(FIELDS[id].label)}${FIELDS[id].obd ? '<small> kräver OBD-dosa</small>' : ''}</button>`).join('');
   $('d-edsheet-rm').hidden = slot === 'add';
   $('d-edsheet').hidden = false;
   $('d-edfields').querySelector('[aria-checked="true"], .pill')?.focus();

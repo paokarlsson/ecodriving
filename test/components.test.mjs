@@ -75,7 +75,7 @@ test('choiceGroup: aria-checked, ingen ombyggnad med samma värden, klick ger ur
   assert.equal(box.getAttribute('role'), 'radiogroup');
   const [a, b, c] = box.children;
   assert.deepEqual([a, b, c].map(x => x.getAttribute('aria-checked')), ['false', 'true', 'false']);
-  assert.equal(a.className, 'pill');
+  assert.equal(a.className, 'choice pill');
   choiceGroup(box, opts, 100, v => picks.push(v));
   assert.equal(box.children[0], a, 'samma knappobjekt, så fokus ligger kvar');
   assert.equal(c.getAttribute('aria-checked'), 'true');
@@ -97,7 +97,7 @@ test('choiceGroup: senaste onPick gäller, andra värden bygger om', () => {
   choiceGroup(box, [['x', 'X']], 'z', () => {}, { className: '' });
   assert.notEqual(box.children[0], first);
   assert.equal(box.children.length, 1);
-  assert.equal(box.children[0].className, '');
+  assert.equal(box.children[0].className, 'choice');
   assert.equal(box.children[0].getAttribute('aria-checked'), 'false', 'okänt värde markerar inget');
 });
 
@@ -107,7 +107,7 @@ test('emptyState: li.empty med span.pick och text som inte tolkas som HTML', () 
   emptyState(ul, '<b>Inga</b> träffar');
   assert.equal(ul.children.length, 1);
   const li = ul.children[0];
-  assert.equal(li.className, 'empty');
+  assert.equal(li.className, 'list-row empty');
   assert.equal(li.children[0].className, 'pick');
   assert.equal(li.children[0].textContent, '<b>Inga</b> träffar');
 });
@@ -123,4 +123,36 @@ test('listRow: knapp med titel som text och metarad', () => {
   b.click();
   assert.equal(n, 1);
   assert.equal(listRow({ title: 'X' }).children[0].children.length, 1);
+});
+
+test('listRow: li har klassen list-row', () => {
+  assert.equal(listRow({ title: 'X', onClick: () => {} }).className, 'list-row');
+});
+
+test('listRow utan onClick ger span.pick (ingen knapp)', () => {
+  const li = listRow({ title: 'Logg', meta: 'i går' });
+  assert.equal(li.children[0].tagName, 'SPAN');
+  assert.equal(li.children[0].className, 'pick');
+  assert.equal(li.children.length, 1);
+});
+
+test('listRow med onDelete ger knappen .del med aria-label och anropar onDelete, inte onClick', () => {
+  let picked = 0, deleted = 0;
+  const li = listRow({ title: 'Hem', onClick: () => picked++, onDelete: () => deleted++, deleteLabel: 'Ta bort favorit' });
+  assert.equal(li.children.length, 2);
+  const d = li.children[1];
+  assert.equal(d.tagName, 'BUTTON');
+  assert.equal(d.className, 'del');
+  assert.equal(d.getAttribute('aria-label'), 'Ta bort favorit');
+  d.click();
+  assert.equal(deleted, 1);
+  assert.equal(picked, 0);
+  assert.equal(listRow({ title: 'X', onDelete: () => {} }).children[1].getAttribute('aria-label'), 'Ta bort');
+});
+
+test('choiceGroup: knapparna får klassen choice plus variantklassen', () => {
+  const a = new El('div'); choiceGroup(a, [[1, 'Ett']], 1, () => {});
+  assert.equal(a.children[0].className, 'choice pill');
+  const b = new El('div'); choiceGroup(b, [[1, 'Ett']], 1, () => {}, { className: '' });
+  assert.equal(b.children[0].className, 'choice');
 });

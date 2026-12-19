@@ -29,7 +29,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 37 | [UI-34b](#ui-34b) Gemensam CSS för rader och val (.list-row/.choice) och resterande listrader | Kod | medel | S | 0,4 M | teknisk skuld |
 | 38 | [UI-35](#ui-35) Samla färger, textstorlekar och mått i tokens, även i canvas | Kod | medel | M | 1 M | teknisk skuld |
 | 39 | [UI-36](#ui-36) Lägg till 'Mina körningar' och gör loggexporten till en enkel lista | Hem och sök | medel | M | 1,25 M | ny funktion |
 | 40 | [B-02](#b-02) OBD-dosan ansluter av sig själv | OBD | medel | M | 1 M | förbättring |
@@ -45,20 +44,9 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 
-**Summa:** ca 16,05 M tokens för de 15 punkter som är kvar, med Ultracode: 12,4 M för medel nytta, 3,65 M för låg nytta.
+**Summa:** ca 15,65 M tokens för de 14 punkter som är kvar, med Ultracode: 12 M för medel nytta, 3,65 M för låg nytta.
 
 ## Nytta medel, insats M
-
-<a id="ui-34b"></a>
-### 37. UI-34b Gemensam CSS för rader och val (.list-row/.choice) och resterande listrader
-
-*Kod · nytta medel · insats S · ca 0,4 M tokens · teknisk skuld*
-
-**Problem.** Restpunkt från UI-34. Komponenterna finns i js/ui/components.js, men listRow används bara för sökträffarna. Favoriter och senaste (js/screens/home.js:74 och :93), körloggarna (js/screens/logs.js:27), simuleringslistan (js/app.js:686) och listan i js/screens/prefs.js:115 bygger fortfarande raderna för hand, och temaväljaren (renderThemeSettings, js/screens/prefs.js:123) bygger sina val med innerHTML i stället för choiceGroup. CSS:en är inte samlad, så valt tillstånd ser fortfarande olika ut: fordon har bock, tema accentfyllt segment och körvyn bläckfyllda piller.
-
-**Förslag.** Lägg in .list-row och .choice i css/app.css med ett gemensamt valt tillstånd, använd listRow för de återstående raderna och choiceGroup för temat, och uppdatera baslinjebilderna i test/ui/baseline/.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-34)
 
 <a id="ui-35"></a>
 ### 38. UI-35 Samla färger, textstorlekar och mått i tokens, även i canvas
@@ -269,3 +257,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - B-05 Vad sparas om man kör 10 km/h långsammare (eller snabbare)?
 - UI-15 Flytta toasten från knapparna och ge fel en åtgärd
 - UI-34 Gemensamma UI-komponenter för listrader, tomlägen och val (choiceGroup, emptyState, confirmButton, listRow för sökträffarna; gemensam CSS .list-row/.choice och resterande listrader är kvar i UI-34b)
+- UI-34b Gemensam CSS för rader och val (.list-row/.choice) och resterande listrader

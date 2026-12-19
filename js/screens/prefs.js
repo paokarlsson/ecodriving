@@ -4,7 +4,7 @@ import { describeModel } from '../calibration.js';
 import { unlockAudio, sounds, speak } from '../audio.js';
 import { isTruck, VEHICLE_KINDS, VEHICLE_NAMES, THEMES, TRUCK } from '../profiles.js';
 import { FuelModel } from '../fuelmodel.js';
-import { confirmButton } from '../ui/components.js';
+import { choiceGroup, confirmButton } from '../ui/components.js';
 import { SPEED_COST, speedCost, speedCostText, speedCostSource, speedCostShown } from '../speedcost.js';
 
 let ctx = null;
@@ -122,9 +122,8 @@ function renderSpeedCost() {
 /** Temaväljaren (även på huvudsidan och när systemets tema ändras). Gör ingenting före init. */
 export function renderThemeSettings() {
   if (!ctx) return;
-  const cur = ctx.store.theme;
-  ctx.$('set-theme').innerHTML = THEMES.map(([id, label]) =>
-    `<button type="button" role="radio" aria-checked="${id === cur}" data-t="${id}">${label}</button>`).join('');
+  choiceGroup(ctx.$('set-theme'), THEMES, ctx.store.theme,
+    id => { ctx.store.theme = id; ctx.applyTheme(); }, { className: '' });
 }
 
 /**
@@ -176,12 +175,4 @@ export function init(c) {
     saveProfile({ ...profile(), vehicle: { ...profile().vehicle, trailer: e.target.checked } });
   });
 
-  $('set-theme').addEventListener('click', e => {
-    const b = e.target.closest('[data-t]');
-    if (!b) return;
-    store.theme = b.dataset.t;
-    applyTheme();
-    renderThemeSettings();
-    $('set-theme').querySelector(`[data-t="${b.dataset.t}"]`)?.focus();
-  });
 }

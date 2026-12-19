@@ -1,6 +1,6 @@
 // Gemensamma UI-komponenter (UI-34): val, tomlägen, bekräfta-knapp och listrad. Inga sidoeffekter vid import.
 
-/** Radiogrupp. Har gruppen redan samma värden byts bara aria-checked, så att fokus ligger kvar. */
+/** Radiogrupp: varje val får klassen choice plus variantklassen (standard pill). Har gruppen redan samma värden byts bara aria-checked, så att fokus ligger kvar. */
 export function choiceGroup(box, options, current, onPick, { className = 'pill' } = {}) {
   const key = options.map(([v]) => String(v)).join('|');
   box.setAttribute('role', 'radiogroup');
@@ -11,7 +11,7 @@ export function choiceGroup(box, options, current, onPick, { className = 'pill' 
     for (const [value, label] of options) {
       const b = document.createElement('button');
       b.type = 'button';
-      if (className) b.className = className;
+      b.className = ['choice', className].filter(Boolean).join(' ');
       b.setAttribute('role', 'radio');
       b.dataset.value = String(value);
       b.textContent = label;
@@ -28,11 +28,11 @@ export function setChecked(box, value) {
     b.setAttribute('aria-checked', String(b.dataset.value === value));
 }
 
-/** Tomläge i en lista: <li class="empty"><span class="pick">text</span></li>, med textContent (ingen HTML). */
+/** Tomläge i en lista: <li class="list-row empty"><span class="pick">text</span></li>, med textContent (ingen HTML). */
 export function emptyState(ul, text) {
   ul.replaceChildren();
   const li = document.createElement('li');
-  li.className = 'empty';
+  li.className = 'list-row empty';
   const s = document.createElement('span');
   s.className = 'pick';
   s.textContent = text;
@@ -53,15 +53,23 @@ export function confirmButton(btn, { confirmText, onConfirm, ms = 3000, timers =
   return reset;
 }
 
-/** Listrad: <li><button class="pick">titel<span class="meta">meta</span></button></li>. Titeln läggs in som text. */
-export function listRow({ title, meta, onClick }) {
+/** Listrad: <li class="list-row"><button|span class="pick">titel<span class="meta">meta</span></…>[<button class="del">]</li>.
+ *  Utan onClick blir raden en ren textrad (span). Titel och meta läggs in som text. */
+export function listRow({ title, meta, onClick, onDelete, deleteLabel = 'Ta bort' }) {
   const li = document.createElement('li');
-  const b = document.createElement('button');
-  b.type = 'button';
+  li.className = 'list-row';
+  const b = document.createElement(onClick ? 'button' : 'span');
+  if (onClick) b.type = 'button';
   b.className = 'pick';
   b.append(title);
   if (meta) { const m = document.createElement('span'); m.className = 'meta'; m.textContent = meta; b.append(m); }
   if (onClick) b.addEventListener('click', onClick);
   li.append(b);
+  if (onDelete) {
+    const d = document.createElement('button');
+    d.type = 'button'; d.className = 'del'; d.setAttribute('aria-label', deleteLabel); d.textContent = '×';
+    d.addEventListener('click', onDelete);
+    li.append(d);
+  }
   return li;
 }

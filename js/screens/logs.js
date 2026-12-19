@@ -1,11 +1,11 @@
 // Skärmen Körloggar (Inställningar → Övrigt → Körloggar). Inga sidoeffekter vid import (UI-33).
 import { fmtDist } from '../format.js';
 import { sentLabel } from '../upload.js';
-import { emptyState, confirmButton } from '../ui/components.js';
+import { emptyState, confirmButton, listRow } from '../ui/components.js';
 
 let ctx = null;
 
-/** Metaraden för en logg i listan, som ren text (escapas av anroparen). */
+/** Metaraden för en logg i listan, som ren text (listRow lägger in den som text). */
 export function logMeta(e, { when, sent }) {
   const dist = e.kind === 'calibration' ? '' : (e.distanceM ? ` · ${fmtDist(e.distanceM)}` : '');
   return `${when}${dist} · ${e.samples} mätpunkter · ${e.events} händelser`
@@ -17,19 +17,18 @@ export function logMeta(e, { when, sent }) {
 export function init(c) { ctx = c; }
 
 export function enter() {
-  const { $, esc, toast, store, logStore, copyLog, downloadLog, shareLog, sendToDeveloper } = ctx;
+  const { $, toast, store, logStore, copyLog, downloadLog, shareLog, sendToDeveloper } = ctx;
   $('logs-text-card').hidden = true;
   const ul = $('logs-list');
   ul.innerHTML = '';
   const list = logStore.list();
   if (!list.length) { emptyState(ul, 'Ingen data ännu. Varje körning sparas här.'); return; }
   for (const e of list) {
-    const li = document.createElement('li');
     const when = new Date(e.startedAt).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
     const sent = sentLabel(store.shared, e.id);
-    li.innerHTML = `<span class="log-title">${esc(e.title)}</span>
-      <span class="log-meta">${esc(logMeta(e, { when, sent }))}</span>
-      <span class="log-btns">
+    const li = listRow({ title: e.title, meta: logMeta(e, { when, sent }) });
+    // Knapparna är statisk text utan användarinnehåll.
+    li.insertAdjacentHTML('beforeend', `<span class="log-btns">
         <button class="btn small primary" data-a="copy">Kopiera för analys</button>
         <button class="btn small" data-a="file">Spara fil</button>
         ${navigator.canShare ? '<button class="btn small" data-a="share">Dela</button>' : ''}
@@ -38,7 +37,7 @@ export function enter() {
       <span class="log-btns">
         <button class="btn small" data-a="send-gps">Skicka med GPS</button>
         <button class="btn small" data-a="send-nogps">Skicka utan GPS</button>
-      </span>`;
+      </span>`);
     li.querySelectorAll('button[data-a]:not([data-a="del"])').forEach(b => b.addEventListener('click', async () => {
       const log = logStore.load(e.id);
       if (!log) { toast('Loggen gick inte att läsa.', true); return; }

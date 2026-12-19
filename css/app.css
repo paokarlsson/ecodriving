@@ -128,7 +128,7 @@ b, strong { font-weight: 600; }
   cursor: pointer; min-height: 56px; text-align: center;
 }
 .btn:active { transform: scale(0.99); }
-.btn:focus-visible, .round-btn:focus-visible, .pill:focus-visible, .link-btn:focus-visible, .row-item:focus-visible {
+.btn:focus-visible, .round-btn:focus-visible, .choice:focus-visible, .pill:focus-visible, .link-btn:focus-visible, .row-item:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;
 }
 .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
@@ -286,7 +286,8 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
   appearance: none; min-height: 44px; padding: 0 16px; border-radius: var(--r-pill); cursor: pointer;
   border: 1px solid var(--control-line); background: transparent; color: var(--fg); font: 500 15px var(--display);
 }
-.pill[aria-checked="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+/* Valt tillstånd för alla val (UI-34b): piller, temasegment och Anpassa i körvyn. .pill och .seg button ger bara formen. */
+.choice[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .truck-box { margin-top: 16px; padding: 8px 16px 16px; border-radius: var(--r-md); background: var(--surface); }
 .speedcost { margin: 8px 0 0; padding-left: 1.1em; }
 .speedcost li { margin: 6px 0; line-height: 1.4; overflow-wrap: anywhere; }
@@ -311,7 +312,6 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
   appearance: none; border: 0; background: transparent; color: var(--fg); font: 500 15px/1.15 var(--display);
   min-height: 44px; padding: 4px 6px; border-radius: var(--r-pill); cursor: pointer;
 }
-.seg button[aria-checked="true"] { background: var(--accent); color: var(--accent-fg); }
 .rows.rows-gap { margin-top: 24px; }
 
 /* Rader i inställningar och integritet */
@@ -355,12 +355,13 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .list { list-style: none; padding: 0; margin: 4px 0; }
 .list li { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); margin: 0; padding: 0; }
 .list li:last-child { border-bottom: 1px solid var(--line); }
-.list li > button.pick, .list li > span.pick {
+/* Listrad (listRow): .pick är knapp eller textrad, .meta en grå rad under, .del ett × till höger */
+.list-row > .pick {
   flex: 1; text-align: left; background: none; border: 0; color: inherit; font: 17px var(--text);
   padding: 14px 0; cursor: pointer; min-width: 0; overflow-wrap: anywhere;
 }
-.list li > button.pick .meta { display: block; margin-top: 2px; font-size: 14px; color: var(--muted); }
-.list li > button.del { background: none; border: 0; color: var(--muted); font-size: 1.3rem; padding: 0 8px; cursor: pointer; min-height: 44px; min-width: 44px; }
+.list-row .pick .meta { display: block; margin-top: 2px; font-size: 14px; color: var(--muted); }
+.list-row > button.del { background: none; border: 0; color: var(--muted); font-size: 1.3rem; padding: 0 8px; cursor: pointer; min-height: 44px; min-width: 44px; }
 
 .map {
   width: 100%; height: 300px; display: block;
@@ -841,9 +842,9 @@ button.obd-cell {
 #d-stop.holding .hold-ring circle { opacity: 1; stroke-dashoffset: 0; transition: stroke-dashoffset var(--hold-ms, .9s) linear; }
 
 /* Körloggar */
-.list.logs li { flex-wrap: wrap; padding: 12px 0; gap: 8px; }
-.log-title { font-family: var(--display); font-weight: 500; flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.log-meta { color: var(--muted); font-size: 14px; width: 100%; font-variant-numeric: tabular-nums; }
+.list.logs .list-row { flex-wrap: wrap; padding: 12px 0; gap: 8px; }
+.list.logs .list-row:not(.empty) > .pick { padding: 0; cursor: default; font-family: var(--display); font-weight: 500; }
+.list.logs .pick .meta { font-family: var(--text); font-weight: 400; font-variant-numeric: tabular-nums; }
 .log-btns { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
 .rec-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--release); animation: recblink 1.2s ease-in-out infinite; }
 .rec-dot.small { display: inline-block; width: 9px; height: 9px; margin-right: 5px; vertical-align: 1px; }
@@ -908,7 +909,7 @@ button.obd-cell {
   border-radius: 50%; animation: spin 0.8s linear infinite; display: inline-block; vertical-align: middle; margin-right: 8px;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-.list li > button.pick:disabled { opacity: 0.55; cursor: default; }
+.list-row > button.pick:disabled { opacity: 0.55; cursor: default; }
 
 /* OBD-dosa i inställningar */
 .obd-card { display: grid; gap: 12px; }

@@ -35,7 +35,7 @@ import {
 } from './profiles.js';
 import { newAnonId } from './anonid.js';
 import { parseDemoParams } from './demohook.js';
-import { choiceGroup } from './ui/components.js';
+import { choiceGroup, listRow } from './ui/components.js';
 import { targetKmh } from './drive/instruction.js';
 import { instrPart, partVisibility, miniMapOn } from './drive/parts.js';
 import { RealCar, seededRandom } from './sim.js';
@@ -683,11 +683,12 @@ async function enterSim() {
   }
   ul.innerHTML = '';
   for (const r of simIndex) {
-    const li = document.createElement('li');
     const lims = (r.limits || []).join(', ');
-    li.innerHTML = `<button class="pick">${esc(r.name)}<span class="meta">${esc(String(r.km).replace('.', ','))} km · ca ${r.min} min${lims ? ` · ${esc(lims)} km/h` : ''}</span></button>`;
-    li.querySelector('.pick').addEventListener('click', () => loadSimRoute(r));
-    ul.appendChild(li);
+    ul.appendChild(listRow({
+      title: r.name,
+      meta: `${String(r.km).replace('.', ',')} km · ca ${r.min} min${lims ? ` · ${lims} km/h` : ''}`,
+      onClick: () => loadSimRoute(r),
+    }));
   }
 }
 async function loadSimIndex() {

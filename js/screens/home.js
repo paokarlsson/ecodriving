@@ -33,7 +33,7 @@ async function runSearch(q, partial) {
   searchCtrl?.abort();
   searchCtrl = new AbortController();
   const ul = $('search-results');
-  if (!partial || !ul.children.length) ul.innerHTML = '<li><span class="pick"><span class="spinner"></span>Söker…</span></li>';
+  if (!partial || !ul.children.length) ul.innerHTML = '<li class="list-row"><span class="pick"><span class="spinner"></span>Söker…</span></li>';
   try {
     if (!lastFocus) { try { lastFocus = await startPosition(); } catch { /* sök utan fokus */ } }
     const signal = searchCtrl.signal;
@@ -50,7 +50,7 @@ async function runSearch(q, partial) {
     renderSearchResults(res);
   } catch (err) {
     if (err.name === 'AbortError' || seq !== searchSeq) return;
-    ul.innerHTML = `<li class="search-err"><span class="pick">${esc(searchErrorText(err))}</span><button class="btn small" type="button">Försök igen</button></li>`;
+    ul.innerHTML = `<li class="list-row search-err"><span class="pick">${esc(searchErrorText(err))}</span><button class="btn small" type="button">Försök igen</button></li>`;
     ul.querySelector('button').addEventListener('click', () => runSearch(q, partial));
   }
 }
@@ -64,37 +64,29 @@ function renderSearchResults(res) {
 }
 
 function renderFavorites() {
-  const { $, esc, store, planRoute } = ctx;
+  const { $, store, planRoute } = ctx;
   renderRecents();
   const favs = store.favorites;
   $('fav-title').hidden = !favs.length;
   const ul = $('favorites');
-  ul.innerHTML = '';
-  favs.forEach((f, i) => {
-    const li = document.createElement('li');
-    li.innerHTML = `<button class="pick">${esc(f.name)}</button><button class="del" aria-label="Ta bort favorit">×</button>`;
-    li.querySelector('.pick').addEventListener('click', () => planRoute(f));
-    li.querySelector('.del').addEventListener('click', () => {
-      const l = store.favorites; l.splice(i, 1); store.favorites = l; renderFavorites();
-    });
-    ul.appendChild(li);
-  });
+  ul.replaceChildren();
+  favs.forEach((f, i) => ul.appendChild(listRow({
+    title: f.name,
+    onClick: () => planRoute(f),
+    onDelete: () => { const l = store.favorites; l.splice(i, 1); store.favorites = l; renderFavorites(); },
+    deleteLabel: 'Ta bort favorit',
+  })));
   $('try-card').hidden = !showTryCard({ favorites: store.favorites, recents: store.recents, drivenOnce: store.drivenOnce });
 }
 
 function renderRecents() {
-  const { $, esc, store, planRoute } = ctx;
+  const { $, store, planRoute } = ctx;
   const favNames = new Set(store.favorites.map(f => f.name));
   const list = store.recents.filter(r => !favNames.has(r.name));
   $('recent-title').hidden = !list.length;
   const ul = $('recents');
-  ul.innerHTML = '';
-  for (const r of list) {
-    const li = document.createElement('li');
-    li.innerHTML = `<button class="pick">${esc(r.name)}</button>`;
-    li.querySelector('.pick').addEventListener('click', () => planRoute(r));
-    ul.appendChild(li);
-  }
+  ul.replaceChildren();
+  for (const r of list) ul.appendChild(listRow({ title: r.name, onClick: () => planRoute(r) }));
 }
 
 /** Hem: valt fordon som en liten bild; ett tryck öppnar Inställningar → Fordon. */
