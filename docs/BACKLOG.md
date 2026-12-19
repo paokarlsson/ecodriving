@@ -30,7 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 22 | [UI-22](#ui-22) Bryt ut instruction() till en ren, testad modul | Kod | hög | M | 1 M | teknisk skuld |
 | 23 | [UI-23](#ui-23) Färre instruktionsvisningar med ett gemensamt språk | Körvyn | hög | M | 1,5 M | omtag |
 | 24 | [UI-25](#ui-25) Ruttöversikten: rita rutten direkt, visa laddningen i steg och stanna kvar vid fel | Ruttöversikt | hög | M | 1 M | förbättring |
 | 25 | [UI-28](#ui-28) Gör sammanfattningen till återkoppling på körningen | Sammanfattning | hög | M | 1,25 M | omtag |
@@ -60,20 +59,9 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 
-**Summa:** ca 43 M tokens för de 40 punkter som är kvar, med Ultracode: 23,75 M för hög nytta, 15,65 M för medel och 3,65 M för låg.
+**Summa:** ca 31,6 M tokens för de 28 punkter som är kvar, med Ultracode: 12,5 M för hög nytta, 15,45 M för medel och 3,65 M för låg.
 
 ## Nytta hög, insats M
-
-<a id="ui-22"></a>
-### 22. UI-22 Bryt ut instruction() till en ren, testad modul
-
-*Kod · nytta hög · insats M · ca 1 M tokens · teknisk skuld*
-
-**Problem.** Det föraren läser ('Släpp om', 'Släpp nu', 'Rullar', avstånd) räknas fram i instruction() och renderDrive(), som läser direkt från de globala objekten drive (cirka 58 fält som blandar sensorer, logg och UI-flaggor) och plan. Förhandsvisningen skriver över den globala planen. Texterna i UI-05, UI-06 och UI-18 går därför inte att ändra säkert eller testa.
-
-**Förslag.** Flytta logiken till js/drive/instruction.js med signaturen instruction(view, {approachDist, now, flashUntil, coastStart, free}), och skriv enhetstester för alla lägen. Dela drive i driveSession och driveUi. Förhandsvisningen får en egen plan som argument. Gör detta före eller tillsammans med UI-05.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-22)
 
 <a id="ui-23"></a>
 ### 23. UI-23 Färre instruktionsvisningar med ett gemensamt språk
@@ -150,7 +138,7 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-24)
 
 **Problem.** js/app.js har 3 182 rader, cirka 210 toppnivåfunktioner och 72 addEventListener som körs vid import. Alla skärmar delar globala variabler. Filen kan inte importeras utan DOM, så ingen UI-logik är testbar, och varje UI-ändring kräver att man har hela filen i huvudet.
 
-**Förslag.** Dela upp i steg utan att ändra beteendet: js/ui/nav.js, js/screens/{home,settings,logs,privacy,customize,overview,summary}.js och js/drive/{render,edit,preview}.js. Varje modul exporterar init(), som main.js anropar. Ge alla skärmar enter/leave, också overview, drive, summary och sim (rest från UI-03; i dag har `screens` i js/app.js bara enter för några skärmar). Börja med logs, privacy och settings och ta körvyn sist. Bör vara klart innan den visuella omdesignen (UI-19, UI-29) börjar på allvar.
+**Förslag.** Dela upp i steg utan att ändra beteendet: js/ui/nav.js, js/screens/{home,settings,logs,privacy,customize,overview,summary}.js och js/drive/{render,edit,preview}.js. Varje modul exporterar init(), som main.js anropar. Ge alla skärmar enter/leave, också overview, drive, summary och sim (rest från UI-03; i dag har `screens` i js/app.js bara enter för några skärmar). Börja med logs, privacy och settings och ta körvyn sist. Bör vara klart innan den visuella omdesignen (UI-19, UI-29) börjar på allvar. Ta med resten från UI-22: dela det globala objektet drive i driveSession (sensorer, logg) och driveUi (UI-flaggor), och låt förhandsvisningen få en egen plan som argument i stället för att skriva över den globala plan (i dag gör previewDrive i js/app.js det).
 
 Bevis: [backlogg/README.md](backlogg/README.md#ui-33)
 
@@ -428,3 +416,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-47 Ringen i Rullar som avvikelsemätare: för fort eller rätt fart mot rullkurvan
 - UI-21 Samla körvyns delar i ett register
 - UI-12 Rätta den tomma miniatyren för Fartmätare, Rullkurva och Släppljus (gjord i UI-21: egna miniatyrer t-meter, t-zon och t-light och test per visning)
+- UI-22 Bryt ut instruction() till en ren, testad modul (instruction() i js/drive/instruction.js med enhetstester; att dela drive i driveSession och driveUi och att ge förhandsvisningen en egen plan är inte gjort, flyttat till UI-33)

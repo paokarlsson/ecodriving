@@ -288,6 +288,7 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/lateral.js` | Gyro → sidokraft, kurvföljning och inlärning |
 | `js/demohook.js` | Testkroken `?demo=drive` för skärmbilder |
 | `js/releasecue.js` | Släppsignalens livscykel: *Släpp nu* tills släppt, upprepning och kvitto (UI-18) |
+| `js/drive/instruction.js` | Vad instruktionen säger i varje läge (*Släpp om*, *Släpp nu*, *Rullar*, *Pausad*, *Framme*), avstånd och båge; ren logik som tar plan och släppsignalens fas som argument (UI-22) |
 | `js/demo.js`, `js/sim.js` | Testbana (även förhandsvisningen av körvyn) och simulerade bilar för testerna |
 | `js/profiles.js` | Fordon och deras körvy (en profil per fordon), flytt av äldre profiler, lastbilens gränser och rullning, tema och storlek på instruktionen |
 | `js/anonid.js` | anonymt ID för skickade körloggar |

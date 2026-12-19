@@ -3,7 +3,7 @@ import { haversine, angleDiff, headingXY } from './geo.js';
 import { store, osmCache, netCache } from './store.js';
 import { getRoute, geocode, elevations, ApiError } from './api.js';
 import { buildRoute, headingAt, xyAt, curveTargets, gradeAt, gradeAvg, elevationAt, matchToRoute, latLonAt } from './route.js';
-import { fetchOsmAlongRoute, fetchOsmNetwork, cellsAround, assignLimits, buildTargets, countKinds, kindLabel, signalsAlong, nextSignalDist } from './osm.js';
+import { fetchOsmAlongRoute, fetchOsmNetwork, cellsAround, assignLimits, buildTargets, countKinds, kindLabel, signalsAlong } from './osm.js';
 import { drawSlappvy, canvasFont, slappFas, ringOver } from './slappvy.js';
 import { buildNetwork, buildHorizon, HORIZON } from './horizon.js';
 import { FuelModel } from './fuelmodel.js';
@@ -11,7 +11,7 @@ import { CoastSaving } from './fuelsave.js';
 import { ElevationFuser, ElevationMap, ELEV, thinProfile, compareProfile } from './elevation.js';
 import { DEFAULT_MODEL, decel, buildEnvelope } from './physics.js';
 import { describeModel } from './calibration.js';
-import { DriveEngine, releaseMessage, travelHeading, gpsSilence, PAUSE_TEXT } from './drive.js';
+import { DriveEngine, releaseMessage, travelHeading, gpsSilence } from './drive.js';
 import { LateralMeter, CurveTracker, isStraightAt } from './lateral.js';
 import { DriveLog, makeLogStore } from './logbook.js';
 import { RawRecorder, readRaw, deleteRaw, deleteRawDb, persistStorage } from './rawstore.js';
@@ -19,7 +19,7 @@ import { keysToWipe, WIPE_QUESTION } from './wipe.js';
 import { showTryCard, shortestSimRoute } from './home.js';
 import { popAction, newGen } from './router.js';
 import { newCue, resolveCue, cuePhase, shouldRepeat, cueBadge, cueFresh, CUE } from './releasecue.js';
-import { fmtDist, fmtTimeTo, instrText, brakeText, searchMeta, searchErrorText, roadDataAt, freeRoadNote, roadDataDoneText, signalCountText } from './format.js';
+import { fmtDist, fmtTimeTo, brakeText, searchMeta, searchErrorText, roadDataDoneText, signalCountText } from './format.js';
 import { CoastLearner, CoastStats, acceptSegment } from './coastlearn.js';
 import { ObdLink, chooseDevice, knownDevice, bleSupported, engineBraking } from './obd.js';
 
@@ -43,6 +43,7 @@ import {
 import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
 import { parseDemoParams } from './demohook.js';
+import { instruction as buildInstruction, describeTarget, targetKmh } from './drive/instruction.js';
 import { instrPart, partVisibility, miniMapOn, EDIT_TARGETS, partName, thumbMods } from './drive/parts.js';
 import { RealCar, seededRandom } from './sim.js';
 import { driveState } from './drivestate.js';
@@ -1701,76 +1702,14 @@ function splitLast(t) {
   const i = t.lastIndexOf(' ');
   return i < 0 ? [t, ''] : [t.slice(0, i), t.slice(i + 1)];
 }
-/** Målets fart till instruktionen; stopp, trafikljus och mål har ingen. */
-const targetKmh = t => (t && !['traffic_signals', 'stop', 'end'].includes(t.kind)) ? kmh(t.v) : null;
-
-/**
- * Vad instruktionen ska säga, oberoende av hur den visas (ring, block,
- * tidslinje eller karta). urgent = gasen ska släppas nu.
- */
+/** UI-22: logiken finns i js/drive/instruction.js; här samlas tillståndet från drive och plan. */
 function instruction(view) {
-  const approachDist = drive.engine?.approachDist ?? (drive.truck ? TRUCK.approachDist : 800);
-  const ins = { mode: view.mode, head: '', ringHead: '', dist: null, note: '', eyebrow: '', progress: 0, urgent: false, sub: '', brake: null };
-  // UI-06: skälet till broms visas i en egen bricka under instruktionen
-  if (view.mode === 'approach' || view.mode === 'coasting') ins.brake = view.brake ?? (view.brakeNeeded ? { reason: 'backe' } : null);
-  switch (view.mode) {
-    case 'free':
-      ins.head = ins.ringHead = plan?.free ? 'Utan rutt' : 'Fri väg';
-      ins.eyebrow = ins.head;
-      if (!plan?.free) {
-        // UI-20: säg vad appen vet om vägen framför (trafikljus, saknad vägdata)
-        const s = view.s || 0;
-        const nextText = view.next && view.distToNext != null ? `${kindLabel(view.next.kind)} om ${fmtDist(view.distToNext)}` : '';
-        const n = freeRoadNote({ state: roadDataAt(plan?.roadData, s), signalDist: nextSignalDist(plan?.signals, s), distToNext: view.distToNext, nextText });
-        ins.note = n;
-        ins.sub = n ? n.charAt(0).toUpperCase() + n.slice(1) : '';
-      }
-      if (plan?.free) ins.note = ins.sub = freeRoadText(view);
-      break;
-    case 'approach': {
-      ins.head = ins.ringHead = 'Släpp om';
-      ins.dist = view.distToRelease;
-      ins.eyebrow = describeTarget(view.target);
-      ins.note = describeTarget(view.target);
-      // B-01: tid till släpp, inte sträcka; bågen krymper mot noll
-      const t = instrText({ mode: 'approach', distToRelease: view.distToRelease, v: view.v });
-      ins.big = t.big; ins.label = t.label; ins.ringNote = ins.note;
-      ins.progress = Math.max(0, Math.min(1, view.distToRelease / approachDist));
-      if (view.distToNext != null) ins.sub = `Rullar sedan ${fmtDist(Math.max(0, view.distToNext - view.distToRelease))}`;
-      break;
-    }
-    case 'coasting': {
-      // UI-18: 'Släpp nu' tills släppet märks; efter 3 s utan reaktion 'Sent – släpp nu'
-      const ph = releasePhase();
-      const fresh = cueFresh(ph);
-      const late = ph === 'late';
-      ins.urgent = fresh;
-      ins.head = fresh ? (late ? 'Sent – släpp gasen' : 'Släpp gasen') : 'Rullar';
-      ins.ringHead = fresh ? (late ? 'Sent – släpp nu' : 'Släpp nu') : 'Rullar';
-      ins.dist = view.distToTarget;
-      ins.eyebrow = 'Mot ' + describeTarget(view.target, false);
-      ins.note = ins.eyebrow;
-      ins.sub = 'kvar till målet';
-      // UI-05: SLÄPP ensamt, sedan målfarten stor; ringen är fylld hela rullningen,
-      // med en båge i lera när farten ligger över rullkurvan (UI-47, se coastDev)
-      const t = instrText({ mode: 'coasting', distToTarget: view.distToTarget, fresh, late,
-        targetKmh: targetKmh(view.target), targetLabel: view.target ? kindLabel(view.target.kind) : '' });
-      ins.big = t.big; ins.label = t.label; ins.ringNote = t.note;
-      // Målfarten står redan i big: upprepa den inte i eyebrow
-      if (!fresh && targetKmh(view.target) != null) ins.eyebrow = 'Rullar';
-      ins.progress = 1;
-      break;
-    }
-    case 'paused':
-      ins.head = ins.ringHead = 'Pausad';
-      ins.note = ins.sub = PAUSE_TEXT[view.paused] || PAUSE_TEXT.offroute;
-      break;
-    case 'arrived':
-      ins.head = ins.ringHead = 'Framme';
-      ins.progress = 1;
-      break;
-  }
-  return ins;
+  return buildInstruction(view, {
+    plan,
+    approachDist: drive.engine?.approachDist ?? (drive.truck ? TRUCK.approachDist : 800),
+    phase: view.mode === 'coasting' ? releasePhase() : null,
+    freeText: plan?.free && view.mode === 'free' ? freeRoadText(view) : '',
+  });
 }
 
 /** Bromsbrickan (UI-06): texten sätts bara när den ändras, så att role=status inte läser upp den hela tiden. */
@@ -2176,14 +2115,6 @@ function smoothHeading(route, s) {
   const [x1, y1] = xyAt(route, Math.min(route.length, s + 40));
   if (Math.hypot(x1 - x0, y1 - y0) < 1) return headingAt(route, s);
   return (Math.atan2(x1 - x0, y1 - y0) * 180 / Math.PI + 360) % 360;
-}
-
-function describeTarget(t, capitalize = true) {
-  if (!t) return '';
-  const label = kindLabel(t.kind);
-  const name = capitalize ? label.charAt(0).toUpperCase() + label.slice(1) : label;
-  if (t.kind === 'traffic_signals' || t.kind === 'stop' || t.kind === 'end') return name;
-  return `${name} · ${kmh(t.v)} km/h`;
 }
 
 $('d-sound').addEventListener('click', () => {
