@@ -390,7 +390,7 @@
     </div>
   </section>
 
-  <!-- Inställningar -->
+  <!-- Inställningar: kort huvudsida med undersidor (UI-29) -->
   <section class="screen" id="settings" hidden>
     <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Inställningar</h1></header>
     <div class="content">
@@ -398,6 +398,33 @@
         <p id="set-install-text"></p>
         <button class="btn small primary" id="set-install-btn" hidden>Installera appen</button>
       </div>
+      <div class="rows">
+        <button class="row-item" id="set-go-vehicle"><span><b>Fordon</b><small id="set-vehicle-text"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="row-item" id="set-view"><span><b>Körvyn</b><small id="set-view-text"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <div class="row-split"><button class="row-item" id="set-go-sound"><span><b>Ljud och röst</b><small id="set-sound-text"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><button class="btn small" data-test-sound>Testa</button></div>
+        <div class="row-split row-theme"><span class="row-label" id="set-theme-label">Tema</span><div class="seg" role="radiogroup" aria-labelledby="set-theme-label" id="set-theme"></div></div>
+      </div>
+      <h2 class="section-title">Körning</h2>
+      <div class="rows">
+        <button class="row-item" id="set-go-style"><span><b>Körstil</b><small id="set-style-text"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="row-item" id="set-go-obd"><span><b>OBD-dosa</b><small id="set-obd-text"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+      <h2 class="section-title">Data och om appen</h2>
+      <div class="rows">
+        <button class="row-item" id="set-privacy"><span><b>Integritet och körningar</b><small id="set-priv-text"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="row-item" id="set-safety"><span><b>Säkerhetsinformation</b></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="row-item" id="set-go-adv"><span><b>Avancerat</b><small>Rullning, simulering, export, radera</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="row-item" id="set-app-share"><span><b>Dela appen</b><small>Skicka länken till appen</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 8l4-4 4 4M6 12v7h12v-7"/></svg></button>
+      </div>
+      <input id="set-share-link" class="share-link" type="text" readonly hidden aria-label="Länk till appen">
+      <p class="hint">Vägdata © OpenStreetMap-bidragsgivare. Rutter: openrouteservice (HeiGIT). Höjd: Open-Meteo.</p>
+    </div>
+  </section>
+
+  <!-- Inställningar → Fordon -->
+  <section class="screen" id="settings-vehicle" hidden>
+    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Fordon</h1></header>
+    <div class="content">
       <h2 class="section-title first">Fordon</h2>
       <div class="vrows" role="radiogroup" aria-label="Fordon" id="set-vehicle"></div>
       <div class="truck-box" id="set-truck" hidden>
@@ -410,22 +437,51 @@
         <fieldset class="opt"><legend>Högsta fart</legend><div class="pills" id="set-maxkmh"></div></fieldset>
         <p class="hint">Lastbil planerar med högst 0,15 g i kurvor, ser 8 km framåt och räknar aldrig med högre fart än fordonets.</p>
       </div>
-      <h2 class="section-title">Tema</h2>
-      <div class="seg" role="radiogroup" aria-label="Tema" id="set-theme"></div>
-      <div class="rows rows-gap">
-        <button class="row-item" id="set-view"><span><b>Körvyn</b><small id="set-view-text"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
-        <button class="row-item" id="set-privacy"><span><b>Integritet</b><small id="set-priv-text"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
-      </div>
-      <h2 class="section-title">Dela appen</h2>
-      <div class="card">
-        <div id="set-share">
-          <button class="btn small" id="set-app-share">Dela appen</button>
-          <small class="hint">Sökning och rutter fungerar direkt, utan konto eller nyckel.</small>
-          <input id="set-share-link" class="share-link" type="text" readonly hidden aria-label="Länk till appen">
-        </div>
-      </div>
+    </div>
+  </section>
 
-      <h2 class="section-title">OBD-dosa</h2>
+  <!-- Inställningar → Ljud och röst -->
+  <section class="screen" id="settings-sound" hidden>
+    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Ljud och röst</h1></header>
+    <div class="content">
+      <label class="field check">
+        <input type="checkbox" id="set-voice"> <span>Röst (annars bara ton)</span>
+      </label>
+      <button class="btn small" data-test-sound>Testa ljud</button>
+    </div>
+  </section>
+
+  <!-- Inställningar → Körstil -->
+  <section class="screen" id="settings-style" hidden>
+    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Körstil</h1></header>
+    <div class="content">
+      <div class="card">
+        <label class="field range">
+          <span>Reaktionsmarginal <output id="set-margin-out"></output></span>
+          <input type="range" id="set-margin" min="1" max="2" step="0.1">
+        </label>
+        <label class="field range">
+          <span>Sidokraft i kurvor <output id="set-alat-out"></output></span>
+          <input type="range" id="set-alat" min="0.15" max="0.35" step="0.01">
+          <small>Rekommenderad kurvfart räknas så att sidokraften blir högst detta. 0,25 g är lagom för de flesta; i högre fart används lite mindre.</small>
+        </label>
+        <label class="field range">
+          <span>Målfart väjningsplikt <output id="set-giveway-out"></output></span>
+          <input type="range" id="set-giveway" min="10" max="40" step="5">
+        </label>
+        <label class="field range">
+          <span>Målfart rondell <output id="set-rb-out"></output></span>
+          <input type="range" id="set-rb" min="15" max="40" step="5">
+        </label>
+      </div>
+      <button class="btn small ghost" id="set-style-reset">Återställ standard</button>
+    </div>
+  </section>
+
+  <!-- Inställningar → OBD-dosa -->
+  <section class="screen" id="settings-obd" hidden>
+    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>OBD-dosa</h1></header>
+    <div class="content">
       <div class="card obd-card" id="obd-card">
         <div class="obd-head">
           <span class="obd-dot" id="obd-dot" aria-hidden="true"></span>
@@ -464,7 +520,14 @@
         <small class="hint" id="obd-hint">Fungerar i Chrome på Android. Dosan ska inte parkopplas i telefonens Bluetooth-inställningar.</small>
       </div>
 
-      <h2 class="section-title" id="set-coast-title">Bilens rullning</h2>
+    </div>
+  </section>
+
+  <!-- Inställningar → Avancerat -->
+  <section class="screen" id="settings-adv" hidden>
+    <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Avancerat</h1></header>
+    <div class="content">
+      <h2 class="section-title first" id="set-coast-title">Bilens rullning</h2>
       <div class="card">
         <p id="set-coast-show"></p>
         <small class="hint">Appen lär sig hur din bil rullar varje gång du släpper gasen vid en signal. Rullningar med broms, gas eller friläge sorteras bort. Från början används typvärden.</small>
@@ -472,45 +535,11 @@
           <button class="btn small ghost danger" id="set-coast-reset">Glöm inlärda rullningar</button>
         </div>
       </div>
-
-      <h2 class="section-title">Signaler</h2>
-      <div class="card">
-        <label class="field range">
-          <span>Reaktionsmarginal <output id="set-margin-out"></output></span>
-          <input type="range" id="set-margin" min="1" max="2" step="0.1">
-        </label>
-        <label class="field check">
-          <input type="checkbox" id="set-voice"> <span>Röst (annars bara ton)</span>
-        </label>
-        <label class="field range">
-          <span>Sidokraft i kurvor <output id="set-alat-out"></output></span>
-          <input type="range" id="set-alat" min="0.15" max="0.35" step="0.01">
-          <small>Rekommenderad kurvfart räknas så att sidokraften blir högst detta. 0,25 g är lagom för de flesta; i högre fart används lite mindre.</small>
-        </label>
-        <label class="field range">
-          <span>Målfart väjningsplikt <output id="set-giveway-out"></output></span>
-          <input type="range" id="set-giveway" min="10" max="40" step="5">
-        </label>
-        <label class="field range">
-          <span>Målfart rondell <output id="set-rb-out"></output></span>
-          <input type="range" id="set-rb" min="15" max="40" step="5">
-        </label>
-        <button class="btn small ghost" id="set-test-sound">Testa ljud</button>
+      <div class="rows rows-gap">
+        <button class="row-item" id="set-sim"><span><b>Simulera körning</b><small>Kör en sparad rutt i körvyn utan GPS</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="row-item" id="set-logs"><span><b>Exportera data (JSON)</b><small>De 10 senaste körningarna</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
-
-      <h2 class="section-title">Data</h2>
-      <div class="card">
-        <p>Varje körning sparas i telefonen (de 10 senaste) och kan exporteras som JSON.</p>
-        <button class="btn small" id="set-logs">Exportera data</button>
-      </div>
-
-      <h2 class="section-title">Övrigt</h2>
-      <div class="card">
-        <button class="btn small" id="set-sim">Simulera körning</button>
-        <button class="btn small ghost" id="set-safety">Visa säkerhetsinformation</button>
-        <button class="btn small ghost danger" id="set-reset">Radera allt i telefonen</button>
-      </div>
-      <p class="hint">Vägdata © OpenStreetMap-bidragsgivare. Rutter: openrouteservice (HeiGIT). Höjd: Open-Meteo.</p>
+      <button class="btn danger-outline block" id="set-reset">Radera allt i telefonen</button>
     </div>
   </section>
 

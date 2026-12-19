@@ -24,8 +24,13 @@ const CLICKS = {
   settings: ['open-settings'],
   customize: ['open-settings', 'set-view'],
   privacy: ['open-settings', 'set-privacy'],
-  sim: ['open-settings', 'set-sim'],
-  logs: ['open-settings', 'set-logs'],
+  sim: ['open-settings', 'set-go-adv', 'set-sim'],
+  logs: ['open-settings', 'set-go-adv', 'set-logs'],
+  'settings-vehicle': ['open-settings', 'set-go-vehicle'],
+  'settings-sound': ['open-settings', 'set-go-sound'],
+  'settings-style': ['open-settings', 'set-go-style'],
+  'settings-obd': ['open-settings', 'set-go-obd'],
+  'settings-adv': ['open-settings', 'set-go-adv'],
 };
 
 /** Playwright kan vara globalt installerat, och ESM-import hittar inte globala paket. */

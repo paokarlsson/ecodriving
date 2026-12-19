@@ -316,6 +316,28 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .row-item > span { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .row-item b { font-size: 17px; font-weight: 500; }
 .row-item small { font-size: 14px; line-height: 20px; color: var(--muted); }
+/* Rad med en knapp bredvid (Ljud och röst · Testa) */
+.row-split { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); }
+.row-split > .row-item { flex: 1; min-width: 0; width: auto; border-top: 0; border-bottom: 0; }
+.rows > .row-split:last-child { border-bottom: 1px solid var(--line); }
+.row-split > .btn { flex: none; min-height: 44px; }
+/* Tema som kompakt rad: etikett till vänster, val till höger */
+.row-theme { padding: 8px 0; min-height: 60px; }
+.row-theme > .row-label { flex: 1; min-width: 0; font: 500 17px/22px var(--display); }
+.row-theme > .seg { flex: none; grid-template-columns: repeat(3, auto); }
+.row-theme > .seg button { font-size: 14px; padding: 4px 10px; }
+/* Huvudsidan i Inställningar ska få plats på en skärm */
+#settings .rows { margin: 4px 0 8px; }
+#settings .row-item { padding: 6px 0; min-height: 52px; }
+#settings .row-item > span { gap: 0; }
+#settings .row-item b { line-height: 22px; }
+#settings .row-item small { line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#settings .row-theme { padding: 4px 0; min-height: 52px; }
+#settings .section-title { margin-top: 12px; }
+#settings .hint { margin: 8px 0 0; }
+#settings .row-theme > .seg { padding: 2px; }
+#set-reset { width: 100%; margin-top: 32px; min-height: 48px; }
+#set-style-reset { margin-top: 16px; }
 .anon-id { font-size: 20px; letter-spacing: .06em; }
 
 /* Samtycke */

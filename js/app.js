@@ -40,6 +40,7 @@ import {
   FIELDS, FIELD_IDS, MAX_FIELDS, normalizeFields, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
   driveLocks,
 } from './profiles.js';
+import { vehicleSummary, soundSummary, styleSummary, obdStatusSummary, curveWord, resetStyle, isStyleDefault } from './settingsummary.js';
 import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
 import { parseDemoParams } from './demohook.js';
@@ -146,6 +147,11 @@ function finishOnboarding() {
 const screens = {
   home: enterHome,
   settings: enterSettings,
+  'settings-vehicle': renderVehicleSettings,
+  'settings-sound': enterSetSound,
+  'settings-style': enterSetStyle,
+  'settings-obd': renderObdCard,
+  'settings-adv': enterSetAdv,
   vehicle: enterVehicle,
   customize: enterCustomize,
   privacy: enterPrivacy,
@@ -2337,34 +2343,59 @@ for (const [id, gps] of [['sum-send-gps', true], ['sum-send-nogps', false]]) {
 $('sum-share-never').addEventListener('click', () => {
   store.askShare = false;
   $('sum-share').hidden = true;
-  toast('Appen frågar inte längre. Det går att ändra under Inställningar → Integritet.', false, 6000);
+  toast('Appen frågar inte längre. Det går att ändra under Inställningar → Integritet och körningar.', false, 6000);
 });
 
 // ---------- Inställningar ----------
+// Huvudsidan är en kort lista; varje rad öppnar en egen skärm (UI-29).
 function enterSettings() {
   renderInstall();
   $('set-share-link').hidden = true;
-  renderCoastShow();
-  renderObdCard();
+  renderThemeSettings();
+  const p = profile(), s = store.settings;
+  $('set-vehicle-text').textContent = vehicleSummary(p.vehicle, VEHICLE_NAMES);
+  $('set-view-text').textContent = describeView(p.view);
+  $('set-sound-text').textContent = soundSummary(s);
+  $('set-style-text').textContent = styleSummary(s);
+  renderObdRow();
+  $('set-priv-text').textContent = `Fråga efter körningen: ${store.askShare ? 'på' : 'av'} · ID ${store.anonId || '–'}`;
+}
+/** OBD-radens status på huvudsidan. */
+function renderObdRow() {
+  const el = $('set-obd-text');
+  if (el) el.textContent = obdStatusSummary({ saved: store.obd, state: obdLink.state, name: obdLink.device?.name });
+}
+function enterSetSound() { $('set-voice').checked = store.settings.voice; }
+function enterSetStyle() {
   const s = store.settings;
   bindRange('set-margin', 'marginS', v => `${v.toFixed(1).replace('.', ',')} s`, s);
   bindGForce(s, 'set-alat', 'aLat');
   bindRange('set-giveway', 'giveWayKmh', v => `${v} km/h`, s);
   bindRange('set-rb', 'roundaboutKmh', v => `${v} km/h`, s);
-  $('set-voice').checked = s.voice;
+  $('set-style-reset').disabled = isStyleDefault(s);
+}
+function enterSetAdv() {
+  renderCoastShow();
   const p = profile();
-  renderVehicleSettings();
-  renderThemeSettings();
-  $('set-view-text').textContent = describeView(p.view);
-  $('set-priv-text').textContent = `Fråga efter körningen: ${store.askShare ? 'på' : 'av'} · ID ${store.anonId || '–'}`;
   $('set-coast-title').textContent = isTruck(p) ? 'Lastbilens rullning' : p.vehicle.kind === 'ovriga' ? 'Fordonets rullning' : 'Bilens rullning';
 }
+$('set-go-vehicle').addEventListener('click', () => show('settings-vehicle'));
+$('set-go-sound').addEventListener('click', () => show('settings-sound'));
+$('set-go-style').addEventListener('click', () => show('settings-style'));
+$('set-go-obd').addEventListener('click', () => show('settings-obd'));
+$('set-go-adv').addEventListener('click', () => show('settings-adv'));
 $('set-view').addEventListener('click', () => show('customize'));
 $('set-privacy').addEventListener('click', () => show('privacy'));
+$('set-style-reset').addEventListener('click', () => {
+  const prev = store.settings;
+  store.settings = resetStyle(prev);
+  enterSetStyle();
+  toast('Körstilen är återställd.', false, 5000, { label: 'Ångra', onClick: () => { store.settings = prev; enterSetStyle(); } });
+});
 /** Komfort i kurvor visas i g men sparas som m/s². */
 function bindGForce(s, id, key) {
   const input = $(id), out = $(id + '-out');
-  const label = g => `${g.toFixed(2).replace('.', ',')} g · ${g < 0.2 ? 'mjukt' : g <= 0.28 ? 'lagom' : 'sportigt'}`;
+  const label = g => `${g.toFixed(2).replace('.', ',')} g · ${curveWord(g)}`;
   const g0 = s[key] / 9.81;
   input.value = g0.toFixed(2);
   out.textContent = label(g0);
@@ -2372,6 +2403,7 @@ function bindGForce(s, id, key) {
     const g = Number(input.value);
     out.textContent = label(g);
     store.settings = { ...store.settings, [key]: Math.round(g * 9.81 * 100) / 100 };
+    $('set-style-reset').disabled = false;
   };
 }
 
@@ -2383,6 +2415,7 @@ function bindRange(id, key, fmt, s) {
     const v = Number(input.value);
     out.textContent = fmt(v);
     store.settings = { ...store.settings, [key]: v };
+    $('set-style-reset').disabled = false;
   };
 }
 $('set-voice').addEventListener('change', e => { store.settings = { ...store.settings, voice: e.target.checked }; });
@@ -2474,10 +2507,10 @@ async function shareLog(log) {
 const SEND_CONFIRM = {
   gps: 'Skicka hela körloggen till utvecklaren, med GPS-spåret?\n\n'
     + 'Med följer var du har kört (även start och resmål), tider, fart, sensordata och OBD-värden.\n\n'
-    + 'Loggen används bara för att kalibrera appen. Du kan ta bort allt du skickat under Inställningar → Integritet.',
+    + 'Loggen används bara för att kalibrera appen. Du kan ta bort allt du skickat under Inställningar → Integritet och körningar.',
   nogps: 'Skicka körloggen till utvecklaren, utan position?\n\n'
     + 'Koordinater, färdriktning, resmål, vägnamn och kartdata tas bort. Fart, höjd, tider, sensordata och OBD-värden följer med.\n\n'
-    + 'Loggen används bara för att kalibrera appen. Du kan ta bort allt du skickat under Inställningar → Integritet.',
+    + 'Loggen används bara för att kalibrera appen. Du kan ta bort allt du skickat under Inställningar → Integritet och körningar.',
 };
 
 /** Skickar en logg med rådata till utvecklaren, efter en fråga om ask. Returnerar true när den är skickad. */
@@ -2559,11 +2592,11 @@ $('set-coast-reset').addEventListener('click', e => {
   renderCoastShow();
   toast('De inlärda rullningarna är borttagna. Rullprovet gäller.');
 });
-$('set-test-sound').addEventListener('click', () => {
+document.querySelectorAll('[data-test-sound]').forEach(b => b.addEventListener('click', () => {
   unlockAudio();
   sounds.release();
   if (store.settings.voice) setTimeout(() => speak('Släpp gasen, rulla mot ljuset'), 550);
-});
+}));
 $('set-safety').addEventListener('click', () => show('welcome'));
 $('set-reset').addEventListener('click', async () => {
   const s = readShared(store.shared);
@@ -2572,7 +2605,7 @@ $('set-reset').addEventListener('click', async () => {
     try { await deleteShared(store.shared); store.shared = null; keepShared = false; }
     catch (e) { toast(e.message || 'Det gick inte att ta bort från servern. Inget är raderat.', true, 6000); return; }
   }
-  if (!confirm(WIPE_QUESTION + (keepShared ? ' Nycklarna för det du har delat sparas, så att du kan ta bort det under Inställningar → Integritet.' : ''))) return;
+  if (!confirm(WIPE_QUESTION + (keepShared ? ' Nycklarna för det du har delat sparas, så att du kan ta bort det under Inställningar → Integritet och körningar.' : ''))) return;
   try { keysToWipe(Object.keys(localStorage), { keepShared }).forEach(k => localStorage.removeItem(k)); } catch { /* blockerad lagring */ }
   await deleteRawDb();
   location.reload();
@@ -2627,7 +2660,7 @@ function fuelNow(prev, s, dt) {
 
 function onObdSample(s) {
   obd.last = s;
-  if (!$('settings').hidden) renderObdLive();
+  if (!$('settings-obd').hidden) renderObdLive();
   if (!drive.engine) return;
   drive.obdUsed = true;
   drive.raw?.addObd(s);
@@ -2868,8 +2901,9 @@ const PROTOCOLS = {
 const protocolName = p => (p ? PROTOCOLS[p.replace(/^A(?=.)/, '').toUpperCase()] || p : '–');
 const PEDAL_NAME = { 0x5a: 'gaspedal (relativ)', 0x49: 'gaspedal', 0x45: 'gasspjäll (relativt)', 0x11: 'gasspjäll' };
 
-/** OBD-kortet under Inställningar. */
+/** OBD-kortet under Inställningar → OBD-dosa (och statusraden på huvudsidan). */
 function renderObdCard() {
+  renderObdRow();
   if (!$('obd-card')) return;
   const saved = store.obd;
   const st = obdLink.state;
@@ -3293,14 +3327,14 @@ function renderThumb(el, view) {
   el.innerHTML = `<i class="t-top"></i><i class="t-main"><i class="${main}"></i></i>${'<i class="t-mod"></i>'.repeat(mods)}<i class="t-foot"></i>`;
 }
 
-/** Hem: valt fordon som en liten bild; ett tryck öppnar Inställningar. */
+/** Hem: valt fordon som en liten bild; ett tryck öppnar Inställningar → Fordon. */
 function renderHomeVehicle() {
   const p = profile();
   const name = VEHICLE_NAMES[p.vehicle.kind];
   $('home-veh').innerHTML = `${vehicleArt(p.vehicle.kind)}<span>${esc(name)}</span>`;
-  $('home-veh').setAttribute('aria-label', `Fordon: ${name}. Byt under Inställningar.`);
+  $('home-veh').setAttribute('aria-label', `Fordon: ${name}. Tryck för att byta.`);
 }
-$('home-veh').addEventListener('click', () => show('settings'));
+$('home-veh').addEventListener('click', () => show('settings-vehicle'));
 
 /** Inställningar: fordonet byts med ett tryck. Lastbilen har vikt, släp och högsta fart. */
 function renderVehicleSettings() {
@@ -3323,7 +3357,7 @@ $('set-vehicle').addEventListener('click', e => {
   const b = e.target.closest('[data-v]');
   if (!b || b.dataset.v === profile().vehicle.kind) return;
   setVehicle(b.dataset.v);
-  enterSettings();
+  renderVehicleSettings();
   $('set-vehicle').querySelector(`[data-v="${b.dataset.v}"]`)?.focus();
 });
 $('set-weight').addEventListener('input', e => {

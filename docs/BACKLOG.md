@@ -30,7 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 26 | [UI-29](#ui-29) Dela upp Inställningar i en kort huvudsida, undersidor och Avancerat | Inställningar | hög | M | 1,5 M | omtag |
 | 27 | [UI-30](#ui-30) En redigerare för körvyn, i den riktiga förhandsvisningen och med bilder på visningarna | Körvyn-anpassning | hög | M | 1,75 M | omtag |
 | 28 | [UI-24](#ui-24) Ge körvyn en egen layout för liggande telefon | Körvyn | hög | L | 2,5 M | omtag |
 | 29 | [UI-33](#ui-33) Dela upp js/app.js per skärm och ta bort sidoeffekter vid import | Kod | hög | L | 3 M | teknisk skuld |
@@ -56,20 +55,9 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 
-**Summa:** ca 30,1 M tokens för de 27 punkter som är kvar, med Ultracode: 11,0 M för hög nytta, 15,45 M för medel och 3,65 M för låg.
+**Summa:** ca 28,6 M tokens för de 26 punkter som är kvar, med Ultracode: 9,5 M för hög nytta, 15,45 M för medel och 3,65 M för låg.
 
 ## Nytta hög, insats M
-
-<a id="ui-29"></a>
-### 26. UI-29 Dela upp Inställningar i en kort huvudsida, undersidor och Avancerat
-
-*Inställningar · nytta hög · insats M · ca 1,5 M tokens · omtag*
-
-**Problem.** Inställningar är en sida på cirka 2 700 px med tio sektioner. Vardagsval (fordon, tema, ljud) blandas med OBD-diagnostik, rullmodell, fysikparametrar, JSON-export och simulering. Dela appen ligger som tredje sektion. Signaler blandar Röst med sidokraft i g och målfarter för väjning och rondell, och Testa ljud ligger långt från Röst. Under Övrigt hamnar knapparna i sicksack (.card .btn + .btn), med tre knappstilar och Radera allt bredvid Simulera.
-
-**Förslag.** Gör huvudsidan till en lista med rader och sammanfattningar som får plats på en skärm: Fordon ›, Körvyn ›, Ljud och röst › (med Testa direkt bredvid), Tema. Under Körning: Körstil › (reaktionsmarginal, kurvor mjukt/lagom/sportigt, väjning, rondell och Återställ standard) och OBD-dosa › med status. Under Dina data: Integritet och körningar ›. Under Om: säkerhetsinformation, Dela appen. Avancerat › innehåller bilens rullning, simulering, JSON och Radera allt sist i rött. Kräver UI-03.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-29)
 
 <a id="ui-30"></a>
 ### 27. UI-30 En redigerare för körvyn, i den riktiga förhandsvisningen och med bilder på visningarna
@@ -386,3 +374,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-25 Ruttöversikten: rita rutten direkt, visa laddningen i steg och stanna kvar vid fel (förhämtning av rutt för favoriter flyttad till UI-44)
 - UI-28 Sammanfattningen som återkoppling på körningen (minikarta med släpp-punkter, en rad per signal med utfall och reaktionstid, sena släpp och bromsvarningar, inlärningsraden och jämförelse med förra körningen till samma mål; "Kör tillbaka" gjordes i UI-49)
 - UI-49 Knappen 'Kör tillbaka' i sammanfattningen
+- UI-29 Dela upp Inställningar i en kort huvudsida, undersidor och Avancerat

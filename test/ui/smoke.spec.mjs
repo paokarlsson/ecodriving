@@ -44,6 +44,18 @@ describe('UI-röktester', () => {
     await ctx.close();
   });
 
+  it('Inställningars huvudsida får plats på en skärm (360×780)', async () => {
+    const { ctx, page, errors } = await newPage(browser, { w: 360, h: 780 });
+    await page.goto(BASE);
+    await waitScreen(page, 'home');
+    await page.click('#open-settings');
+    await waitScreen(page, 'settings');
+    const h = await page.evaluate(() => document.scrollingElement.scrollHeight);
+    assert.ok(h <= 780, `huvudsidan är ${h} px hög`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
   it('alla visningar och lägen visas utan sidfel', async () => {
     const { ctx, page, errors } = await newPage(browser);
     await page.goto(BASE + '?demo=drive&mode=approach&instr=ring');
