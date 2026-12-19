@@ -364,6 +364,14 @@
     <header class="bar"><h1 id="sum-title">Framme</h1></header>
     <div class="content">
       <div class="stats" id="sum-stats"></div>
+      <canvas id="sum-map" class="sum-map" hidden aria-label="Karta med släpp-signalerna"></canvas>
+      <p id="sum-map-key" class="sum-map-key" hidden><span class="key-start" aria-hidden="true"></span>Start <span class="key-end" aria-hidden="true"></span>Mål · prickarna är signalerna, i samma färg som i listan</p>
+      <p id="sum-compare" class="sum-line" hidden></p>
+      <p id="sum-learn" class="sum-line" hidden></p>
+      <div id="sum-signals" hidden>
+        <h2 class="section-title">Signalerna</h2>
+        <ol class="sig-list" id="sum-signal-list"></ol>
+      </div>
       <div class="card" id="sum-share" hidden>
         <span class="eyebrow">Frivilligt</span>
         <p><b>Vill du skicka körningen till utvecklaren?</b> Den används bara för att kalibrera appen.</p>

@@ -30,7 +30,7 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 25 | [UI-28](#ui-28) Gör sammanfattningen till återkoppling på körningen | Sammanfattning | hög | M | 1,25 M | omtag |
+| 25b | [UI-49](#ui-49) Knappen 'Kör tillbaka' i sammanfattningen | Sammanfattning | hög | S | 0,2 M | förbättring |
 | 26 | [UI-29](#ui-29) Dela upp Inställningar i en kort huvudsida, undersidor och Avancerat | Inställningar | hög | M | 1,5 M | omtag |
 | 27 | [UI-30](#ui-30) En redigerare för körvyn, i den riktiga förhandsvisningen och med bilder på visningarna | Körvyn-anpassning | hög | M | 1,75 M | omtag |
 | 28 | [UI-24](#ui-24) Ge körvyn en egen layout för liggande telefon | Körvyn | hög | L | 2,5 M | omtag |
@@ -61,16 +61,14 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 ## Nytta hög, insats M
 
-<a id="ui-28"></a>
-### 25. UI-28 Gör sammanfattningen till återkoppling på körningen
+<a id="ui-49"></a>
+### 25b. UI-49 Knappen 'Kör tillbaka' i sammanfattningen
 
-*Sammanfattning · nytta hög · insats M · ca 1,25 M tokens · omtag*
+*Sammanfattning · nytta hög · insats S · ca 0,2 M tokens · förbättring*
 
-**Problem.** Efter körningen visas sträcka, tid och 'X av Y släpp-signaler följda', sedan en tom yta. Sena släpp (stats.late), bromsvarningar (stats.brakeWarnings), reaktionstider (drive.reactions) och vad rullmodellen lärde sig (drive.coastUsed) räknas ut men visas aldrig. Föraren får inte veta vilken signal som missades, varför, eller om appen blivit bättre på bilen.
+**Problem.** Rest från UI-28. Sammanfattningen har bara Klar. Den som kör till ett mål och sedan hem igen måste söka upp startpunkten själv.
 
-**Förslag.** Lägg till en minikarta med släpp-punkterna färgade efter följd, sen eller missad, och en lista med en rad per signal (mål, målfart, utfall, reaktionstid). Lägg till en rad om inlärningen ('Appen lärde sig av 2 rullningar …') och en jämförelse med förra körningen till samma mål. Knappar: 'Kör tillbaka' och 'Klar'.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-28)
+**Förslag.** Visa 'Kör tillbaka' bredvid Klar när körningen hade en rutt och startpunkten är känd (inte vid fri körning eller simulering). Ett tryck planerar rutten från nuvarande position till startpunkten och öppnar ruttöversikten. Enhetstest för när knappen visas, och röktest att den inte syns efter en simulering.
 
 <a id="ui-29"></a>
 ### 26. UI-29 Dela upp Inställningar i en kort huvudsida, undersidor och Avancerat
@@ -396,3 +394,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-23 Färre instruktionsvisningar med ett gemensamt språk (svepet Ring, Släppljus, Karta; samma rubrik överallt; resten i UI-48)
 - UI-48 Ring och Block som en visning (Stor), blockets etiketter och rullkurvans axlar
 - UI-25 Ruttöversikten: rita rutten direkt, visa laddningen i steg och stanna kvar vid fel (förhämtning av rutt för favoriter flyttad till UI-44)
+- UI-28 Sammanfattningen som återkoppling på körningen (minikarta med släpp-punkter, en rad per signal med utfall och reaktionstid, sena släpp och bromsvarningar, inlärningsraden och jämförelse med förra körningen till samma mål; "Kör tillbaka" är inte gjort)

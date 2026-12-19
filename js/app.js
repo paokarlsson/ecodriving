@@ -43,6 +43,7 @@ import {
 import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
 import { parseDemoParams } from './demohook.js';
+import { signalRows, learnText, compareText, findPrevious } from './summary.js';
 import { instruction as buildInstruction, instrLine, instrSub, blockText, describeTarget, targetKmh } from './drive/instruction.js';
 import { instrPart, partVisibility, miniMapOn, EDIT_TARGETS, partName, thumbMods } from './drive/parts.js';
 import { RealCar, seededRandom } from './sim.js';
@@ -714,6 +715,7 @@ function startDrive() {
   drive.coast = plan.sim ? null : new CoastLearner(model());
   drive.coastFound = 0;
   drive.coastUsed = 0;
+  drive.signalLog = []; // en post per släpp-signal för sammanfattningen
   drive.lastReleaseT = null;
   drive.accRatios = [];
   drive.accWarned = false;
@@ -1599,6 +1601,8 @@ function handleDriveEvent(ev, obs) {
       drive.coastStart = { id: ev.target.id, dist: ev.target.s - drive.engine.s };
       drive.lastReleaseT = obs.t;
       drive.saving?.signal(obs.t, ev.target.kind);
+      drive.signalLog?.push({ id: ev.target.id, label: ev.target.label, kind: ev.target.kind, targetKmh: ev.target.v * 3.6, s: ev.target.s,
+        late: !!ev.late, brakeNeeded: !!ev.brakeNeeded, followed: null, afterS: null });
       break;
     case 'pause':
       drive.saving?.abort();
@@ -1614,7 +1618,10 @@ function handleDriveEvent(ev, obs) {
       if (plan?.free) updateFree(obs, null, true);
       else reroute(obs);
       break;
-    case 'follow':
+    case 'follow': {
+      // Utfallet till sammanfattningens lista; i fri körning kan id upprepas
+      const sg = ev.target && drive.signalLog?.findLast(x => x.id === ev.target.id && x.followed == null);
+      if (sg) { sg.followed = ev.followed; sg.afterS = ev.afterS ?? null; }
       // Händelser för ett annat mål än den aktuella signalen ändrar inte körvyn
       if (drive.cue && ev.target && drive.cue.id != null && ev.target.id !== drive.cue.id) {
         drive.reactions.push({ afterS: ev.afterS ?? null, followed: ev.followed, byPedal: !!ev.byPedal, repeated: false });
@@ -1624,6 +1631,7 @@ function handleDriveEvent(ev, obs) {
       drive.reactions.push({ afterS: ev.afterS ?? null, followed: ev.followed, byPedal: !!ev.byPedal, repeated: !!drive.cue?.repeated });
       showCueBadge(ev.followed ? 'ack' : 'missed', ev);
       break;
+    }
     case 'arrived':
       if (!drive.muted) sounds.done();
       say('Framme');
@@ -2229,12 +2237,18 @@ $('d-stop').addEventListener('click', e => { if (e.detail === 0) endDrive(); });
 window.addEventListener('resize', () => {
   if (!$('overview').hidden && plan) { drawOverview($('ov-map'), plan.route, plan.targets, plan.curves); renderOverviewEnvelope(); }
   else if (!$('overview').hidden && ovPre) drawOverview($('ov-map'), ovPre, []);
+  else if (!$('summary').hidden && sumMap && !$('sum-map').hidden) drawOverview($('sum-map'), sumMap.route, [], null, sumMap.marks);
 });
 // Instruktionen får det som blir över när modulerna fått sitt
 if ('ResizeObserver' in window) new ResizeObserver(() => sizeInstr()).observe($('d-instr'));
 
 // ---------- Sammanfattning ----------
-/** Kort sammanfattning efter körningen. Detaljerna finns i den exporterade loggen. */
+/**
+ * Sammanfattning efter körningen med återkoppling (UI-28): rutorna, en minikarta
+ * med släpp-punkterna, vad appen lärde sig, jämförelse med förra körningen till
+ * samma mål och en rad per signal (js/summary.js). Resten finns i den exporterade loggen.
+ */
+let sumMap = null; // {route, marks}: minikartan, ritas om vid resize
 function showSummary(st, arrived = false, logId = null) {
   const secs = st.endT != null && st.startT != null ? st.endT - st.startT : null;
   const mins = secs != null ? Math.max(0, Math.round(secs / 60)) : null;
@@ -2246,6 +2260,11 @@ function showSummary(st, arrived = false, logId = null) {
   ];
   if (st.signals) rows.push([`${st.followed} av ${st.signals}`, 'släpp-signaler följda']);
   else rows.push(['0', 'släpp-signaler']);
+  // Sena signaler räknas som i listan (följd efter en sen signal), så att rutan och listan stämmer
+  const sigs = signalRows(drive.signalLog);
+  const lateN = drive.signalLog ? sigs.filter(r => r.outcome === 'late').length : st.late;
+  if (lateN > 0) rows.push([String(lateN), lateN === 1 ? 'sen signal' : 'sena signaler']);
+  if (st.brakeWarnings > 0) rows.push([String(st.brakeWarnings), 'bromsvarningar']);
   if (drive.obdUsed) {
     const o = obdSummary();
     if (o.fuelSavedL != null && o.fuelSavedL > 0) rows.push([`${Math.round(o.fuelSavedL * 1000)} ml`, 'bränsle sparat genom att rulla (uppskattat)']);
@@ -2256,8 +2275,31 @@ function showSummary(st, arrived = false, logId = null) {
   $('sum-share').hidden = !logId || !store.askShare;
   $('sum-share-btns').hidden = false;
   $('sum-share-done').hidden = true;
+  // Återkopplingen per signal
+  $('sum-signals').hidden = !sigs.length;
+  $('sum-signal-list').innerHTML = sigs.map(r =>
+    `<li class="sig-row ${r.outcome}"><span class="sig-dot" aria-hidden="true"></span>` +
+    `<span class="sig-what">${esc(r.what)}</span><span class="sig-rt">${esc(r.reaction)}</span>` +
+    `<span class="sig-out">${esc(r.text)}</span></li>`).join('');
+  const lt = learnText(drive.coastUsed ?? 0, !!plan?.sim);
+  $('sum-learn').hidden = !lt;
+  $('sum-learn').textContent = lt || '';
+  // Jämförelse med förra körningen till samma mål (inte fri körning eller simulering)
+  const destName = plan?.free ? null : drive.log?.meta?.dest?.name;
+  const prev = findPrevious(logStore.list(), destName, logId);
+  const ct = compareText(st, prev ? logStore.load(prev.id)?.stats ?? null : null);
+  $('sum-compare').hidden = !ct;
+  $('sum-compare').textContent = ct || '';
+  const showMap = !!plan?.route && !free && sigs.length > 0;
+  $('sum-map').hidden = !showMap;
+  $('sum-map-key').hidden = !showMap;
   resetTo('home');
   show('summary');
+  // Kartan ritas när canvasen syns och har fått sin storlek
+  if (showMap) {
+    const m = sumMap = { route: plan.route, marks: sigs.map(r => ({ s: r.s, outcome: r.outcome })) };
+    requestAnimationFrame(() => drawOverview($('sum-map'), m.route, [], null, m.marks));
+  } else sumMap = null;
 }
 
 $('sum-done').addEventListener('click', () => resetTo('home'));

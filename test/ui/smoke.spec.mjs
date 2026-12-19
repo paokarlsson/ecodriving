@@ -98,6 +98,16 @@ describe('UI-röktester', () => {
     await page.waitForTimeout(1100); // över STOP_HOLD_MS (900 ms)
     await page.mouse.up();
     await waitScreen(page, 'summary');
+    // UI-28: ingen inlärningsrad i simuleringen; minikartan visas bara när det finns signaler
+    const s = await page.evaluate(() => ({
+      learnHidden: document.getElementById('sum-learn').hidden,
+      rows: document.querySelectorAll('#sum-signal-list li').length,
+      mapHidden: document.getElementById('sum-map').hidden,
+      keyHidden: document.getElementById('sum-map-key').hidden,
+    }));
+    assert.equal(s.learnHidden, true);
+    assert.equal(s.mapHidden, s.rows === 0);
+    assert.equal(s.keyHidden, s.mapHidden);
     assert.deepEqual(errors, []);
     await ctx.close();
   });
