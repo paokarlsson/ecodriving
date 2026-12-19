@@ -30,8 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 4 | [UI-07](#ui-07) Ta bort taket på ringens storlek och gör helskärm meningsfull | Körvyn | hög | S | 0,3 M | förbättring |
-| 5 | [UI-08](#ui-08) Höj kontrasten för lägesfärger, linjer och ringspår | Genomgående | hög | S | 0,4 M | förbättring |
 | 6 | [UI-09](#ui-09) Läsbar text i körvyn: Jost, golv på 16 px och bort med 'SEDAN' | Körvyn | hög | S | 0,4 M | förbättring |
 | 7 | [UI-10](#ui-10) Radera allt: behåll raderingsnycklarna och radera även rådatan | Inställningar | hög | S | 0,2 M | bugg |
 | 8 | [UI-11](#ui-11) Visa delningskortet även när körningen når målet | Sammanfattning | hög | S | 0,15 M | bugg |
@@ -82,28 +80,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 **Summa:** ca 47,1 M tokens för hela listan med Ultracode: 27,8 M för hög nytta, 15,7 M för medel och 3,6 M för låg.
 
 ## Nytta hög, insats S
-
-<a id="ui-07"></a>
-### 4. UI-07 Ta bort taket på ringens storlek och gör helskärm meningsfull
-
-*Körvyn · nytta hög · insats S · ca 0,3 M tokens · förbättring*
-
-**Problem.** Ringen får aldrig bli större än 300 px, även när instruktionen har cirka 560 px höjd. I stående läge blir cirka 150 px tomma, och i helskärm cirka 250 px. Helskärmsknappen döljer modulerna men gör inte instruktionen större.
-
-**Förslag.** Sätt diametern till min(bredd, höjd − 8) utan tak och skala texten med den. I helskärm: dölj prickarna, låt ringen ta hela bredden och flytta farten in under ringen.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-07)
-
-<a id="ui-08"></a>
-### 5. UI-08 Höj kontrasten för lägesfärger, linjer och ringspår
-
-*Genomgående · nytta hög · insats S · ca 0,4 M tokens · förbättring*
-
-**Problem.** Senap (Släpp om) har 2,02:1 mot sandbakgrunden och 1,69:1 mot ringspåret i ljust tema. Lera har 2,95:1 och teak 2,27:1 mot kortet i mörkt tema. --line, som används för kanterna på knappar, piller och sökfält, inaktiva prickar och släckta lampor, ligger på 1,6:1 i ljust och 2,0:1 i mörkt tema. WCAG 1.4.11 kräver 3:1, och i solljus försvinner skillnaden helt. Ringens linje är 11 px.
-
-**Förslag.** Behåll Stil A-paletten som ytfärger och lägg till 'djupa' tokens för text och linjer: --approach-ink #8A6410 i ljust tema, --release-ink #E0703F och --paused-ink #BC875B i mörkt. Lägg till --control-line (#8C7A5E ljust, #8A765C mörkt) för knappar, piller, fält, prickar och släckta lampor, och behåll --line för avdelare. Gör ringen 18–22 px tjock. Sätt ::placeholder till --muted. Lägg till ett litet skript som kontrollerar alla färgpar.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-08)
 
 <a id="ui-09"></a>
 ### 6. UI-09 Läsbar text i körvyn: Jost, golv på 16 px och bort med 'SEDAN'
@@ -640,3 +616,5 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-01 Håll ✕ (Avsluta) alltid synlig i körvyns topprad (önskemål 6). Körvyns topprad är ett rutnät med knapparna i en fast högerkolumn, och under 340 px får knapparna en egen rad så att farten syns. Fart och knappar flyttas inte när skyltar kommer och går. Verktygsraden på hem kortar ett långt fordonsnamn med …, så inställningsknappen får plats. Raderna på de andra skärmarna (tillbaka och rubrik) får plats ner till 240 px.
 - UI-02 Visa när GPS:en tystnar i stället för att frysa instruktionen
 - UI-04 Lås pennläget och svepet under färd och rensa toppraden
+- UI-07 Ta bort taket på ringens storlek och gör helskärm meningsfull
+- UI-08 Höj kontrasten för lägesfärger, linjer och ringspår

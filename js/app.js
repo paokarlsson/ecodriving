@@ -1612,6 +1612,7 @@ function instruction(view) {
 function renderDrive(view, obs = null) {
   drive.lastView = view;
   $('d-speed').textContent = view.paused === 'nogps' ? '–' : kmh(view.v || 0);
+  $('d-ringspeed').firstChild.textContent = $('d-speed').textContent;
   updateDriveLocks(view.paused === 'nogps' ? null : (view.v || 0) * 3.6);
   if (plan?.free) {
     const secs = Math.max(0, Math.round(Date.now() / 1000 - (drive.free?.startWall ?? Date.now() / 1000)));
@@ -1824,7 +1825,9 @@ function sizeInstr() {
   const box = $('d-instr');
   if (!box || $('drive').hidden) return;
   const kind = drive.view?.instr || 'ring';
-  const sz = instrSize(kind, box.clientHeight, { truck: !!drive.truck, width: box.clientWidth });
+  // Helskärm med ringen: farten står under ringen och tar sin höjd av utrymmet
+  const reserve = drive.focus && kind === 'ring' ? 54 : 0;
+  const sz = instrSize(kind, box.clientHeight - reserve, { truck: !!drive.truck, width: box.clientWidth });
   if (kind === 'ring') {
     box.style.setProperty('--ring-d', `${sz.d}px`);
     const wrap = $('d-ringwrap');
@@ -1944,7 +1947,9 @@ function renderSigns(view) {
     cs.querySelector('small').textContent = inside ? 'i kurvan' : `om ${fmtDist(cur.s - s)}`;
     if (inside) rec = rec == null ? ck : Math.min(rec, ck);
   }
-  $('d-speed').parentElement.classList.toggle('over', view.paused !== 'nogps' && rec != null && vk > rec + 3);
+  const over = view.paused !== 'nogps' && rec != null && vk > rec + 3;
+  $('d-speed').parentElement.classList.toggle('over', over);
+  $('d-ringspeed').classList.toggle('over', over);
 }
 
 /** Kurs längs rutten över de närmaste ca 50 m – lugnare än enskilda segment. */
@@ -2771,6 +2776,7 @@ function applyDriveView(p) {
   $('d-truck').hidden = !drive.truck;
   $('d-truck').textContent = truckChip(p);
   $('d-ringwrap').hidden = v.instr !== 'ring';
+  $('drive').classList.toggle('ring-focus', !!drive.focus && v.instr === 'ring');
   $('d-block').hidden = v.instr !== 'block';
   $('d-tl').hidden = v.instr !== 'tidslinje';
   $('d-mapwrap').hidden = v.instr !== 'karta';
@@ -2913,6 +2919,7 @@ $('d-edit').addEventListener('click', () => {
 function setFocus(on) {
   drive.focus = !!on;
   $('drive').classList.toggle('focus', drive.focus);
+  $('drive').classList.toggle('ring-focus', drive.focus && (drive.view?.instr || 'ring') === 'ring');
   $('d-full').setAttribute('aria-pressed', String(drive.focus));
   $('d-full').setAttribute('aria-label', drive.focus ? 'Lämna helskärm' : 'Helskärm');
   const el = document.documentElement;

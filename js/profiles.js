@@ -266,7 +266,7 @@ export function instrSize(kind, avail, { truck = false, width = 342 } = {}) {
       const d = Math.round(clamp(a - 8, 48, 160));
       return { d, dist: a >= 130 ? 40 : a >= 100 ? 32 : 26, head: 15, sub: 13, note: a >= 80, compact: true };
     }
-    const d = Math.round(clamp(Math.min(a - 8, width), 140, 300));
+    const d = Math.round(Math.max(140, Math.min(a - 8, width)));
     return { d, dist: Math.round(d * 0.2), head: Math.round(d * 0.09), sub: Math.max(14, Math.round(d * 0.055)), note: true, compact: false };
   }
   if (kind === 'block') {

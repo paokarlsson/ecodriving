@@ -132,7 +132,11 @@ test('beskrivningar', () => {
 });
 
 test('instruktionen anpassar sig till utrymmet', () => {
-  assert.equal(instrSize('ring', 600).d, 300);
+  assert.equal(instrSize('ring', 600).d, 342);
+  // Inget tak: ringen blir så stor som bredden och höjden tillåter
+  assert.equal(instrSize('ring', 600, { width: 500 }).d, 500);
+  assert.equal(instrSize('ring', 330, { width: 342 }).d, 322);
+  assert.equal(instrSize('ring', 600, { width: 120 }).d, 140);
   assert.equal(instrSize('ring', 220).d, 212);
   assert.equal(instrSize('ring', 170).compact, false);
   // Lite plats kvar: liten ring med texten bredvid
