@@ -28,16 +28,15 @@ const safeStorage = {
 };
 const logStore = makeLogStore(safeStorage, { onRemove: id => deleteRaw(id) });
 import { drawDrive } from './mapview.js';
-import { GRAPH, coastProfile, releaseOnProfile, profileAt, drawSpeedGraph } from './speedgraph.js';
+import { GRAPH, coastProfile, releaseOnProfile, drawSpeedGraph } from './speedgraph.js';
 import { unlockAudio, sounds, speak } from './audio.js';
 import {
   normalizeProfile, vehicleProfiles, migrateProfiles, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
-  resolveTheme, describeVehicle, describeView, truckChip, instrSize, bigLayout, upcoming, nextAfter, timeline, groupMarks, placeLabels, isTruck, isVehicleKind, nextInstr, SWIPE_INSTR,
-  VIEW_LABELS, VEHICLE_KINDS, VEHICLE_NAMES, DEFAULT_PROFILES, TRUCK,
+  resolveTheme, describeView, truckChip, instrSize, bigLayout, upcoming, nextAfter, timeline, groupMarks, placeLabels, isTruck, isVehicleKind, nextInstr, SWIPE_INSTR,
+  VIEW_LABELS, VEHICLE_KINDS, VEHICLE_NAMES, TRUCK,
   FIELDS, MAX_FIELDS, normalizeFields,
 } from './profiles.js';
 import { newAnonId } from './anonid.js';
-import { demoData } from './demo.js';
 import { parseDemoParams } from './demohook.js';
 import { instruction as buildInstruction, instrLine, instrSub, blockText, describeTarget, targetKmh } from './drive/instruction.js';
 import { instrPart, partVisibility, miniMapOn } from './drive/parts.js';
@@ -52,7 +51,9 @@ import * as summaryScreen from './screens/summary.js';
 import * as overviewScreen from './screens/overview.js';
 import * as prefsScreen from './screens/prefs.js';
 import * as obdScreen from './screens/obd.js';
-import { setEditing, renderEditUi, updateDriveLocks, resetDriveLocks, setFocus, renderThumb, init as initEdit } from './drive/edit.js';
+import * as customizeScreen from './screens/customize.js';
+import * as previewScreen from './drive/preview.js';
+import { setEditing, renderEditUi, updateDriveLocks, resetDriveLocks, setFocus, init as initEdit } from './drive/edit.js';
 import { show, back, resetTo, depth as navDepth, init as initNav } from './ui/nav.js';
 import {
   isIOS, needsMotionPermission, requestMotionPermission, startPosition, locationGranted,
@@ -112,7 +113,7 @@ const screens = {
   'settings-obd': obdScreen.enter,
   'settings-adv': prefsScreen.enterAdv,
   vehicle: enterVehicle,
-  customize: enterCustomize,
+  customize: () => customizeScreen.enter(),
   privacy: privacyScreen.enter,
   overview: overviewScreen.enter,
 };
@@ -182,6 +183,7 @@ function planSettings() { return vehicleSettings(profile(), store.settings); }
  */
 let envCache = null;
 function routeEnvelope(m = drive.engine?.model || model()) {
+  const plan = drivePlan();
   if (!plan?.route) return null;
   const { route, targets, limits } = plan;
   const c = envCache;
@@ -247,6 +249,14 @@ $('install-later').addEventListener('click', () => { store.installDismissed = Da
 
 // ---------- Rutt ----------
 let plan = null; // {dest, route, targets, limits, duration, warnings}
+/** Planen som körvyn ritar: förhandsvisningens egen plan, annars den riktiga (UI-22). */
+/**
+ * Planen som körvyn ritar: förhandsvisningens egen plan när den är öppen,
+ * annars den riktiga. Bara det som kan köras utan drive.engine (renderingen,
+ * applyDriveView, routeEnvelope) behöver läsa den; trackCurves och
+ * finishElevation/finishSaving körs bara med drive.engine och läser plan direkt.
+ */
+const drivePlan = () => (drive.preview && drive.previewPlan) || plan;
 
 /**
  * Bygger rutt och fartmål. Utan färdiga element hämtas vägdata längs rutten.
@@ -393,7 +403,7 @@ function startDrive() {
   unlockAudio();
   if (needsMotionPermission()) requestMotionPermission();
   const s = planSettings();
-  endPreview(false);
+  previewScreen.end(false);
   applyDriveView(profile());
   drive.baseModel = model();
   drive.liveAdj = null;
@@ -1070,6 +1080,7 @@ function sampleCurve(t) {
 const GPAD = { R: 88, trail: 12, gMin: 0.02, coastBand: 0.035, still: 2 };
 
 function renderGMeter() {
+  const plan = drivePlan();
   if (!drive.meter || drive.view?.matdata !== 'gplatta') return;
   const tr = drive.tracker;
   const inCurve = tr && tr.inside();
@@ -1470,6 +1481,7 @@ function splitLast(t) {
 }
 /** UI-22: logiken finns i js/drive/instruction.js; här samlas tillståndet från drive och plan. */
 function instruction(view) {
+  const plan = drivePlan();
   return buildInstruction(view, {
     plan,
     approachDist: drive.engine?.approachDist ?? (drive.truck ? TRUCK.approachDist : 800),
@@ -1507,6 +1519,7 @@ function instrRenderer(name) {
 }
 
 function renderDrive(view, obs = null) {
+  const plan = drivePlan();
   drive.lastView = view;
   $('d-speed').textContent = view.paused === 'nogps' ? '–' : kmh(view.v || 0);
   $('d-ringspeed').firstChild.textContent = $('d-speed').textContent;
@@ -1549,6 +1562,7 @@ function renderDrive(view, obs = null) {
 
 /** Släppvyerna (fartmätare, rullkurva, släppljus): samma data som fartgrafen. */
 function renderSlappvy(view, ins, kind) {
+  const plan = drivePlan();
   const gd = plan ? speedGraphData(view) : null;
   const s = view.s || 0;
   let limit = gd?.limit ?? null;
@@ -1589,6 +1603,7 @@ function renderBlock(ins) {
 
 const SQUARE_KINDS = new Set(['traffic_signals', 'stop', 'give_way']);
 function renderTimeline(view, ins) {
+  const plan = drivePlan();
   const s = view.s || 0;
   const tgt = view.target;
   let releaseS = null, coastTo = null;
@@ -1649,6 +1664,7 @@ function renderMapCard(ins) {
 
 /** Nästa mål efter det som styr nu, eller en lista med de närmaste. */
 function renderUpcoming(view) {
+  const plan = drivePlan();
   const v = drive.view;
   const s = view.s || 0;
   const look = drive.engine?.lookahead ?? (drive.truck ? TRUCK.lookahead : 5000);
@@ -1675,6 +1691,7 @@ function renderUpcoming(view) {
 
 /** Höjdprofilen framåt med släpp-punkt och mål. Bil 2 km, lastbil 5 km. */
 function drawGrade(view) {
+  const plan = drivePlan();
   const cv = $('d-grade');
   const route = plan.route;
   const s0 = view.s || 0;
@@ -1809,6 +1826,7 @@ function recordSpeed(view, obs) {
 
 /** UI-47: km/h över rullkurvan under rullningen, eller null (ingen kurva, ingen GPS). */
 function coastDev(view) {
+  const plan = drivePlan();
   if (view.mode !== 'coasting' || view.paused === 'nogps' || !plan) return null;
   const gd = speedGraphData(view);
   if (!gd?.profile) return null;
@@ -1820,6 +1838,7 @@ function coastDev(view) {
  * rullar), inom GRAPH.maxAhead, och föraren har inte valt kartan.
  */
 function speedGraphData(view) {
+  const plan = drivePlan();
   if (view.mode !== 'approach' && view.mode !== 'coasting') return null;
   const target = view.target;
   const s = view.s || 0, v = view.v || 0;
@@ -1848,6 +1867,7 @@ function speedGraphData(view) {
 
 /** Hastighetsgräns och rekommenderad kurvfart vid bilens läge. */
 function renderSigns(view) {
+  const plan = drivePlan();
   if (!plan) return;
   const s = view.s || 0;
   const vk = (view.v || 0) * 3.6;
@@ -1918,7 +1938,7 @@ function finishDrive(stats, event, t = drive.lastObs?.t ?? Date.now() / 1000) {
 /** Avsluta körningen och visa sammanfattningen. */
 function endDrive() {
   if (drive.editing) setEditing(false);
-  if (drive.preview) { endPreview(); return; }
+  if (drive.preview) { previewScreen.end(); return; }
   const arrived = drive.lastView?.mode === 'arrived' || (!!drive.engine && !plan?.free && drive.engine.s >= plan.route.length - 50);
   const stats = drive.engine ? { ...drive.engine.stats, endT: drive.lastObs?.t ?? null } : null;
   const logId = finishDrive(stats, 'stopped');
@@ -1938,7 +1958,7 @@ function cancelStopHold() {
 }
 $('d-stop').addEventListener('pointerdown', e => {
   e.preventDefault();
-  if (drive.preview) { endPreview(); return; }
+  if (drive.preview) { previewScreen.end(); return; }
   $('d-stop').classList.add('holding');
   stopTimer = setTimeout(() => { stopTimer = null; $('d-stop').classList.remove('holding'); endDrive(); }, STOP_HOLD_MS);
 });
@@ -2217,6 +2237,7 @@ function driveSecs() {
 }
 /** Körd sträcka i meter. */
 function driveDist() {
+  const plan = drivePlan();
   if (plan?.free) return drive.free?.dist ?? null;
   return drive.engine?.stats?.distance ?? null;
 }
@@ -2226,6 +2247,7 @@ const PREVIEW_FIELDS = { bransle: { v: '0', u: 'l/100 km' }, sparat: { v: '35', 
 
 /** Värde och enhet för ett fält i rutorna. s = senaste OBD-värden (eller null). */
 function fieldValue(id, s) {
+  const plan = drivePlan();
   const none = { v: '–', u: '' };
   const n1 = x => x.toFixed(1).replace('.', ',');
   if (drive.preview && PREVIEW_FIELDS[id]) return PREVIEW_FIELDS[id];
@@ -2419,6 +2441,7 @@ darkMq.addEventListener?.('change', () => {
 
 /** Visar profilens delar i körvyn och flyttar kartan dit den ska. */
 function applyDriveView(p) {
+  const plan = drivePlan();
   const v = p.view;
   drive.view = v;
   drive.truck = isTruck(p);
@@ -2482,7 +2505,7 @@ function updateView(fn, logData = null) {
   if (drive.preview) {
     drive.previewProfile = p;
     // Startad från Körvyn: ändringen sparas direkt, som där
-    if (edit) { edit.view = { ...p.view }; saveEditView(); }
+    customizeScreen.syncView(p.view);
   } else {
     saveProfile(p);
     if (drive.engine) drive.log?.event(drive.lastObs?.t ?? Date.now() / 1000, 'view', logData || { view: p.view });
@@ -2498,21 +2521,9 @@ function updateView(fn, logData = null) {
 // ---------- Redigera körvyn (js/drive/edit.js) ----------
 initEdit({ $, esc, toast, drive, updateView, switchInstr, renderObdDrive, sizeInstr, renderDrive });
 
-// ---------- Körvyn ----------
-// Varje val sparas direkt; edit är kopian som förhandsvisningen utgår från.
-let edit = null;
-function enterCustomize() {
-  edit = normalizeProfile(JSON.parse(JSON.stringify(profile())));
-  renderCustomize();
-}
-/** Spara bara körvyn: fordonets värden kan ha ändrats under Inställningar. */
-function saveEditView() {
-  if (!edit) return;
-  saveProfile({ ...profile(), view: { ...edit.view } });
-}
-
+// ---------- Hjälp: valpiller ----------
 /** Grupp med valbara piller (radioknappar). */
-function pillGroup(box, options, current, onPick, rerender = renderCustomize) {
+function pillGroup(box, options, current, onPick, rerender) {
   box.setAttribute('role', 'radiogroup');
   box.innerHTML = '';
   for (const [value, label] of options) {
@@ -2527,103 +2538,15 @@ function pillGroup(box, options, current, onPick, rerender = renderCustomize) {
   }
 }
 
-/** Körvyn: miniatyr och sammanfattning; delarna väljs i pennläget (UI-30). */
-function renderCustomize() {
-  const p = edit;
-  renderThumb($('cu-thumb'), p.view);
-  $('cu-vehicle').textContent = describeVehicle(p);
-  $('cu-parts').textContent = describeView(p.view);
-}
-$('cu-reset').addEventListener('click', () => {
-  const base = DEFAULT_PROFILES.find(x => x.id === edit.vehicle.kind) || DEFAULT_PROFILES[0];
-  const prev = { ...edit.view };
-  const std = normalizeProfile({ ...edit, view: { ...base.view } }).view;
-  if (JSON.stringify(std) === JSON.stringify(normalizeProfile(edit).view)) { toast('Körvyn är redan standard.'); return; }
-  edit.view = { ...base.view };
-  saveEditView();
-  renderCustomize();
-  // Ångra bara om föraren är kvar på Körvyn för samma fordon: annars skulle
-  // den gamla vyn skrivas in i ett annat fordons profil.
-  const id = profile().id;
-  toast('Körvyn är återställd.', false, 6000, {
-    label: 'Ångra',
-    onClick: () => {
-      if (!edit || $('customize').hidden || profile().id !== id) return;
-      edit.view = prev; saveEditView(); renderCustomize();
-    },
-  });
+// ---------- Förhandsvisning av körvyn (js/drive/preview.js) ----------
+previewScreen.init({
+  $, drive, show, back, resetTo, navDepth, resetDriveLocks, applyDriveView, applyTheme, planSettings,
+  sizeInstr, renderDrive, drawGField, speedGraphData,
+  planFromRoute: (route, els) => planFromElements(route, els, [], null),
 });
-// Redigera körvyn: förhandsvisningen öppnas direkt i pennläget; varje ändring sparas (updateView)
-$('cu-preview').addEventListener('click', () => { previewDrive(normalizeProfile(edit)); if (drive.preview) setEditing(true); });
 
-// ---------- Förhandsvisning av körvyn ----------
-// Körvyn med profilens delar på en testväg, utan GPS. Riktig rendering, så
-// att det man ser är det man får.
-let previewSaved = null;
-function previewDrive(p, mode = 'approach') {
-  if (drive.engine) return;
-  previewSaved = { plan };
-  drive.preview = true;
-  drive.previewProfile = p;
-  resetDriveLocks();
-  $('d-preview').textContent = 'Förhandsvisning på testväg · ✕ stänger';
-  $('d-preview').classList.remove('sim-badge');
-  $('d-preview').removeAttribute('aria-label');
-  const d = demoData();
-  plan = { ...planFromElements(buildRoute(d.coords), d.elements, [], null), dest: { name: 'Testväg (förhandsvisning)' }, free: false };
-  applyDriveView(p);
-  $('d-preview').hidden = false;
-  show('drive');
-  const s = 380, v = Math.min(70, planSettings().maxKmh || 70) / 3.6;
-  const target = plan.targets.find(t => t.s > s + 200) || plan.targets[0];
-  // Fasta lägen för testkroken (?demo=drive&mode=…); 'release' är "Släpp nu", 'late' "Sent – släpp nu"
-  const base = { s, v, target, next: target, remaining: plan.route.length - s };
-  drive.cue = mode === 'release' || mode === 'late' ? newCue(Date.now(), mode) : null;
-  const view = mode === 'approach' ? {
-    ...base, mode, distToNext: target ? target.s - s : null,
-    distToRelease: target ? Math.max(60, Math.round((target.s - s) * 0.45)) : 240, brakeNeeded: false,
-  } : mode === 'release' || mode === 'late' || mode === 'coasting' || mode === 'over' ? { ...base, mode: 'coasting', distToTarget: target ? target.s - s : 300 }
-    : mode === 'paused' ? { ...base, mode: 'paused', paused: 'offroute' }
-    : { ...base, mode: 'arrived', s: plan.route.length, v: 0, remaining: 0 };
-  if (mode === 'over') {   // UI-47: 9 km/h över rullkurvan, bågen blir halv
-    // Läget flyttas närmare målet, där farten (kurvan + 9) ligger klart under
-    // hastighetsgränsen, så att bilden bara visar avvikelsen mot rullkurvan.
-    const gd = speedGraphData(view);
-    if (gd?.profile && target) {
-      const lim = gd.limit != null ? gd.limit * 3.6 : 70;
-      let s2 = s;
-      while (s2 < target.s - 50 && profileAt(gd.profile, s2) * 3.6 + 9 > lim - 6) s2 += 10;
-      const pv = profileAt(gd.profile, s2);
-      Object.assign(view, { s: s2, distToTarget: target.s - s2, remaining: plan.route.length - s2 });
-      if (pv != null) { view.v = pv + 9 / 3.6; view.brake = { reason: 'forFort', overKmh: 9 }; }
-    }
-  }
-  requestAnimationFrame(() => {
-    sizeInstr();
-    renderDrive(view);
-    if (drive.view.matdata === 'gplatta') {
-      drawGField(null);
-      $('d-gtotal').textContent = '0,08 g';
-      $('d-gparts').textContent = 'sida 0,03 g · längs −0,07 g';
-      $('d-glimit').textContent = `kurvgräns ${(planSettings().aLat / 9.81).toFixed(2).replace('.', ',')} g`;
-    }
-  });
-}
-/** Tillbaka från förhandsvisningen till Anpassa. */
-function endPreview(goBack = true) {
-  if (!drive.preview) return;
-  drive.preview = false;
-  drive.previewProfile = null;
-  plan = previewSaved?.plan ?? null;
-  previewSaved = null;
-  drive.cue = null;
-  resetDriveLocks();
-  $('d-preview').hidden = true;
-  applyTheme();
-  if (!goBack) return;
-  if (navDepth() > 1) back();
-  else resetTo('home');
-}
+// ---------- Körvyn (js/screens/customize.js) ----------
+customizeScreen.init({ $, toast, drive, profile, saveProfile, previewDrive: previewScreen.show, setEditing });
 
 // ---------- Hem och sök (js/screens/home.js) ----------
 homeScreen.init({ $, esc, store, show, planRoute, renderInstall, profile, vehicleArt });
@@ -2695,10 +2618,12 @@ if (!store.safetyAck) {
 // Testkroken: körvyn i ett fast läge, bara när välkomst och fordonsval är klara
 if (demoHook && store.safetyAck && store.vehicle) {
   const p = profile();
-  previewDrive(normalizeProfile(demoHook.instr ? { ...p, view: { ...p.view, instr: demoHook.instr } } : p), demoHook.mode);
+  const pp = previewScreen.show(normalizeProfile(demoHook.instr ? { ...p, view: { ...p.view, instr: demoHook.instr } } : p), demoHook.mode);
   $('d-preview').hidden = true; // ren bild utan förhandsvisningsbricka
-  plan.dest = { name: 'Testväg' }; // och utan ordet förhandsvisning i sidfoten
-  $('d-dest').textContent = plan.dest.name;
+  if (pp) {
+    pp.dest = { name: 'Testväg' }; // och utan ordet förhandsvisning i sidfoten
+    $('d-dest').textContent = pp.dest.name;
+  }
 }
 
 // Gör det lättare att felsöka i konsolen. simStep(n) stegar en simulerad körning n sekunder.

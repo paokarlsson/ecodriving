@@ -12,6 +12,9 @@ import * as prefs from '../js/screens/prefs.js';
 import * as obdScreen from '../js/screens/obd.js';
 import * as nav from '../js/ui/nav.js';
 import * as editUi from '../js/drive/edit.js';
+import * as customize from '../js/screens/customize.js';
+import * as preview from '../js/drive/preview.js';
+import { DEFAULT_PROFILES, normalizeProfile } from '../js/profiles.js';
 
 test('skärmmodulerna går att importera utan DOM och exporterar init/enter', () => {
   assert.equal(typeof globalThis.document, 'undefined');
@@ -205,4 +208,84 @@ test('app.js anropar inga modulfunktioner som saknas i importlistan', async () =
     }
   }
   assert.deepEqual(missing, []);
+});
+
+test('customize och preview går att importera utan DOM och gör ingenting före init', () => {
+  for (const f of ['init', 'enter', 'render', 'syncView']) assert.equal(typeof customize[f], 'function');
+  for (const f of ['init', 'show', 'end', 'previewPlan', 'previewView']) assert.equal(typeof preview[f], 'function');
+  assert.doesNotThrow(() => customize.enter());
+  assert.doesNotThrow(() => customize.render());
+  assert.doesNotThrow(() => customize.syncView({}));
+  assert.equal(preview.show({}), undefined);
+  assert.doesNotThrow(() => preview.end());
+});
+
+test('preview.previewView: de fasta lägena (ren)', () => {
+  const pl = { route: { length: 3000 }, targets: [{ s: 900 }, { s: 1500 }] };
+  const a = preview.previewView(pl, 'approach', 70);
+  assert.equal(a.mode, 'approach');
+  assert.equal(a.distToNext, 520);
+  assert.equal(preview.previewView(pl, 'release', 70).mode, 'coasting');
+  assert.equal(preview.previewView(pl, 'paused', 70).paused, 'offroute');
+  const f = preview.previewView(pl, 'arrived', 70);
+  assert.equal(f.s, 3000);
+  assert.equal(f.v, 0);
+});
+
+const fakeDom = () => new Proxy({}, { get: (o, k) => (o[k] ||= {
+  textContent: '', innerHTML: '', hidden: false, className: '', style: {},
+  classList: { toggle() {}, add() {}, remove() {} }, removeAttribute() {}, setAttribute() {}, addEventListener() {},
+}) });
+
+test('förhandsvisningen har en egen plan och rör inte den riktiga (UI-22)', () => {
+  const raf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => {};
+  try {
+    const real = { dest: { name: 'Göteborg' }, route: { length: 12000 }, targets: [] };
+    const before = structuredClone(real);
+    const el = fakeDom();
+    const drive = { view: {} };
+    let shown = null, backs = 0;
+    const noop = () => {};
+    preview.init({
+      $: id => el[id], drive, show: id => { shown = id; }, back: () => { backs++; }, resetTo: noop, navDepth: () => 2,
+      resetDriveLocks: noop, applyDriveView: noop, applyTheme: noop, planSettings: () => ({ maxKmh: 70, aLat: 2 }),
+      sizeInstr: noop, renderDrive: noop, drawGField: noop, speedGraphData: () => null,
+      planFromRoute: route => ({ route, targets: [{ s: 900 }], limits: [], curves: [] }),
+    });
+    const pp = preview.show({ view: {} });
+    assert.equal(drive.preview, true);
+    assert.equal(drive.previewPlan, pp);
+    assert.notEqual(pp, real);
+    assert.equal(pp.dest.name, 'Testväg (förhandsvisning)');
+    assert.equal(shown, 'drive');
+    assert.equal(el['d-preview'].hidden, false);
+    preview.end();
+    assert.equal(drive.preview, false);
+    assert.equal(drive.previewPlan, null);
+    assert.equal(el['d-preview'].hidden, true);
+    assert.equal(backs, 1);
+    assert.deepEqual(real, before);
+  } finally {
+    globalThis.requestAnimationFrame = raf;
+  }
+});
+
+test('customize.enter/render/syncView med fejkad $', () => {
+  const el = fakeDom();
+  let saved = null;
+  let prof = normalizeProfile(JSON.parse(JSON.stringify(DEFAULT_PROFILES[0])));
+  customize.init({
+    $: id => el[id], toast() {}, drive: {}, profile: () => prof,
+    saveProfile: p => { saved = p; prof = p; }, previewDrive() {}, setEditing() {},
+  });
+  globalThis.document = { documentElement: { dataset: { theme: 'light' } } }; // renderThumb läser temat
+  try { customize.enter(); } finally { delete globalThis.document; }
+  assert.match(el['cu-thumb'].innerHTML, /t-main/);
+  assert.notEqual(el['cu-vehicle'].textContent, '');
+  assert.notEqual(el['cu-parts'].textContent, '');
+  const view = { ...prof.view, instr: 'karta' };
+  customize.syncView(view);
+  assert.equal(saved.view.instr, 'karta');
+  assert.notEqual(saved.view, view); // en kopia sparas
 });
