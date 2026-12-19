@@ -6,6 +6,7 @@ import * as home from '../js/screens/home.js';
 import * as logs from '../js/screens/logs.js';
 import * as privacy from '../js/screens/privacy.js';
 import * as settings from '../js/screens/settings.js';
+import * as summary from '../js/screens/summary.js';
 import * as nav from '../js/ui/nav.js';
 
 test('skärmmodulerna går att importera utan DOM och exporterar init/enter', () => {
@@ -16,6 +17,8 @@ test('skärmmodulerna går att importera utan DOM och exporterar init/enter', ()
   }
   assert.doesNotThrow(() => logs.refresh()); // före init: gör ingenting
   assert.doesNotThrow(() => settings.renderObdRow()); // före init: gör ingenting
+  for (const f of ['init', 'show', 'redrawMap']) assert.equal(typeof summary[f], 'function');
+  assert.doesNotThrow(() => summary.redrawMap()); // före init: gör ingenting
 });
 
 test('nav.js går att importera utan DOM', () => {
@@ -44,6 +47,26 @@ test('settings.enter fyller i integritets- och OBD-raden (fejkad $)', () => {
   assert.equal(el['set-view-text'].textContent, 'vy');
   assert.equal(el['set-share-link'].hidden, true);
   assert.deepEqual([installed, themed], [1, 1]);
+});
+
+test('summary.show: fri körning utan rutt (fejkad $)', () => {
+  const el = new Proxy({}, { get: (o, k) => (o[k] ||= { textContent: '', innerHTML: '', hidden: false, addEventListener() {} }) });
+  const shown = [];
+  summary.init({
+    $: id => el[id], esc: s => String(s), store: { askShare: true }, toast() {},
+    logStore: { list: () => [], load: () => null },
+    drive: { signalLog: [], coastUsed: 0, log: null, lastObs: null },
+    getPlan: () => ({ free: true }), obdSummary: () => ({}), sendToDeveloper: async () => false,
+    show: id => shown.push(id), resetTo() {}, planRoute() {},
+  });
+  summary.show({ distance: 1200, startT: 0, endT: 600, signals: 0 }, false, null);
+  assert.equal(el['sum-title'].textContent, 'Körning utan rutt');
+  assert.match(el['sum-stats'].innerHTML, /10 min/);
+  assert.equal(el['sum-share'].hidden, true);
+  assert.equal(el['sum-map'].hidden, true);
+  assert.equal(el['sum-back'].hidden, true);
+  assert.deepEqual(shown, ['summary']);
+  assert.doesNotThrow(() => summary.redrawMap()); // ingen karta: gör ingenting
 });
 
 test('logMeta: avstånd, rådata och skickad', () => {
@@ -87,7 +110,7 @@ test('app.js anropar inga modulfunktioner som saknas i importlistan', async () =
   const declared = new Set([...src.matchAll(/(?:function\s*\*?\s*|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)/g)].map(m => m[1]));
   const missing = [];
   for (const mod of ['upload.js', 'anonid.js', 'format.js', 'screens/logs.js', 'screens/privacy.js',
-    'screens/settings.js', 'screens/home.js', 'ui/nav.js', 'settingsummary.js', 'wipe.js', 'router.js']) {
+    'screens/settings.js', 'screens/home.js', 'screens/summary.js', 'ui/nav.js', 'settingsummary.js', 'wipe.js', 'router.js']) {
     const msrc = fs.readFileSync(new URL(`../js/${mod}`, import.meta.url), 'utf8');
     for (const [, name] of msrc.matchAll(/export\s+(?:async\s+)?(?:function\*?|const|let)\s+([A-Za-z_$][\w$]*)/g)) {
       if (imported.has(name) || declared.has(name)) continue;

@@ -43,7 +43,6 @@ import { curveWord, resetStyle, isStyleDefault } from './settingsummary.js';
 import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
 import { parseDemoParams } from './demohook.js';
-import { signalRows, learnText, compareText, findPrevious, backTarget } from './summary.js';
 import { instruction as buildInstruction, instrLine, instrSub, blockText, describeTarget, targetKmh } from './drive/instruction.js';
 import { instrPart, partVisibility, miniMapOn, EDIT_TARGETS, partName, thumbMods } from './drive/parts.js';
 import { RealCar, seededRandom } from './sim.js';
@@ -53,6 +52,7 @@ import * as homeScreen from './screens/home.js';
 import * as logsScreen from './screens/logs.js';
 import * as privacyScreen from './screens/privacy.js';
 import * as settingsScreen from './screens/settings.js';
+import * as summaryScreen from './screens/summary.js';
 import { show, back, resetTo, depth as navDepth, init as initNav } from './ui/nav.js';
 import {
   isIOS, needsMotionPermission, requestMotionPermission, startPosition, locationGranted,
@@ -1479,7 +1479,7 @@ function handleDriveEvent(ev, obs) {
     case 'arrived':
       if (!drive.muted) sounds.done();
       say('Framme');
-      showSummary(ev.stats, true, finishDrive(ev.stats, 'arrived', obs.t));
+      summaryScreen.show(ev.stats, true, finishDrive(ev.stats, 'arrived', obs.t));
       break;
   }
 }
@@ -2052,7 +2052,7 @@ function endDrive() {
   const arrived = drive.lastView?.mode === 'arrived' || (!!drive.engine && !plan?.free && drive.engine.s >= plan.route.length - 50);
   const stats = drive.engine ? { ...drive.engine.stats, endT: drive.lastObs?.t ?? null } : null;
   const logId = finishDrive(stats, 'stopped');
-  if (stats && (plan?.free || stats.distance > 50 || stats.signals > 0)) showSummary(stats, arrived, logId);
+  if (stats && (plan?.free || stats.distance > 50 || stats.signals > 0)) summaryScreen.show(stats, arrived, logId);
   else back();
 }
 
@@ -2083,106 +2083,12 @@ $('d-stop').addEventListener('click', e => { if (e.detail === 0) endDrive(); });
 window.addEventListener('resize', () => {
   if (!$('overview').hidden && plan) { drawOverview($('ov-map'), plan.route, plan.targets, plan.curves); renderOverviewEnvelope(); }
   else if (!$('overview').hidden && ovPre) drawOverview($('ov-map'), ovPre, []);
-  else if (!$('summary').hidden && sumMap && !$('sum-map').hidden) drawOverview($('sum-map'), sumMap.route, [], null, sumMap.marks);
+  else summaryScreen.redrawMap();
 });
 // Instruktionen får det som blir över när modulerna fått sitt
 if ('ResizeObserver' in window) new ResizeObserver(() => sizeInstr()).observe($('d-instr'));
 
-// ---------- Sammanfattning ----------
-/**
- * Sammanfattning efter körningen med återkoppling (UI-28): rutorna, en minikarta
- * med släpp-punkterna, vad appen lärde sig, jämförelse med förra körningen till
- * samma mål och en rad per signal (js/summary.js). Resten finns i den exporterade loggen.
- */
-let sumMap = null; // {route, marks}: minikartan, ritas om vid resize
-let sumBack = null; // UI-49: målet för "Kör tillbaka" (startpunkten), eller null
-function showSummary(st, arrived = false, logId = null) {
-  const secs = st.endT != null && st.startT != null ? st.endT - st.startT : null;
-  const mins = secs != null ? Math.max(0, Math.round(secs / 60)) : null;
-  const free = !!plan?.free;
-  $('sum-title').textContent = free ? 'Körning utan rutt' : plan?.sim ? (arrived ? 'Simulering: framme' : 'Simulering avslutad') : arrived ? 'Framme' : 'Körning avslutad';
-  const rows = [
-    [fmtDist(st.distance) || '0 m', 'körd sträcka'],
-    [mins != null ? `${mins} min` : '–', 'tid'],
-  ];
-  if (st.signals) rows.push([`${st.followed} av ${st.signals}`, 'släpp-signaler följda']);
-  else rows.push(['0', 'släpp-signaler']);
-  // Sena signaler räknas som i listan (följd efter en sen signal), så att rutan och listan stämmer
-  const sigs = signalRows(drive.signalLog);
-  const lateN = drive.signalLog ? sigs.filter(r => r.outcome === 'late').length : st.late;
-  if (lateN > 0) rows.push([String(lateN), lateN === 1 ? 'sen signal' : 'sena signaler']);
-  if (st.brakeWarnings > 0) rows.push([String(st.brakeWarnings), 'bromsvarningar']);
-  if (drive.obdUsed) {
-    const o = obdSummary();
-    if (o.fuelSavedL != null && o.fuelSavedL > 0) rows.push([`${Math.round(o.fuelSavedL * 1000)} ml`, 'bränsle sparat genom att rulla (uppskattat)']);
-    else if (o.fuelL != null) rows.push([`${o.fuelL.toFixed(2).replace('.', ',')} l`, 'bränsle']);
-  }
-  $('sum-stats').innerHTML = rows.map(([b, t]) => `<div class="stat"><b>${esc(b)}</b><span>${esc(t)}</span></div>`).join('');
-  summaryLogId = logId;
-  $('sum-share').hidden = !logId || !store.askShare;
-  $('sum-share-btns').hidden = false;
-  $('sum-share-done').hidden = true;
-  // Återkopplingen per signal
-  $('sum-signals').hidden = !sigs.length;
-  $('sum-signal-list').innerHTML = sigs.map(r =>
-    `<li class="sig-row ${r.outcome}"><span class="sig-dot" aria-hidden="true"></span>` +
-    `<span class="sig-what">${esc(r.what)}</span><span class="sig-rt">${esc(r.reaction)}</span>` +
-    `<span class="sig-out">${esc(r.text)}</span></li>`).join('');
-  const lt = learnText(drive.coastUsed ?? 0, !!plan?.sim);
-  $('sum-learn').hidden = !lt;
-  $('sum-learn').textContent = lt || '';
-  // Jämförelse med förra körningen till samma mål (inte fri körning, simulering
-  // eller "Tillbaka till start", vars namn är detsamma för alla startpunkter)
-  const destName = plan?.free || plan?.dest?.back ? null : drive.log?.meta?.dest?.name;
-  const prev = findPrevious(logStore.list(), destName, logId);
-  const ct = compareText(st, prev ? logStore.load(prev.id)?.stats ?? null : null);
-  $('sum-compare').hidden = !ct;
-  $('sum-compare').textContent = ct || '';
-  const showMap = !!plan?.route && !free && sigs.length > 0;
-  $('sum-map').hidden = !showMap;
-  $('sum-map-key').hidden = !showMap;
-  // UI-49: "Kör tillbaka" när körningen hade en rutt och startpunkten är känd
-  const lo = drive.lastObs;
-  sumBack = backTarget(plan, lo ? { lat: lo.lat, lon: lo.lon } : null);
-  $('sum-back').hidden = !sumBack;
-  resetTo('home');
-  show('summary');
-  // Kartan ritas när canvasen syns och har fått sin storlek
-  if (showMap) {
-    const m = sumMap = { route: plan.route, marks: sigs.map(r => ({ s: r.s, outcome: r.outcome })) };
-    requestAnimationFrame(() => drawOverview($('sum-map'), m.route, [], null, m.marks));
-  } else sumMap = null;
-}
-
-$('sum-done').addEventListener('click', () => resetTo('home'));
-// UI-49: planera rutten från nuvarande position till startpunkten och öppna översikten
-$('sum-back').addEventListener('click', () => {
-  const d = sumBack;
-  if (!d) return;
-  sumBack = null;
-  resetTo('home');
-  planRoute(d);
-});
-
-// Frivillig delning av körningen som just slutade. Kortet förklarar vad som
-// skickas, så knappen räcker som svar och ingen extra fråga visas.
-let summaryLogId = null;
-for (const [id, gps] of [['sum-send-gps', true], ['sum-send-nogps', false]]) {
-  $(id).addEventListener('click', async () => {
-    const log = summaryLogId && logStore.load(summaryLogId);
-    if (!log) { toast('Loggen gick inte att läsa.', true); return; }
-    const ok = await sendToDeveloper(log, gps, $(id), { ask: false });
-    if (!ok) return;
-    $('sum-share-btns').hidden = true;
-    $('sum-share-done').textContent = `Skickad ${gps ? 'med' : 'utan'} GPS. Tack!`;
-    $('sum-share-done').hidden = false;
-  });
-}
-$('sum-share-never').addEventListener('click', () => {
-  store.askShare = false;
-  $('sum-share').hidden = true;
-  toast('Appen frågar inte längre. Det går att ändra under Inställningar → Integritet och körningar.', false, 6000);
-});
+// ---------- Sammanfattning (js/screens/summary.js) ----------
 
 // ---------- Inställningar ----------
 // Huvudsidan finns i js/screens/settings.js; undersidorna ligger kvar här.
@@ -3298,6 +3204,9 @@ privacyScreen.init({ $, store, toast, downloadLog });
 
 // ---------- Inställningar (js/screens/settings.js) ----------
 settingsScreen.init({ $, store, toast, show, obdLink, renderInstall, renderThemeSettings, profile, describeView, VEHICLE_NAMES });
+
+// ---------- Sammanfattning (js/screens/summary.js) ----------
+summaryScreen.init({ $, esc, store, toast, logStore, drive, getPlan: () => plan, obdSummary, sendToDeveloper, show, resetTo, planRoute });
 
 // ---------- Start ----------
 /**

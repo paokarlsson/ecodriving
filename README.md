@@ -287,6 +287,7 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/screens/privacy.js` | Skärmen Integritet och körningar: fråga efter körning, anonymt ID, export och radering av skickat |
 | `js/screens/settings.js` | Huvudsidan Inställningar: sammanfattningsraderna, navigering till undersidorna, Dela appen och Radera allt; init(ctx), enter(), renderObdRow() |
 | `js/screens/home.js` | Hem och sök: sökningen medan man skriver, favoriter, senaste, fordonsknappen och nätstatus; init(ctx), enter() |
+| `js/screens/summary.js` | Sammanfattningen efter körningen: rutorna, minikartan, signallistan, Kör tillbaka och delningskortet; init(ctx), show(), redrawMap(). De rena hjälpfunktionerna finns i js/summary.js |
 | `js/ui/nav.js` | Navigering: skärmstacken, show/back/resetTo och bakåtgesten via historiken (router.js); init(ctx) |
 | `js/home.js` | Startsidan: när kortet *Prova en simulerad körning* visas och vilken testväg det startar |
 | `js/router.js` | Skärmarna i webbläsarens historik: vad bakåtgesten ska göra |
