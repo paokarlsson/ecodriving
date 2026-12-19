@@ -1,8 +1,8 @@
 // Testkrok för skärmbilder: öppnar körvyn i ett fast läge på testvägen.
 import { VIEW_OPTIONS } from './profiles.js';
 
-/** Lägen som kroken kan visa. 'release' = "Släpp nu", 'coasting' = "Rullar". */
-export const DEMO_MODES = Object.freeze(['approach', 'release', 'coasting', 'paused', 'arrived']);
+/** Lägen som kroken kan visa. 'release' = "Släpp nu", 'late' = "Sent – släpp nu", 'coasting' = "Rullar". */
+export const DEMO_MODES = Object.freeze(['approach', 'release', 'late', 'coasting', 'paused', 'arrived']);
 
 /**
  * Testkrok: ?demo=drive&mode=coasting&instr=block&theme=dark.

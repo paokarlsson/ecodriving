@@ -454,6 +454,10 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .brake-badge { align-self: center; display: flex; align-items: center; gap: 8px; margin: 6px 0 0; padding: 8px 14px;
   border-radius: 20px; background: var(--danger); color: var(--bg); font: 600 20px/1.2 var(--display); max-width: 100%; text-align: left; text-wrap: balance; }
 .brake-badge[hidden] { display: none; }
+.cue-receipt { align-self: center; margin: 6px 0 0; font: 600 16px var(--display); color: var(--free); }
+.cue-receipt[hidden] { display: none; }
+.cue-receipt.late { color: var(--release-ink); }
+.cue-receipt.muted { color: var(--muted); font-weight: 500; }
 .brake-badge svg { width: 24px; height: 24px; flex: none; }
 .ring-badge { font: 600 16px var(--display); color: var(--free); }
 /* Släpp om och Rullar: siffran (tid, SLÄPP, målfart) först, vad den gäller under (UI-05) */
@@ -464,6 +468,7 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 /* Målfarten ("→ 110 km/h") ska rymmas i ringens inre cirkel */
 .ring-wrap[data-mode="coasting"] .ring-sub { font-size: calc(var(--d) * 0.12); max-width: 100%; }
 .ring-badge.late { color: var(--release-ink); }
+.ring-badge.muted { color: var(--muted); font-weight: 500; }
 /* Gaspedalen som båge längst ner i ringen */
 .pedal-bg, .pedal-fg { fill: none; stroke-width: 5; stroke-linecap: round; }
 .pedal-bg { stroke: var(--ring-bg); }

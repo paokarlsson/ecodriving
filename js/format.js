@@ -49,7 +49,8 @@ export function brakeText(b) {
 /**
  * Texten i instruktionen i lägena Släpp om och Rullar: big är det största,
  * label vad det gäller och note raden under. Övriga lägen ger null.
- * In: { mode, distToRelease, distToTarget, v, fresh, targetKmh, targetLabel }
+ * In: { mode, distToRelease, distToTarget, v, fresh, late, targetKmh, targetLabel }
+ * fresh = 'Släpp nu' visas; late = ingen reaktion efter 3 s, label blir 'sent – släpp nu' (UI-18)
  * (broms kan behövas visas i en egen bricka, se brakeText)
  */
 export function instrText(o) {
@@ -57,7 +58,7 @@ export function instrText(o) {
   if (o.mode === 'coasting') {
     if (o.fresh) {
       const note = o.targetLabel ? cap(o.targetLabel) + (o.targetKmh != null ? ` ${o.targetKmh}` : '') : '';
-      return { big: 'SLÄPP', label: '', note };
+      return { big: 'SLÄPP', label: o.late ? 'sent – släpp nu' : '', note };
     }
     return {
       big: o.targetKmh != null ? `→ ${o.targetKmh} km/h` : 'Rullar',

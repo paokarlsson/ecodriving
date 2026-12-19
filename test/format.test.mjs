@@ -59,6 +59,8 @@ test('instrText: siffran säger bara en sak och står med vad den gäller', () =
   assert.equal(stop.label, 'stopplikt om 80 m');
   assert.equal(instrText({ mode: 'coasting', distToTarget: 80, targetKmh: 30, targetLabel: 'kurva', brakeNeeded: true }).note, '');
   assert.equal(instrText({ mode: 'free' }), null);
+  // UI-18: ingen reaktion efter 3 s
+  assert.equal(instrText({ mode: 'coasting', fresh: true, late: true, distToTarget: 300, targetKmh: 22, targetLabel: 'kurva' }).label, 'sent – släpp nu');
 });
 
 test('brakeText: bromsbrickans text efter skäl (UI-06)', () => {

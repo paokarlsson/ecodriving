@@ -24,7 +24,7 @@ export const DRIVE = {
   headingMaxAcc: 15,   // m: och bara vid god GPS
   lookahead: 5000,     // m framåt som fartmål beaktas
   approachDist: 800,   // m kvar till signal då nedräkning visas
-  followWindow: 4,     // s efter signal+marginal då släppt gas ska synas
+  followWindow: 6.5,   // s efter signal+marginal då släppt gas ska synas (1,5 + 6,5 ≈ 8 s, samma tak som släppsignalen, UI-18)
   followDrop: 0.4,     // m/s fartminskning som räknas som släppt gas
   arriveDist: 25,      // m kvar till målet
   brakeSlack: 1.1,     // m/s över rullkurvan som tolereras under rullning

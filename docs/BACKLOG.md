@@ -30,7 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 18 | [UI-18](#ui-18) Låt körvyn reagera på vad föraren gör: 'Släpp nu' tills släppt och kvitto på varje signal | Körvyn | hög | M | 1,25 M | förbättring |
 | 19 | [UI-19](#ui-19) Inför ett eget färgsystem för körlägena, skilt från accenten och lika i alla visningar | Körvyn | hög | M | 1,5 M | omtag |
 | 20 | [UI-20](#ui-20) Skilj på 'inget framför' och 'vet inte': okänd gräns, saknad vägdata och trafikljus | Körvyn | hög | M | 1,25 M | förbättring |
 | 21 | [UI-21](#ui-21) Samla körvyns delar i ett register | Kod | hög | M | 1,25 M | teknisk skuld |
@@ -68,17 +67,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 **Summa:** ca 43 M tokens för de 40 punkter som är kvar, med Ultracode: 23,75 M för hög nytta, 15,65 M för medel och 3,65 M för låg.
 
 ## Nytta hög, insats M
-
-<a id="ui-18"></a>
-### 18. UI-18 Låt körvyn reagera på vad föraren gör: 'Släpp nu' tills släppt och kvitto på varje signal
-
-*Körvyn · nytta hög · insats M · ca 1,25 M tokens · förbättring*
-
-**Problem.** 'Släpp nu' visas exakt 2,5 s och blir sedan 'Rullar', oavsett om gasen släppts. En förare som tittar var tredje sekund missar alltså det viktigaste läget, och har hen inte släppt påstår skärmen ändå att bilen rullar. Motorn avgör om signalen följdes (via GPS-retardation), men kvittot '✓ Gas släppt' visas bara när OBD-dosans pedal avgjorde. De flesta, och alla på iPhone, får aldrig veta.
-
-**Förslag.** Håll kvar 'Släpp nu' tills släppet upptäckts (pedal eller GPS-fartens minskning), högst cirka 8 s. Har ingen reaktion kommit efter 3 s: upprepa ljudet en gång och visa 'Sent – släpp nu'. Visa '✓ Rullar' också vid GPS-följning, och 'Gasen släpptes inte' i dämpad ton när fönstret gått ut, utan ljud. Spara reaktionerna för sammanfattningen (UI-28).
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-18)
 
 <a id="ui-19"></a>
 ### 19. UI-19 Inför ett eget färgsystem för körlägena, skilt från accenten och lika i alla visningar
@@ -131,7 +119,7 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-22)
 
 **Problem.** Samma ögonblick beskrivs olika beroende på visning. Ring, Block, Tidslinje och Karta säger 'Släpp om 410 m', medan Fartmätare, Rullkurva och Släppljus säger 'Gasa' (appen ska inte uppmana till gas) med avståndet i grå text på 15–16 px. Vid släppet står 'Släpp nu' i ringen men 'Släpp gasen' i block, tidslinje och karta. Fartmätaren upprepar farten från toppraden. Rullkurvan är ett analysdiagram med 11 px-axlar och y-axel från 0. Kartan är tom på testvägen. Sju visningar med 6 px prickar är svårt att hålla isär. Att körvyn byggs av valbara delar är ett medvetet val, men antalet visningar i svepet bör omprövas.
 
-**Förslag.** Låt alla visningar ta rubrik och avstånd från instruction() (UI-22) och ta bort 'Gasa'. Begränsa svepet till cirka tre visningar (Stor: ring och block sammanslagna, Släppljus, Karta), med samma stora avståndsrad överst i canvasvyerna. Flytta Fartmätare, Rullkurva och Tidslinje till Mätdata eller sammanfattningen, och behåll dem i Anpassa men utanför svepet.
+**Förslag.** Låt alla visningar ta rubrik och avstånd från instruction() (UI-22) och ta bort 'Gasa'. Begränsa svepet till cirka tre visningar (Stor: ring och block sammanslagna, Släppljus, Karta), med samma stora avståndsrad överst i canvasvyerna. Flytta Fartmätare, Rullkurva och Tidslinje till Mätdata eller sammanfattningen, och behåll dem i Anpassa men utanför svepet. Block-kortet visar 'kvar till målet' under målfarten i Rullar, vilket läses som avståndet till målfarten; ge förloppsraden en etikett som stämmer i varje läge.
 
 Bevis: [backlogg/README.md](backlogg/README.md#ui-23)
 
@@ -482,3 +470,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-06 Ge 'broms kan behövas' ett eget element och ett skäl
 - UI-16 Lägg ett skärmbildsskript och fasta UI-tillstånd i repot (mockat nät för sök, översikt och sammanfattning flyttat till UI-17)
 - UI-17 Kör UI-röktester i CI, visuell jämförelse och mockat nät i skärmbilderna
+- UI-18 Låt körvyn reagera på vad föraren gör: 'Släpp nu' tills släppt och kvitto på varje signal

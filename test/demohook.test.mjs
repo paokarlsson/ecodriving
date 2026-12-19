@@ -26,4 +26,5 @@ test('alla lägen och instruktioner godtas', () => {
   for (const mode of DEMO_MODES) assert.equal(parseDemoParams(`?demo=drive&mode=${mode}`).mode, mode);
   for (const instr of VIEW_OPTIONS.instr) assert.equal(parseDemoParams(`?demo=drive&instr=${instr}`).instr, instr);
   assert.ok(Object.isFrozen(DEMO_MODES));
+  assert.equal(parseDemoParams('?demo=drive&mode=late').mode, 'late'); // UI-18: Sent – släpp nu
 });

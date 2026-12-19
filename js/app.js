@@ -18,6 +18,7 @@ import { RawRecorder, readRaw, deleteRaw, deleteRawDb, persistStorage } from './
 import { keysToWipe, WIPE_QUESTION } from './wipe.js';
 import { showTryCard, shortestSimRoute } from './home.js';
 import { popAction, newGen } from './router.js';
+import { newCue, resolveCue, cuePhase, shouldRepeat, cueBadge, cueFresh, CUE } from './releasecue.js';
 import { fmtDist, fmtTimeTo, instrText, brakeText, searchMeta, searchErrorText } from './format.js';
 import { CoastLearner, CoastStats, acceptSegment } from './coastlearn.js';
 import { ObdLink, chooseDevice, knownDevice, bleSupported, engineBraking } from './obd.js';
@@ -604,7 +605,7 @@ $('ov-fav').addEventListener('click', () => {
 // ---------- Körning ----------
 const drive = {
   engine: null, stops: [], muted: false, compass: null,
-  rerouting: false, lastReroute: 0, rerouteTries: 0, trail: [], coastStart: null, flashUntil: 0, lastObs: null,
+  rerouting: false, lastReroute: 0, rerouteTries: 0, trail: [], coastStart: null, cue: null, lastObs: null,
 };
 
 $('ov-start').addEventListener('click', () => startDrive());
@@ -632,6 +633,8 @@ function startDrive() {
   resetSpeedGraph();
   setBrakeBadge('');
   drive.coastStart = null;
+  drive.cue = null;
+  drive.cueClock = null;
   drive.rerouting = false;
   drive.lastReroute = 0;
   drive.rerouteTries = 0;
@@ -1427,6 +1430,8 @@ function onDriveObs(obs) {
   drive.gpsWall = Date.now() / 1000;
   if (drive.gpsState && drive.gpsState !== 'ok') { drive.gpsState = 'ok'; setGpsNote(null); }
   if (!drive.engine || drive.rerouting) return;
+  // UI-18: signalens klocka följer körningens tid (GPS eller simulerad), inte väggklockan
+  drive.cueClock = obs.t * 1000;
   const prevObs = drive.lastObs;
   const prevS = drive.engine.s;
   drive.lastObs = obs;
@@ -1462,6 +1467,7 @@ function onDriveObs(obs) {
   }
   applyLiveCoast(view);
   for (const ev of events) handleDriveEvent(ev, obs);
+  checkCue();
   if (drive.engine) {
     // Fortfarande utanför rutten: försök igen om förra försöket misslyckades.
     if (drive.engine.paused === 'offroute' && !plan.free) {
@@ -1525,13 +1531,15 @@ function handleDriveEvent(ev, obs) {
       drive.sim?.car.onRelease(ev.target);
       if (!drive.muted) { ev.brakeNeeded ? sounds.warn() : sounds.release(); }
       setTimeout(() => say(releaseMessage(ev)), 550);
-      drive.flashUntil = Date.now() + 2500;
+      // UI-18: 'Släpp nu' står kvar tills släppet märks; en ny signal ersätter den gamla
+      drive.cue = { ...newCue(cueNow(), null, ev.target.id), brake: !!ev.brakeNeeded };
       drive.coastStart = { id: ev.target.id, dist: ev.target.s - drive.engine.s };
       drive.lastReleaseT = obs.t;
       drive.saving?.signal(obs.t, ev.target.kind);
       break;
     case 'pause':
       drive.saving?.abort();
+      drive.cue = null;
       if (plan?.free && ev.reason === 'offroute') break;
       if (!drive.muted) sounds.pause();
       say(ev.reason === 'gps' ? 'Pausad, svag GPS' : ev.reason === 'nogps' ? 'Pausad, ingen GPS' : 'Pausad');
@@ -1544,12 +1552,14 @@ function handleDriveEvent(ev, obs) {
       else reroute(obs);
       break;
     case 'follow':
-      drive.reactions.push({ afterS: ev.afterS ?? null, followed: ev.followed, byPedal: !!ev.byPedal });
-      if (ev.byPedal) {
-        const late = ev.afterS > 2;
-        drive.badge = { text: `${late ? '' : '✓ '}Gas släppt efter ${ev.afterS.toFixed(1).replace('.', ',')} s`, late, until: Date.now() + 6000 };
-        renderObdDrive();
+      // Händelser för ett annat mål än den aktuella signalen ändrar inte körvyn
+      if (drive.cue && ev.target && drive.cue.id != null && ev.target.id !== drive.cue.id) {
+        drive.reactions.push({ afterS: ev.afterS ?? null, followed: ev.followed, byPedal: !!ev.byPedal, repeated: false });
+        break;
       }
+      drive.cue = resolveCue(drive.cue, ev.followed, cueNow());
+      drive.reactions.push({ afterS: ev.afterS ?? null, followed: ev.followed, byPedal: !!ev.byPedal, repeated: !!drive.cue?.repeated });
+      showCueBadge(ev.followed ? 'ack' : 'missed', ev);
       break;
     case 'arrived':
       if (!drive.muted) sounds.done();
@@ -1558,6 +1568,34 @@ function handleDriveEvent(ev, obs) {
       break;
   }
 }
+
+/** Signalens klocka i ms: körningens tid när den finns, annars väggklockan (testkrok). */
+const cueNow = () => drive.cueClock ?? Date.now();
+
+/** UI-18: kvittot (i ringens bricka eller under instruktionen i övriga visningar) (inget ljud när signalen missades). */
+function showCueBadge(phase, ev) {
+  const b = cueBadge(phase, ev);
+  drive.badge = b && { text: b.text, late: b.cls === 'late', muted: b.cls === 'muted', until: Date.now() + (phase === 'ack' ? CUE.ackMs : CUE.missMs) };
+  renderObdDrive();
+}
+
+/** UI-18: upprepa ljudet en gång efter 3 s utan reaktion; ge upp efter ca 8 s. */
+function checkCue() {
+  const now = cueNow();
+  const cue = drive.cue;
+  if (!cue || cue.frozen || cue.state !== 'waiting') return;
+  if (shouldRepeat(cue, now)) {
+    cue.repeated = true;
+    if (!drive.muted) { cue.brake ? sounds.warn() : sounds.release(); } // samma ljud som signalen
+  }
+  // Säkerhetsventil om motorns follow-händelse aldrig kommer (t.ex. efter omräkning)
+  if (cuePhase(cue, now) === 'missed') {
+    drive.cue = resolveCue(cue, false, cue.t0 + CUE.maxMs);
+    showCueBadge('missed');
+  }
+}
+const releasePhase = () => cuePhase(drive.cue, cueNow());
+const releaseFresh = () => cueFresh(releasePhase());
 
 /** Väntetid (ms) före nästa försök att räkna om rutten: 5, 10, 20, 40, 60 s. */
 function rerouteWait(tries) {
@@ -1601,6 +1639,7 @@ async function reroute(obs) {
     drive.engine = new DriveEngine(plan.route, plan.targets, model(), { marginS: store.settings.marginS });
     resetSpeedGraph();
     drive.engine.stats = stats;
+    drive.cue = null; // ny motor: den gamla signalen följs inte upp
     newCurveTracker(obs.t);
     drive.log?.event(obs.t, 'reroute', { lat: obs.lat, lon: obs.lon, heading, tries: drive.rerouteTries + 1, route: routeMeta(plan) });
     drive.rerouteTries = 0;
@@ -1627,7 +1666,7 @@ function setRing(mode, main, sub, progress) {
   $('d-sub').textContent = sub;
   const p = Math.max(0, Math.min(1, progress)) * 100;
   $('d-ring').setAttribute('stroke-dasharray', `${p} ${100 - p}`);
-  wrap.classList.toggle('flash', mode === 'coasting' && Date.now() < drive.flashUntil);
+  wrap.classList.toggle('flash', mode === 'coasting' && releaseFresh());
 }
 
 /** "1,2 km" → ["1,2", "km"], för siffra och enhet i olika storlek. */
@@ -1674,16 +1713,19 @@ function instruction(view) {
       break;
     }
     case 'coasting': {
-      const fresh = Date.now() < drive.flashUntil;
+      // UI-18: 'Släpp nu' tills släppet märks; efter 3 s utan reaktion 'Sent – släpp nu'
+      const ph = releasePhase();
+      const fresh = cueFresh(ph);
+      const late = ph === 'late';
       ins.urgent = fresh;
-      ins.head = fresh ? 'Släpp gasen' : 'Rullar';
-      ins.ringHead = fresh ? 'Släpp nu' : 'Rullar';
+      ins.head = fresh ? (late ? 'Sent – släpp gasen' : 'Släpp gasen') : 'Rullar';
+      ins.ringHead = fresh ? (late ? 'Sent – släpp nu' : 'Släpp nu') : 'Rullar';
       ins.dist = view.distToTarget;
       ins.eyebrow = 'Mot ' + describeTarget(view.target, false);
       ins.note = ins.eyebrow;
       ins.sub = 'kvar till målet';
       // UI-05: SLÄPP ensamt, sedan målfarten stor; ringen är fylld hela rullningen
-      const t = instrText({ mode: 'coasting', distToTarget: view.distToTarget, fresh,
+      const t = instrText({ mode: 'coasting', distToTarget: view.distToTarget, fresh, late,
         targetKmh: targetKmh(view.target), targetLabel: view.target ? kindLabel(view.target.kind) : '' });
       ins.big = t.big; ins.label = t.label; ins.ringNote = t.note;
       // Målfarten står redan i big: upprepa den inte i eyebrow
@@ -1773,7 +1815,7 @@ function renderSlappvy(view, ins, kind) {
   drawSlappvy($('d-cv'), kind, {
     mode: view.mode, s, v: view.paused === 'nogps' ? null : view.v || 0, target: gd?.target ?? null, profile: gd?.profile ?? null,
     releaseS: gd?.releaseS ?? null, hist: drive.speedHist || [], limit, distToRelease: view.distToRelease,
-    fresh: Date.now() < (drive.flashUntil || 0), brakeNeeded: !!view.brakeNeeded, sub,
+    fresh: releaseFresh(), brakeNeeded: !!view.brakeNeeded, sub,
     span: drive.engine?.approachDist ?? (drive.truck ? TRUCK.approachDist : 800),
   });
 }
@@ -2705,7 +2747,12 @@ function renderObdDrive() {
   const b = drive.badge;
   const badge = $('d-badge');
   badge.hidden = !b || Date.now() > b.until;
-  if (b && !badge.hidden) { badge.textContent = b.text; badge.className = 'ring-badge' + (b.late ? ' late' : ''); }
+  if (b && !badge.hidden) { badge.textContent = b.text; badge.className = 'ring-badge' + (b.late ? ' late' : '') + (b.muted ? ' muted' : ''); }
+  // UI-18: utanför ringen visas samma kvitto under instruktionen, i alla andra visningar
+  const rc = $('d-receipt');
+  const showRc = !badge.hidden && drive.view?.instr !== 'ring';
+  rc.hidden = !showRc;
+  if (showRc) { rc.textContent = b.text; rc.className = 'cue-receipt' + (b.late ? ' late' : '') + (b.muted ? ' muted' : ''); }
 }
 
 const PROTOCOLS = {
@@ -3293,13 +3340,13 @@ function previewDrive(p, mode = 'approach') {
   show('drive');
   const s = 380, v = Math.min(70, planSettings().maxKmh || 70) / 3.6;
   const target = plan.targets.find(t => t.s > s + 200) || plan.targets[0];
-  // Fasta lägen för testkroken (?demo=drive&mode=…); 'release' är "Släpp nu"
+  // Fasta lägen för testkroken (?demo=drive&mode=…); 'release' är "Släpp nu", 'late' "Sent – släpp nu"
   const base = { s, v, target, next: target, remaining: plan.route.length - s };
-  drive.flashUntil = mode === 'release' ? Date.now() + 1e9 : 0;
+  drive.cue = mode === 'release' || mode === 'late' ? newCue(Date.now(), mode) : null;
   const view = mode === 'approach' ? {
     ...base, mode, distToNext: target ? target.s - s : null,
     distToRelease: target ? Math.max(60, Math.round((target.s - s) * 0.45)) : 240, brakeNeeded: false,
-  } : mode === 'release' || mode === 'coasting' ? { ...base, mode: 'coasting', distToTarget: target ? target.s - s : 300 }
+  } : mode === 'release' || mode === 'late' || mode === 'coasting' ? { ...base, mode: 'coasting', distToTarget: target ? target.s - s : 300 }
     : mode === 'paused' ? { ...base, mode: 'paused', paused: 'offroute' }
     : { ...base, mode: 'arrived', s: plan.route.length, v: 0, remaining: 0 };
   requestAnimationFrame(() => {
@@ -3320,7 +3367,7 @@ function endPreview(goBack = true) {
   drive.previewProfile = null;
   plan = previewSaved?.plan ?? null;
   previewSaved = null;
-  drive.flashUntil = 0;
+  drive.cue = null;
   resetDriveLocks();
   $('d-preview').hidden = true;
   applyTheme();
