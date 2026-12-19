@@ -203,6 +203,11 @@ body { --cut: var(--bg); }
 }
 .veh-pill svg { height: 18px; width: auto; }
 #home .brand { white-space: nowrap; min-width: 0; }
+/* Långt fordonsnamn: pillret krymper och namnet kortas med …, så att
+   inställningsknappen alltid får plats (UI-01, önskemål 6). */
+.veh-pill { min-width: 0; flex: 0 1 auto; }
+.veh-pill svg { flex: none; }
+.veh-pill span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 420px) { .veh-pill span { display: none; } .veh-pill { padding: 0 12px; } #home .brand { visibility: hidden; } }
 .search { display: flex; gap: 8px; margin: 16px 0 8px; }
 .cu-preview { display: flex; gap: 16px; padding: 16px; border-radius: var(--r-md); background: var(--surface); margin-top: 16px; }
@@ -314,7 +319,14 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 /* ---------- Körvyn ----------
    Huvud, instruktion (tar resten av höjden) och profilens moduler under. */
 .screen.drive { padding: calc(16px + env(safe-area-inset-top)) 24px calc(16px + env(safe-area-inset-bottom)); gap: 16px; position: relative; }
-.drive-top { display: flex; align-items: center; gap: 8px; }
+/* Toppraden: fart | skyltar | knappar. Knappkolumnen har fast bredd och ligger
+   längst till höger, så ✕ flyttas aldrig och hamnar aldrig utanför (UI-01).
+   Allt hänger i radens överkant, så att fart och knappar inte flyttas i höjdled
+   när skyltcellen bryts till två rader. */
+.drive-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "speed signs btns"; align-items: start; column-gap: 8px; }
+.drive-top > .speed-now { grid-area: speed; min-width: 0; overflow: hidden; }
+.drive-btns { grid-area: btns; display: flex; align-items: center; gap: 8px; }
 #d-edit .ed-done { display: none; }
 #d-edit[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 #d-edit[aria-pressed="true"] .ed-pen { display: none; }
@@ -323,7 +335,22 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .drive.small-speed .speed-now { font-size: 28px; line-height: 32px; }
 .speed-now small { font: 400 14px var(--display); color: var(--muted); }
 .speed-now.over { color: var(--release); }
-.signs { display: flex; gap: 8px; align-items: center; }
+.signs { grid-area: signs; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+.signs .obd-chip { margin-left: auto; }
+/* Smal skärm: skyltarna får en egen rad under. Raden har fast höjd, så att
+   instruktionen inte ändrar storlek när en skylt kommer eller går. */
+@media (max-width: 479px) {
+  .drive-top { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "speed btns" "signs signs"; row-gap: 8px; }
+  .signs { min-height: 44px; }
+}
+/* Mycket smalt (360 px med 150 % zoom): knapparna (200 px) lämnar ingen plats åt
+   farten, så knapparna får en egen rad överst med ✕ längst till höger, och farten
+   och skyltarna får var sin rad under. */
+@media (max-width: 339px) {
+  .drive-top { grid-template-columns: minmax(0, 1fr); grid-template-areas: "btns" "speed" "signs"; }
+  .drive-btns { justify-self: end; }
+}
+@media (max-width: 380px) { .screen.drive { padding-left: 16px; padding-right: 16px; } }
 .sign-limit {
   flex: none; width: 44px; height: 44px; border-radius: 50%; background: #F4EDE1; color: #241C14;
   border: 5px solid #C4562F; display: flex; align-items: center; justify-content: center;
@@ -563,9 +590,15 @@ button.obd-cell {
 .gm-coast { stroke: var(--fg); stroke-width: 3; stroke-dasharray: 6 4; opacity: .8; }
 .gm-ball { fill: var(--clay); stroke: var(--bg); stroke-width: 3; transition: cx 0.15s linear, cy 0.15s linear; }
 
-/* Avsluta: håll in. Knappen fylls och växer medan den hålls. */
-#d-stop { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-#d-stop.holding { background: var(--danger); color: var(--bg); border-color: var(--danger); transform: scale(1.3); transition: background .9s linear, transform .9s linear; }
+/* Avsluta: håll in. Knappen fylls och en ring runt den (utanför tummen) visar
+   hur länge man hållit. Knappen växer inte, så den ryms i toppraden (UI-01).
+   --hold-ms sätts från STOP_HOLD_MS i app.js. Ringen sticker ut 10 px, vilket
+   ryms inom körvyns kant, så overflow:hidden på #drive klipper den inte. */
+#d-stop { position: relative; overflow: visible; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#d-stop.holding { background: var(--danger); color: var(--bg); border-color: var(--danger); transition: background var(--hold-ms, .9s) linear; }
+#d-stop .hold-ring { position: absolute; left: -10px; top: -10px; width: 64px; height: 64px; pointer-events: none; transform: rotate(-90deg); }
+#d-stop .hold-ring circle { fill: none; stroke: var(--danger); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0; }
+#d-stop.holding .hold-ring circle { opacity: 1; stroke-dashoffset: 0; transition: stroke-dashoffset var(--hold-ms, .9s) linear; }
 
 /* Körloggar */
 .list.logs li { flex-wrap: wrap; padding: 12px 0; gap: 8px; }
@@ -646,7 +679,7 @@ button.obd-cell {
   .rec-dot { animation: none; }
   .ring-fg, .gm-ball, .blk-bar div { transition: none; }
   .spinner { animation-duration: 2s; }
-  #d-stop.holding { transition: none; }
+  #d-stop.holding { transition: none; }  /* ringen behålls: den visar hur länge man hållit */
 }
 
 /* Frivillig delning efter körningen */

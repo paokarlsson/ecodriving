@@ -205,23 +205,28 @@
           <b>35</b><small></small>
         </div>
         <span class="truck-chip" id="d-truck" hidden></span>
+        <button class="obd-chip" id="d-obd" hidden aria-label="OBD-dosa">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-1.5 9a2 2 0 0 1-2 1.7h-7a2 2 0 0 1-2-1.7z"/><path d="M8 7V4M16 7V4"/></svg>OBD
+        </button>
       </div>
-      <span class="spacer"></span>
-      <button class="obd-chip" id="d-obd" hidden aria-label="OBD-dosa">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-1.5 9a2 2 0 0 1-2 1.7h-7a2 2 0 0 1-2-1.7z"/><path d="M8 7V4M16 7V4"/></svg>OBD
-      </button>
-      <!-- Helskärm: bara instruktionen, utan övriga delar och webbläsarens ramar -->
-      <button class="round-btn" id="d-full" aria-label="Helskärm" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fs-in" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="fs-out" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
-      </button>
-      <!-- Pennan: redigera körvyn (lägg till, ta bort och byt delar och fält) -->
-      <button class="round-btn" id="d-edit" aria-label="Redigera körvyn" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="ed-pen" d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/><path class="ed-done" d="M5 12l5 5 9-10"/></svg>
-      </button>
-      <button class="round-btn" id="d-sound" aria-label="Ljud på" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10z"/><path class="snd-on" d="M16 9a4 4 0 0 1 0 6"/><path class="snd-off" d="M16 9l5 6M21 9l-5 6"/></svg>
-      </button>
-      <button class="round-btn" id="d-stop" aria-label="Avsluta körning (håll in)" title="Håll in för att avsluta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <!-- Knapparna i en egen kolumn längst till höger: ✕ ligger alltid ytterst och flyttas inte när skyltar kommer och går -->
+      <div class="drive-btns">
+        <!-- Helskärm: bara instruktionen, utan övriga delar och webbläsarens ramar -->
+        <button class="round-btn" id="d-full" aria-label="Helskärm" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fs-in" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="fs-out" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+        </button>
+        <!-- Pennan: redigera körvyn (lägg till, ta bort och byt delar och fält) -->
+        <button class="round-btn" id="d-edit" aria-label="Redigera körvyn" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="ed-pen" d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/><path class="ed-done" d="M5 12l5 5 9-10"/></svg>
+        </button>
+        <button class="round-btn" id="d-sound" aria-label="Ljud på" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10z"/><path class="snd-on" d="M16 9a4 4 0 0 1 0 6"/><path class="snd-off" d="M16 9l5 6M21 9l-5 6"/></svg>
+        </button>
+        <button class="round-btn" id="d-stop" aria-label="Avsluta körning (håll in)" title="Håll in för att avsluta">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          <svg class="hold-ring" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" pathLength="100"/></svg>
+        </button>
+      </div>
     </div>
     <p class="preview-note" id="d-preview" hidden>Förhandsvisning på testväg · ✕ stänger</p>
 

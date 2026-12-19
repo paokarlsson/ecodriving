@@ -1931,6 +1931,7 @@ function endDrive() {
 // Avsluta kräver att knappen hålls in, så att ett feltryck under färd inte
 // avslutar körningen. Med tangentbord (click utan pekare) räcker ett tryck.
 const STOP_HOLD_MS = 900;
+$('d-stop').style.setProperty('--hold-ms', STOP_HOLD_MS + 'ms');  // samma tid för ringen i CSS
 let stopTimer = null;
 function cancelStopHold() {
   clearTimeout(stopTimer);

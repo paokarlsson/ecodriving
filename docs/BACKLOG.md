@@ -2,7 +2,7 @@
 
 Önskemål som ska göras. Stryk eller flytta en punkt när den är klar.
 
-Listan har ägarens önskemål (B-01–B-05) och punkterna från granskningen av gränssnittet (UI-01–UI-46). Önskemål 6 ingår i UI-01. Bevis för UI-punkterna (skärmbilder och fil:rad) och rättelserna från kontrollen finns i [backlogg/README.md](backlogg/README.md).
+Listan har ägarens önskemål (B-01–B-05) och punkterna från granskningen av gränssnittet (UI-01–UI-46). Önskemål 6 ingick i UI-01 och är klart. Bevis för UI-punkterna (skärmbilder och fil:rad) och rättelserna från kontrollen finns i [backlogg/README.md](backlogg/README.md).
 
 ## Sortering
 
@@ -30,7 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | [UI-01](#ui-01) Håll ✕ (Avsluta) alltid synlig i körvyns topprad (önskemål 6) | Körvyn | hög | S | 0,4 M | bugg |
 | 2 | [UI-02](#ui-02) Visa när GPS:en tystnar i stället för att frysa instruktionen | Körvyn | hög | S | 0,3 M | bugg |
 | 3 | [UI-04](#ui-04) Lås pennläget och svepet under färd och rensa toppraden | Körvyn | hög | S | 0,35 M | förbättring |
 | 4 | [UI-07](#ui-07) Ta bort taket på ringens storlek och gör helskärm meningsfull | Körvyn | hög | S | 0,3 M | förbättring |
@@ -85,19 +84,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 **Summa:** ca 47,1 M tokens för hela listan med Ultracode: 27,8 M för hög nytta, 15,7 M för medel och 3,6 M för låg.
 
 ## Nytta hög, insats S
-
-<a id="ui-01"></a>
-### 1. UI-01 Håll ✕ (Avsluta) alltid synlig i körvyns topprad (önskemål 6)
-
-*Körvyn · nytta hög · insats S · ca 0,4 M tokens · bugg*
-
-**Problem.** Toppraden har sju fasta element (fart, gränsskylt, kurvskylt, OBD-chip och fyra runda knappar på 44 px) och varken bryts eller krymper. När kurvskylten, lastbilsbrickan eller en tresiffrig fart visas hamnar ✕ helt eller delvis utanför skärmen. Samtidigt säger raden under 'håll in ✕ för att avsluta'. Knapparna hoppar också 52–60 px i sidled varje gång skylten kommer och går. Vid 360 px bredd eller 150 % text försvinner ✕ även utan skylt.
-
-**Förslag.** Gör toppraden till ett rutnät: [fart + skyltar] i en kolumn med min-width:0 som får krympa eller bryta till en andra rad, och knapparna i en fast högerkolumn med ✕ längst till höger som aldrig flyttas. Byt scale(1.3) vid håll-in mot en framstegsring som syns utanför tummen. Lägg till ett Playwright-test vid 360 och 390 px med kurvskylt, lastbilsbricka, OBD-chip och fart 105 som kontrollerar att #d-stop ligger inom skärmen. Håll-in-valet ligger kvar.
-
-**Önskemål 6, Knapparna längst upp ska få plats.** Knapparna i överkanten (körvyns rad med fart, skyltar, OBD-knappen och helskärm, och verktygsraden på andra skärmar) trängs eller hamnar utanför på smala skärmar. De ska alltid få plats, till exempel genom mindre knappar, radbrytning eller en meny för de som inte ryms.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-01)
 
 <a id="ui-02"></a>
 ### 2. UI-02 Visa när GPS:en tystnar i stället för att frysa instruktionen
@@ -672,3 +658,7 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-45)
 **Förslag.** Begär 2–3 alternativ från ORS och visa dem som flikar, med tid, sträcka och antal ställen där bromsen kan behövas. Gör det efter UI-25 och UI-37.
 
 Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
+
+## Klart
+
+- UI-01 Håll ✕ (Avsluta) alltid synlig i körvyns topprad (önskemål 6). Körvyns topprad är ett rutnät med knapparna i en fast högerkolumn, och under 340 px får knapparna en egen rad så att farten syns. Fart och knappar flyttas inte när skyltar kommer och går. Verktygsraden på hem kortar ett långt fordonsnamn med …, så inställningsknappen får plats. Raderna på de andra skärmarna (tillbaka och rubrik) får plats ner till 240 px.
