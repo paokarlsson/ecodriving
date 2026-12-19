@@ -18,7 +18,7 @@ import { shortestSimRoute } from './home.js';
 import { newCue, resolveCue, cuePhase, shouldRepeat, cueBadge, cueFresh, CUE } from './releasecue.js';
 import { roadDataDoneText } from './format.js';
 import { CoastLearner, CoastStats, acceptSegment } from './coastlearn.js';
-import { ObdLink, chooseDevice, knownDevice, engineBraking } from './obd.js';
+import { ObdLink, chooseDevice, knownDevice, engineBraking, shouldAutoConnect, bleSupported } from './obd.js';
 import { createDriveSession, createDriveUi } from './drive/state.js';
 
 // Körloggar i telefonens lagring
@@ -514,6 +514,7 @@ function startDrive() {
     startSimFeed();
     return;
   }
+  clearObdManualOff();
   autoConnectObd();
   driveSession.stops.push(watchGps(onDriveObs, e => toast(e.message, { err: true, sticky: e.message !== 'Ingen GPS-position just nu', ms: 6000 })));
   driveSession.stops.push(watchCompass(h => { driveSession.compass = h; driveSession.raw?.addCompass(Date.now() / 1000, h); }));
@@ -1576,7 +1577,7 @@ async function sendToDeveloper(log, gps, btn, { ask = true } = {}) {
 const fmtBytes = n => (n >= 1e6 ? `${(n / 1e6).toLocaleString('sv-SE', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1e3))} kB`);
 
 // ---------- OBD-dosa ----------
-const obd = { last: null, step: null, lostToast: false, state: 'off' };
+const obd = { last: null, step: null, lostToast: false, state: 'off', known: false };
 const obdLink = new ObdLink({ onState: onObdState, onSample: onObdSample, onStep: step => { obd.step = step; obdScreen.renderCard(); } });
 
 /** Ger dosan färska värden just nu? */
@@ -1668,8 +1669,9 @@ function onObdState(state, link) {
   if (state === 'lost') {
     // Varje nytt försök går via 'lost' igen; loggas bara när anslutningen tappas
     if (prev !== 'lost') driveSession.log?.event(t, 'obd', { state, error: link.error });
-    if (!obd.lostToast) toast('OBD-dosan tappade anslutningen. Fortsätter med GPS.', { err: true, sticky: false, ms: 6000 });
-    obd.lostToast = true;
+    // Före första anslutningen väntar dosan bara på tändningen: inget om tappad anslutning
+    if (!obd.lostToast && link.wasConnected) toast('OBD-dosan tappade anslutningen. Fortsätter med GPS.', { err: true, sticky: false, ms: 6000 });
+    if (link.wasConnected) obd.lostToast = true;
   } else if (state === 'connected') {
     const info = link.session?.info;
     driveSession.log?.event(t, 'obd', {
@@ -1682,19 +1684,35 @@ function onObdState(state, link) {
   renderObdDrive();
 }
 
-/** Ansluter till den sparade dosan vid körstart, om webbläsaren minns den. */
+/**
+ * Ansluter till den sparade dosan utan att föraren trycker (B-02): när appen öppnas,
+ * blir synlig igen och vid Starta, om webbläsaren minns dosan. Inte efter Koppla från.
+ */
 async function autoConnectObd() {
   const saved = store.obd;
-  if (!saved || !saved.auto || obdLink.state !== 'off') return;
+  if (!shouldAutoConnect({ saved, ble: bleSupported(), getDevices: !!navigator.bluetooth?.getDevices, state: obdLink.state,
+    visible: document.visibilityState === 'visible', sim: !!driveSession.sim || !!parseDemoParams(location.search) })) return;
   const dev = obdLink.device && obdLink.device.id === saved.id ? obdLink.device : await knownDevice(saved.id);
-  if (dev) obdLink.connect(dev).catch(() => {});
+  // Kortet lovar automatisk anslutning bara när webbläsaren faktiskt minns dosan
+  obd.known = !!dev;
+  if (dev && obdLink.state === 'off') obdLink.connect(dev).catch(() => {});
+  else obdScreen.renderCard();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') autoConnectObd();
+  else if (!driveSession.engine && obdLink.state !== 'connected') obdLink.disconnect(); // ingen jakt i bakgrunden
+});
+
+/** Föraren ansluter själv: den automatiska anslutningen gäller igen efter Koppla från. */
+function clearObdManualOff() {
+  if (store.obd?.manualOff) store.obd = { ...store.obd, manualOff: false };
 }
 
 /** Väljer dosa i Chromes lista (måste ske i en tryckning) och ansluter. */
 async function pickAndConnectObd() {
   try {
     const dev = await chooseDevice();
-    store.obd = { id: dev.id, name: dev.name || 'OBD-dosa', auto: store.obd?.auto ?? true };
+    store.obd = { id: dev.id, name: dev.name || 'OBD-dosa', auto: store.obd?.auto ?? true, manualOff: false };
     obd.step = null;
     await obdLink.connect(dev);
   } catch (e) {
@@ -1728,7 +1746,7 @@ function fuelNowText(f) {
 }
 
 // ---------- OBD-kortet (js/screens/obd.js) ----------
-obdScreen.init({ $, esc, store, obdLink, obd, pickAndConnectObd, renderObdRow: settingsScreen.renderObdRow });
+obdScreen.init({ $, esc, store, obdLink, obd, pickAndConnectObd, clearObdManualOff, renderObdRow: settingsScreen.renderObdRow });
 
 /** Median av talen, eller null. */
 function median(xs) {
@@ -1996,6 +2014,9 @@ if (demoHook && store.safetyAck && store.vehicle) {
     $('d-dest').textContent = pp.dest.name;
   }
 }
+
+// Den sparade OBD-dosan ansluts av sig själv när appen öppnas (B-02)
+if (store.onboarded) autoConnectObd();
 
 // Gör det lättare att felsöka i konsolen. simStep(n) stegar en simulerad körning n sekunder.
 window.__bromsfri = { store, plan: () => plan, ApiError, show, toast,

@@ -48,12 +48,17 @@ export function renderCard() {
   $('obd-card').classList.toggle('off', cm === 'new');
   $('obd-dot').className = 'obd-dot ' + (on ? 'on' : busy || st === 'lost' ? 'busy' : '');
   const name = saved?.name || obdLink.device?.name || 'OBD-dosa';
+  // B-02: 'lost' före första anslutningen = dosan har ingen ström än (tändningen av), inte tappad
+  const waiting = st === 'lost' && !obdLink.wasConnected;
   $('obd-title').textContent = on ? `${name} · ansluten`
     : busy ? `${name} · ${st === 'testing' ? 'testar vad bilen redovisar…' : 'ansluter…'}`
+    : waiting ? `${name} · väntar på tändningen`
     : st === 'lost' ? `${name} · tappad, försöker igen`
     : saved ? `${name} · inte ansluten` : 'Ingen dosa ansluten';
   $('obd-sub').textContent = on ? rateText()
+    : waiting ? 'Ansluter av sig själv när tändningen slås på.'
     : obdLink.error && !busy ? obdLink.error
+    : saved && st === 'off' && saved.auto && !saved.manualOff && obd.known ? 'Ansluter av sig själv när tändningen slås på.'
     : saved ? 'Slå på tändningen och tryck på Anslut.'
     : 'Med en OBD-dosa (Bluetooth 4.0/BLE) läser appen gaspedalen, farten och varvtalet direkt från bilen. Utan dosa används GPS som förut.';
   $('obd-steps').hidden = !!saved || on || busy;
@@ -113,13 +118,14 @@ export function renderLive() {
   }
 }
 
-/** ctx: { $, esc, store, obdLink, obd, pickAndConnectObd, renderObdRow } */
+/** ctx: { $, esc, store, obdLink, obd, pickAndConnectObd, clearObdManualOff, renderObdRow } */
 export function init(c) {
   ctx = c;
   const { $, store, obdLink, obd } = c;
   $('obd-connect').addEventListener('click', () => {
     if (obdLink.device && store.obd && obdLink.device.id === store.obd.id) {
       obd.step = null;
+      c.clearObdManualOff();
       obdLink.connect(obdLink.device).catch(() => renderCard());
     } else c.pickAndConnectObd();
   });
@@ -129,7 +135,11 @@ export function init(c) {
     obd.step = null;
     if (dev) obdLink.connect(dev).catch(() => renderCard());
   });
-  $('obd-disconnect').addEventListener('click', () => obdLink.disconnect());
+  // Koppla från stoppar den automatiska anslutningen tills föraren ansluter själv igen (B-02)
+  $('obd-disconnect').addEventListener('click', () => {
+    if (store.obd) store.obd = { ...store.obd, manualOff: true };
+    obdLink.disconnect();
+  });
   $('obd-forget').addEventListener('click', async () => {
     const dev = obdLink.device;
     obdLink.disconnect();

@@ -29,7 +29,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 40 | [B-02](#b-02) OBD-dosan ansluter av sig själv | OBD | medel | M | 1 M | förbättring |
 | 41 | [UI-39](#ui-39) Gör ljudet pålitligt och låt släpp-signalen gå före andra meddelanden | Genomgående | medel | M | 0,75 M | förbättring |
 | 42 | [B-03](#b-03) Visa alla repliker som läses upp | Körvyn | medel | M | 0,75 M | ny funktion |
 | 43 | [UI-41](#ui-41) Ruttöversikten i två kolumner i liggande läge | Ruttöversikt | medel | M | 0,75 M | förbättring |
@@ -42,24 +41,9 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 
-**Summa:** ca 13,4 M tokens för de 12 punkter som är kvar, med Ultracode: 9,75 M för medel nytta, 3,65 M för låg nytta.
+**Summa:** ca 12,4 M tokens för de 11 punkter som är kvar, med Ultracode: 8,75 M för medel nytta, 3,65 M för låg nytta.
 
 ## Nytta medel, insats M
-
-<a id="b-02"></a>
-### 40. B-02 OBD-dosan ansluter av sig själv
-
-*OBD · nytta medel · insats M · ca 1 M tokens · förbättring*
-
-Appen ska själv koppla in OBD-dosan när den behövs, till exempel när en
-körning startar eller dosan får ström vid tändningen, utan att föraren trycker
-på OBD-knappen. Dosan som användes senast ska kommas ihåg och anslutas
-automatiskt. I dag ansluter `js/obd.js` först när föraren valt dosan, och
-försöker sedan igen (`retryTimer`) bara så länge `wanted` är satt. Web
-Bluetooth kräver normalt en knapptryckning första gången, men en redan
-godkänd dosa kan nås via `navigator.bluetooth.getDevices()`.
-
-**Anmärkning.** Inställningen *Anslut automatiskt när körningen startar* (README, OBD-dosa) använder redan `getDevices()` vid Starta. Det som saknas är att ansluta utan att körningen startar, och att märka när dosan får ström. Svårt att testa utan dosa, så det tar extra omgångar.
 
 <a id="ui-39"></a>
 ### 41. UI-39 Gör ljudet pålitligt och låt släpp-signalen gå före andra meddelanden
@@ -236,3 +220,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-34b Gemensam CSS för rader och val (.list-row/.choice) och resterande listrader
 - UI-35 Samla färger, textstorlekar och mått i tokens, även i canvas
 - UI-36 Mina körningar på hemskärmen och loggexporten som en enkel lista
+- B-02 OBD-dosan ansluter av sig själv

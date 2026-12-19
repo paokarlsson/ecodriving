@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   responseLines, responseError, pidBytes, supportedFrom, decodePid, PedalTracker,
   fuelRate, ElmSession, ObdPoller, engineBraking, decodeOther, pidName, CruiseDetector,
+  shouldAutoConnect, retryDelay, ObdLink,
 } from '../js/obd.js';
 import { DriveEngine } from '../js/drive.js';
 import { buildRoute } from '../js/route.js';
@@ -263,4 +264,153 @@ test('värden som slutat svara prövas igen efter en stund', async () => {
   await poller.readOther(now + 31000);
   assert.equal(poller.nextOther(now + 61000 + 1000), null, 'nästa väntan är längre');
   assert.equal(poller.nextOther(now + 31000 + 60000), 0x07);
+});
+
+// ---------- B-02: ansluter av sig själv ----------
+
+test('shouldAutoConnect: bara med sparad dosa, getDevices, synlig app och utan pågående försök', () => {
+  const ok = { saved: { id: 'x', auto: true }, ble: true, getDevices: true, state: 'off', visible: true };
+  assert.equal(shouldAutoConnect(ok), true);
+  assert.equal(shouldAutoConnect({ ...ok, saved: { id: 'x', auto: false } }), false);
+  assert.equal(shouldAutoConnect({ ...ok, saved: { id: 'x', auto: true, manualOff: true } }), false);
+  assert.equal(shouldAutoConnect({ ...ok, saved: { auto: true } }), false);
+  assert.equal(shouldAutoConnect({ ...ok, saved: null }), false);
+  assert.equal(shouldAutoConnect({ ...ok, ble: false }), false);
+  assert.equal(shouldAutoConnect({ ...ok, getDevices: false }), false);
+  for (const state of ['connected', 'lost', 'connecting', 'testing']) assert.equal(shouldAutoConnect({ ...ok, state }), false, state);
+  assert.equal(shouldAutoConnect({ ...ok, visible: false }), false);
+  assert.equal(shouldAutoConnect({ ...ok, sim: true }), false);
+});
+
+test('retryDelay: 2, 4, 8, sedan var 10:e s', () => {
+  assert.deepEqual([0, 1, 2, 3, 10].map(retryDelay), [2000, 4000, 8000, 10000, 10000]);
+});
+
+function fakeDevice(watch = () => Promise.resolve()) {
+  const ls = {};
+  return {
+    ls,
+    addEventListener(t, f) { (ls[t] ||= []).push(f); },
+    removeEventListener(t, f) { ls[t] = (ls[t] || []).filter(g => g !== f); },
+    emit(t) { for (const f of [...(ls[t] || [])]) f(); },
+    watchAdvertisements: watch,
+  };
+}
+
+test('ObdLink.watchPower: en annons när dosan är tappad ansluter direkt', () => {
+  const dev = fakeDevice();
+  const link = new ObdLink();
+  let calls = 0;
+  link.device = dev; link.wanted = true; link.state = 'lost'; link.retry = 3;
+  link.open = () => { calls++; return Promise.resolve(); };
+  link.watchPower();
+  link.watchPower(); // en lyssnare, inte två
+  assert.equal(dev.ls.advertisementreceived.length, 1);
+  dev.emit('advertisementreceived');
+  assert.equal(calls, 1);
+  assert.equal(link.retry, 0);
+  link.state = 'connecting';
+  dev.emit('advertisementreceived');
+  assert.equal(calls, 1);
+  const ac = link.adAbort;
+  link.unwatchPower();
+  assert.equal(ac.signal.aborted, true);
+  assert.equal(dev.ls.advertisementreceived.length, 0);
+  assert.equal(link.adAbort, null);
+});
+
+test('ObdLink.watchPower: annons under pågående anslutning ignoreras', () => {
+  const dev = fakeDevice();
+  const link = new ObdLink();
+  let calls = 0;
+  link.device = dev; link.wanted = true; link.state = 'connecting';
+  link.open = () => { calls++; return Promise.resolve(); };
+  link.watchPower();
+  dev.emit('advertisementreceived');
+  assert.equal(calls, 0);
+  link.unwatchPower();
+});
+
+test('ObdLink.watchPower: utan eller med avvisat watchAdvertisements gäller de vanliga försöken', async () => {
+  const link = new ObdLink();
+  link.device = { addEventListener() {}, removeEventListener() {} };
+  assert.doesNotThrow(() => link.watchPower());
+  assert.equal(link.adAbort, null);
+  const dev = fakeDevice(() => Promise.reject(new Error('stöds inte')));
+  link.device = dev;
+  link.watchPower();
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(link.adAbort, null);
+  assert.equal(dev.ls.advertisementreceived.length, 0);
+  link.disconnect();
+});
+
+test('ObdLink: annonser under ett pågående försök startar inget nytt (riktiga open)', async () => {
+  const dev = fakeDevice();
+  let n = 0;
+  dev.gatt = { connect: () => (++n === 1 ? Promise.reject(new Error('Bluetooth Device is no longer in range.')) : new Promise(() => {})) };
+  const link = new ObdLink();
+  await link.connect(dev).catch(() => {});
+  assert.equal(link.state, 'lost');
+  assert.equal(link.wasConnected, false);
+  assert.equal(n, 1);
+  dev.emit('advertisementreceived'); // direkt efter misslyckat försök: väntar retryDelay(0)
+  assert.equal(n, 1);
+  link.openedAt = 0;
+  dev.emit('advertisementreceived');
+  dev.emit('advertisementreceived');
+  dev.emit('advertisementreceived');
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(n, 2);
+  assert.ok(link.opening);
+  link.disconnect();
+});
+
+/** En BLE-dosa med GATT runt fakeElm, så att det riktiga bleTransport och init körs. */
+function gattDevice(elm = fakeElm()) {
+  const dev = fakeDevice();
+  const ch = {
+    properties: { notify: true, write: true },
+    ls: [],
+    addEventListener(t, f) { this.ls.push(f); },
+    async startNotifications() {},
+    buf: '',
+    async writeValue(bytes) {
+      this.buf += new TextDecoder().decode(bytes);
+      if (!this.buf.includes('\r')) return;
+      const cmd = this.buf; this.buf = '';
+      await elm.write(cmd);
+    },
+  };
+  elm.onText(text => { const value = new TextEncoder().encode(text); for (const f of ch.ls) f({ target: { value } }); });
+  dev.disconnects = 0;
+  dev.gatt = {
+    connected: false,
+    async connect() { this.connected = true; return { getPrimaryServices: async () => [{ uuid: 'fff0', getCharacteristics: async () => [ch] }] }; },
+    disconnect() { this.connected = false; dev.disconnects++; },
+  };
+  return dev;
+}
+
+test('ObdLink: kopplas dosan från under ett pågående försök släpps den i stället för att börja läsa', async () => {
+  const dev = gattDevice();
+  const states = [];
+  const link = new ObdLink({ onState: s => states.push(s) });
+  const p = link.connect(dev);
+  link.disconnect(); // t.ex. appen hamnar i bakgrunden medan dosan startas
+  await p;
+  const seen = { state: link.state, poller: link.poller, was: link.wasConnected, gatt: dev.gatt.connected };
+  link.disconnect(); // stoppar en lässlinga som ändå startat, så att ett fel inte hänger testet
+  assert.deepEqual(seen, { state: 'off', poller: null, was: false, gatt: false });
+  assert.ok(!states.includes('connected'));
+});
+
+test('ObdLink: utan frånkoppling ansluter samma låtsasdosa som vanligt', async () => {
+  const dev = gattDevice();
+  const link = new ObdLink();
+  await link.connect(dev);
+  const seen = { state: link.state, was: link.wasConnected };
+  link.disconnect();
+  assert.deepEqual(seen, { state: 'connected', was: true });
+  assert.equal(link.state, 'off');
 });
