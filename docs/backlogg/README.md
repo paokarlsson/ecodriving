@@ -1,5 +1,7 @@
 # Backlogg: gränssnittet
 
+> Den gemensamma listan, sorterad efter nytta och insats och med tokenförbrukning, är [docs/BACKLOG.md](../BACKLOG.md). Den här filen är underlaget från granskningen, med bevis och rättelser för varje UI-punkt. Prioritetsordningen nedan är granskningens egen och gäller inte längre.
+
 Sammanställd 2026-12-18 ur en granskning av appen i mobilstorlek (390×844, ljust och mörkt tema, liggande 844×390). Sju granskare tittade från olika håll: körvyn i bil, flödena före och efter körningen, inställningarna, visuell design, tillgänglighet, återkoppling och koden bakom gränssnittet. Punkterna slogs ihop och prioriterades, och sedan kontrollerade två granskare varje punkt mot koden och skärmbilderna. Ingen punkt föll bort vid kontrollen, men 14 fick rättelser. Rättelserna står under *Vid kontroll*.
 
 Skärmbilderna som punkterna hänvisar till ligger i [`bilder/`](bilder/). Rad- och filhänvisningar gäller koden vid commit `4565e9e`.
