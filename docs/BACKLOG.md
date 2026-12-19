@@ -29,7 +29,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 45 | [B-04](#b-04) Graf: hastighet mot momentan bränsleförbrukning | Statistik | medel | M | 1,25 M | ny funktion |
 | 46 | [UI-37](#ui-37) Ge ruttöversikten en riktig karta med begripliga markörer | Ruttöversikt | medel | L | 2,5 M | omtag |
 | 47 | [UI-43](#ui-43) Gör texten skalbar utanför körvyn och testa körvyn med 150–200 % systemtext | Genomgående | medel | L | 2 M | teknisk skuld |
 | 48 | [UI-40](#ui-40) Rätta inaktuella texter om rullprov och visa inlärningen | Inställningar | låg | S | 0,2 M | bugg |
@@ -38,22 +37,7 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 | 52 | [UI-44b](#ui-44b) Förhämta rutten för favoriterna när positionen är känd | Hem | låg | S | 0,2 M | förbättring |
 
-**Summa:** ca 9,6 M tokens för de 8 punkter som är kvar, med Ultracode: 5,75 M för medel nytta, 3,85 M för låg nytta.
-
-## Nytta medel, insats M
-
-<a id="b-04"></a>
-### 45. B-04 Graf: hastighet mot momentan bränsleförbrukning
-
-*Statistik · nytta medel · insats M · ca 1,25 M tokens · ny funktion*
-
-Rita en graf med hastighet (km/h) på ena axeln och momentan
-bränsleförbrukning (l/100 km eller l/h) på den andra. Kurvan beräknas ur alla
-sparade körningar tillsammans, inte bara den senaste, och blir bättre ju mer
-föraren kör. Data finns i körloggarna (OBD-bränsleflöde) och
-bränslemodellen (`js/fuelmodel.js`).
-
-**Anmärkning.** Passar i *Mina körningar* (UI-36). Analysverktyget har redan `steady` (förbrukning per fart på plan väg) att jämföra mot.
+**Summa:** ca 8,35 M tokens för de 7 punkter som är kvar, med Ultracode: 4,5 M för medel nytta, 3,85 M för låg nytta.
 
 ## Nytta medel, insats L
 
@@ -188,3 +172,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - B-03 Visa alla repliker som läses upp
 - UI-41 Ruttöversikten i två kolumner i liggande läge
 - UI-44 Favoriter och senaste: korta namn, ikon, avstånd, stjärna och Ångra (förhämtning av rutt för favoriter flyttad till UI-44b)
+- B-04 Graf: hastighet mot momentan bränsleförbrukning

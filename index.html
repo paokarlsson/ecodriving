@@ -596,6 +596,11 @@
   <section class="screen" id="logs" hidden>
     <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Mina körningar</h1></header>
     <div class="content">
+      <div class="card fuel-curve" id="logs-fuel-card" hidden>
+        <h2>Förbrukning efter fart</h2>
+        <canvas id="logs-fuel-canvas" role="img" aria-label=""></canvas>
+        <p class="hint" id="logs-fuel-note"></p>
+      </div>
       <p class="hint">Tryck på en körning för att se den, skicka den till utvecklaren eller radera den. JSON finns under För utvecklare.</p>
       <ul class="list logs" id="logs-list"></ul>
       <div class="card" id="logs-text-card" hidden>

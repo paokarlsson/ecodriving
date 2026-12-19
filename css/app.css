@@ -913,6 +913,10 @@ button.obd-cell {
 .list.logs .list-row { flex-wrap: wrap; padding: 12px 0; gap: 8px; }
 .list.logs .list-row:not(.empty) > .pick { padding: 0; cursor: default; font-family: var(--display); font-weight: 500; }
 .list.logs .pick .meta { font-family: var(--text); font-weight: 400; font-variant-numeric: tabular-nums; }
+/* B-04: förbrukning efter fart */
+.fuel-curve canvas { display: block; width: 100%; height: 200px; }
+.fuel-curve canvas[hidden] { display: none; }
+@media (orientation: landscape) and (max-height: 450px) { .fuel-curve canvas { height: 160px; } }
 .log-btns { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
 .rec-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--release); animation: recblink 1.2s ease-in-out infinite; }
 .rec-dot.small { display: inline-block; width: 9px; height: 9px; margin-right: 5px; vertical-align: 1px; }
