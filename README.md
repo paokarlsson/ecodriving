@@ -247,7 +247,7 @@ En rullning börjar när gasen släpps över 20 km/h och slutar när gasen tryck
 
 ## Utveckling
 
-Ingen byggprocess – rena ES-moduler.
+Ingen byggprocess – rena ES-moduler. Önskemål som väntar finns i [docs/BACKLOG.md](docs/BACKLOG.md).
 
 ```sh
 npm test          # enhetstester (node --test)
