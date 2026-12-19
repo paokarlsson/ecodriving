@@ -156,6 +156,16 @@ test('instruktionen anpassar sig till utrymmet', () => {
   assert.equal(instrSize('block', 84).num, 28);
 });
 
+test('UI-24: ringen i liggande vänsterkolumn blir cirka 340 px', () => {
+  // 844x390: kolumnen ca 386 px bred och ca 358 px hög
+  const sz = instrSize('ring', 358, { width: 386 });
+  assert.equal(sz.compact, false);
+  assert.equal(sz.d, 350);
+  assert.equal(bigLayout(358, { focus: false, width: 386 }), 'ring');
+  // smal liggande (640x360): bredden styr
+  assert.equal(instrSize('ring', 328, { width: 290 }).d, 290);
+});
+
 test('mål framåt och tidslinje', () => {
   const targets = [{ s: 100 }, { s: 900 }, { s: 1500 }, { s: 2600 }, { s: 4800 }, { s: 9000 }];
   const u = upcoming(targets, 120);

@@ -634,6 +634,39 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 #drive.focus .instr-dots { display: none; }
 #drive.focus #d-ringwrap:not([hidden]) ~ .ring-speed { display: flex; }
 #drive.focus.ring-focus .drive-top > .speed-now { visibility: hidden; }
+/* UI-24: liggande telefon (bilhållare). Instruktionen i vänster kolumn i full höjd,
+   fart, skyltar, knappar, delar och fotrad i höger kolumn. Helskärm och pennläget
+   behåller sin egen layout. */
+@media (orientation: landscape) and (max-height: 500px) {
+  #drive:not(.focus):not(.editing) {
+    max-width: none; margin: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: repeat(12, auto) 1fr;
+    grid-auto-flow: row;
+    /* Tomma rader får inget mellanrum: avståndet i högerkolumnen ges med marginal */
+    column-gap: 24px; row-gap: 0;
+    align-content: stretch;
+    padding-left: calc(24px + env(safe-area-inset-left));
+    padding-right: calc(24px + env(safe-area-inset-right));
+  }
+  #drive:not(.focus):not(.editing) > * { grid-column: 2; min-width: 0; margin-bottom: 12px; }
+  /* contain: size, så att ringens egen höjd inte gör raderna högre än skärmen */
+  #drive:not(.focus):not(.editing) > .instr { grid-column: 1; grid-row: 1 / -1; align-self: stretch; min-height: 0; contain: size; margin-bottom: 0; }
+  #drive:not(.focus):not(.editing) > .drive-foot { grid-row: -2; align-self: end; margin-bottom: 0; }
+  #drive:not(.focus):not(.editing) > .instr-dots { justify-self: center; margin: 0 0 12px; }
+  #drive:not(.focus):not(.editing) .preview-note { margin: 0; }
+  /* Högerkolumnen är ca 380 px: toppraden som på smal telefon (fart | knappar, skyltar under) */
+  #drive:not(.focus):not(.editing) .drive-top { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "speed btns" "signs signs"; row-gap: 8px; }
+  #drive:not(.focus):not(.editing) .signs { min-height: 44px; }
+}
+/* UI-24, smal liggande skärm (640×360): halva bredden (ca 285 px) lämnar bara ca 76 px
+   åt farten bredvid knapparna (200 px), så att "km/h" klipptes. Högerkolumnen får minst
+   330 px och farten mindre text, så att även "120 km/h" får plats. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 700px) {
+  #drive:not(.focus):not(.editing) { grid-template-columns: minmax(0, 1fr) minmax(330px, 1fr); }
+  #drive:not(.focus):not(.editing):not(.small-speed) .drive-top > .speed-now { font-size: 34px; line-height: 38px; }
+}
 .instr-map { align-self: stretch; flex: 1; min-height: 0; position: relative; border-radius: var(--r-md); overflow: hidden; background: var(--surface); }
 .instr-map .drive-map { position: absolute; inset: 0; width: 100%; height: 100%; }
 .map-card { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 1; border-radius: var(--r-md); padding: 16px; display: flex; flex-direction: column; gap: 2px; background: var(--bg); }

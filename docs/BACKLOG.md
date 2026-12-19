@@ -30,7 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 28 | [UI-24](#ui-24) Ge körvyn en egen layout för liggande telefon | Körvyn | hög | L | 2,5 M | omtag |
 | 29 | [UI-33](#ui-33) Dela upp js/app.js per skärm och ta bort sidoeffekter vid import | Kod | hög | L | 3 M | teknisk skuld |
 | 31 | [UI-26](#ui-26) Gör siffrorna och grafen i ruttöversikten begripliga | Ruttöversikt | medel | S | 0,3 M | förbättring |
 | 32 | [UI-31](#ui-31) Låt förhandsvisningen visa Värden som de blir utan OBD-dosa | Körvyn-anpassning | medel | S | 0,2 M | bugg |
@@ -57,17 +56,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 **Summa:** ca 28,6 M tokens för de 26 punkter som är kvar, med Ultracode: 9,5 M för hög nytta, 15,45 M för medel och 3,65 M för låg.
 
 ## Nytta hög, insats M
-
-<a id="ui-24"></a>
-### 28. UI-24 Ge körvyn en egen layout för liggande telefon
-
-*Körvyn · nytta hög · insats L · ca 2,5 M tokens · omtag*
-
-**Problem.** Det finns inga orienteringsregler, och .screen har max-width 560 px. På 844×390 hamnar körvyn i en mittspalt: ringen blir cirka 115 px och mindre än farten, och nästan halva bredden är tom. Släppljusets lampor klipps, fartmätarens text går omlott och rullkurvan trycks ihop till ett streck. Många bilhållare sitter liggande.
-
-**Förslag.** @media (orientation: landscape) and (max-height: 500px) för #drive: ingen max-width och två kolumner. Instruktionen tar ena halvan i full höjd (ring cirka 330 px), och fart, skyltar, knappar och moduler ligger i den andra. instrSize får både bredd och höjd, och släppljuset görs om efter höjden. Snabbfix tills dess: gå automatiskt till helskärm i liggande läge.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-24)
 
 <a id="ui-33"></a>
 ### 29. UI-33 Dela upp js/app.js per skärm och ta bort sidoeffekter vid import
@@ -362,3 +350,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-49 Knappen 'Kör tillbaka' i sammanfattningen
 - UI-29 Dela upp Inställningar i en kort huvudsida, undersidor och Avancerat
 - UI-30 En redigerare för körvyn, i den riktiga förhandsvisningen och med bilder på visningarna
+- UI-24 Ge körvyn en egen layout för liggande telefon
