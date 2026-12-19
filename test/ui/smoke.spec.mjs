@@ -114,6 +114,41 @@ describe('UI-röktester', () => {
     await ctx.close();
   });
 
+  // UI-43: Inställningarna vid stor text: inga överlapp och inget sidledsöverflöde
+  for (const pct of [150, 200]) {
+    it(`Inställningarna vid ${pct} % text (360×780)`, async () => {
+      const { ctx, page, errors } = await newPage(browser, { w: 360, h: 780 });
+      await page.goto(BASE);
+      await waitScreen(page, 'home');
+      await page.click('#open-settings');
+      await waitScreen(page, 'settings');
+      await page.addStyleTag({ content: `html{font-size:${pct}%}` });
+      await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+      await page.waitForTimeout(200);
+      const m = await page.evaluate(() => {
+        const de = document.documentElement, th = document.getElementById('set-theme'), h1 = document.querySelector('#settings .bar h1');
+        return {
+          page: [de.scrollWidth, de.clientWidth],
+          theme: th ? [th.scrollWidth, th.clientWidth, th.getBoundingClientRect().right] : null,
+          h1: h1 ? [h1.scrollWidth, h1.clientWidth] : null,
+          overlap: [...document.querySelectorAll('#settings .row-item')].filter(r => {
+            const b = r.querySelector('b'), s = r.querySelector('small');
+            return b && s && b.offsetParent && s.offsetParent && b.getBoundingClientRect().bottom > s.getBoundingClientRect().top + 1;
+          }).map(r => r.querySelector('b').textContent),
+          // långa ord ('Säkerhetsinformation') bryts i stället för att gå in under pilen
+          titleClip: [...document.querySelectorAll('#settings .row-item b')].filter(b => b.offsetParent && b.scrollWidth > b.clientWidth + 1).map(b => b.textContent),
+        };
+      });
+      assert.ok(m.page[0] <= m.page[1], `inget sidledsöverflöde ${m.page}`);
+      if (m.theme) assert.ok(m.theme[0] <= m.theme[1] && m.theme[2] <= 360, `temaväljaren ryms ${m.theme}`);
+      if (m.h1) assert.ok(m.h1[0] <= m.h1[1], `rubriken ryms ${m.h1}`);
+      assert.deepEqual(m.overlap, [], 'titel och undertext överlappar inte');
+      assert.deepEqual(m.titleClip, [], 'radernas titlar ryms');
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    });
+  }
+
   it('alla visningar och lägen visas utan sidfel', async () => {
     const { ctx, page, errors } = await newPage(browser);
     await page.goto(BASE + '?demo=drive&mode=approach&instr=ring');
@@ -205,9 +240,10 @@ describe('UI-röktester', () => {
     });
   }
 
-  // UI-43: stor text (200 %): ✕ inom skärmen, skylten och blockets siffra klipps inte, inget sidledsöverflöde
+  // UI-43: stor text (200 %): ✕ inom skärmen, skylten och blockets siffra klipps inte, inget sidledsöverflöde,
+  // farten krockar inte med knapparna, Värden-etiketterna och kortets rubrik klipps inte, kartan behåller höjden
   for (const [w, h] of [[360, 780], [390, 844]]) {
-    for (const instr of ['ring', 'block', 'karta']) {
+    for (const instr of ['ring', 'block', 'karta', 'tidslinje', 'matare']) {
       for (const mode of ['approach', 'coasting']) {
         it(`körvyn vid 200 % text: ${instr} ${mode} (${w}x${h})`, async () => {
           const { ctx, page, errors } = await newPage(browser, { w, h });
@@ -234,8 +270,38 @@ describe('UI-röktester', () => {
                 return r.left >= c.left - 1 && r.right <= c.right + 1 && r.bottom <= c.bottom + 1 && r.right <= innerWidth;
               })() : true,
               next: (() => { const t = document.getElementById('d-nextt'); return t && t.offsetParent && t.textContent ? [t.scrollWidth, t.clientWidth] : null; })(),
+              speedHit: (() => {
+                const a = document.querySelector('#drive .speed-now'), b = document.querySelector('#drive .drive-btns');
+                if (!a || !b || !a.offsetParent || !b.offsetParent) return false;
+                const r = a.getBoundingClientRect(), q = b.getBoundingClientRect();
+                return r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom;
+              })(),
+              obdClip: [...document.querySelectorAll('#drive .obd-cell > span')].filter(e => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent),
+              obdHit: (() => {
+                const bs = [...document.querySelectorAll('#drive .obd-cell > b')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect());
+                for (let i = 1; i < bs.length; i++) {
+                  const r = bs[i - 1], q = bs[i];
+                  if (r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom) return true;
+                }
+                return false;
+              })(),
+              // den synliga kartan: canvasens höjd ovanför kartkortet
+              mapH: (() => {
+                const e = document.querySelector('#d-mapwrap .drive-map'), c = document.querySelector('#d-mapwrap .map-card');
+                if (!e || !e.offsetParent) return null;
+                const r = e.getBoundingClientRect();
+                return Math.min(r.bottom, c && c.offsetParent ? c.getBoundingClientRect().top : r.bottom) - r.top;
+              })(),
+              foot: (() => { const f = document.querySelector('#drive .drive-foot'); if (!f || !f.offsetParent) return null; const r = f.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })(),
+              headClip: [...document.querySelectorAll('#drive :is(.blk-head, .map-head, .tl-head)')].filter(e => e.offsetParent && e.textContent && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent),
             };
           });
+          assert.ok(!m.speedHit, 'farten krockar inte med knapparna');
+          assert.deepEqual(m.obdClip, [], 'Värden-etiketterna klipps inte');
+          assert.ok(!m.obdHit, 'Värden-rutornas värden överlappar inte');
+          if (instr === 'karta' && m.mapH != null) assert.ok(m.mapH >= 100, `synliga kartan är ${m.mapH} px hög`);
+          if (m.foot) assert.ok(rectInside(m.foot, w, h), `foten ${JSON.stringify(m.foot)} inom ${w}x${h}`);
+          assert.deepEqual(m.headClip, [], 'kortets rubrik klipps inte');
           assert.ok(m.page[0] <= m.page[1], `inget sidledsöverflöde ${m.page}`);
           if (m.sign) assert.ok(m.sign[0] <= m.sign[1], `gränsskylten klipps inte ${m.sign}`);
           if (m.bnum) assert.ok(m.bnum[0] <= m.bnum[1] + 1, `blockets siffra ryms ${m.bnum}`);
@@ -246,6 +312,45 @@ describe('UI-röktester', () => {
           await ctx.close();
         });
       }
+    }
+  }
+
+  // UI-43: stående vid 150 % text: vyn skrollar inte och foten med resmålet syns
+  for (const [w, h] of [[360, 780], [390, 844]]) {
+    it(`körvyn vid 150 % text: foten syns (${w}x${h})`, async () => {
+      const { ctx, page, errors } = await newPage(browser, { w, h });
+      for (const instr of ['ring', 'block', 'karta', 'tidslinje', 'matare']) {
+        await page.goto(BASE + `?demo=drive&mode=approach&instr=${instr}`);
+        await page.addStyleTag({ content: 'html{font-size:150%}' });
+        await waitScreen(page, 'drive');
+        await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+        await page.waitForTimeout(250);
+        const foot = await page.locator('#drive .drive-foot').boundingBox();
+        assert.ok(foot && rectInside(foot, w, h), `${instr}: foten ${JSON.stringify(foot)} inom ${w}x${h}`);
+      }
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    });
+  }
+
+  // UI-43: liggande telefon vid 150 och 200 % text: foten och ✕ syns
+  for (const pct of [150, 200]) {
+    for (const instr of ['ring', 'block', 'karta', 'tidslinje', 'matare']) {
+      it(`liggande 844x390 vid ${pct} % text: foten syns (${instr}, approach)`, async () => {
+        const [w, h] = [844, 390];
+        const { ctx, page, errors } = await newPage(browser, { w, h });
+        await page.goto(BASE + `?demo=drive&mode=approach&instr=${instr}`);
+        await page.addStyleTag({ content: `html{font-size:${pct}%}` });
+        await waitScreen(page, 'drive');
+        await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+        await page.waitForTimeout(300);
+        const foot = await page.locator('#drive .drive-foot').boundingBox();
+        assert.ok(foot && rectInside(foot, w, h), `foten ${JSON.stringify(foot)} inom ${w}x${h}`);
+        const stop = await page.locator('#d-stop').boundingBox();
+        assert.ok(rectInside(stop, w, h), `#d-stop ${JSON.stringify(stop)} inom ${w}x${h}`);
+        assert.deepEqual(errors, []);
+        await ctx.close();
+      });
     }
   }
 

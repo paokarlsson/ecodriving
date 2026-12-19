@@ -29,32 +29,15 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 47 | [UI-43](#ui-43) Gör texten skalbar utanför körvyn och testa körvyn med 150–200 % systemtext | Genomgående | medel | M | 1 M | teknisk skuld |
 | 48 | [UI-40](#ui-40) Rätta inaktuella texter om rullprov och visa inlärningen | Inställningar | låg | S | 0,2 M | bugg |
 | 49 | [UI-42](#ui-42) Skärmläsare och rörelse: aria-live vid lägesbyte och reduced-motion i släppljuset | Körvyn | låg | S | 0,25 M | förbättring |
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 | 52 | [UI-44b](#ui-44b) Förhämta rutten för favoriterna när positionen är känd | Hem | låg | S | 0,2 M | förbättring |
 | 53 | [UI-37b](#ui-37b) Fler gator i ruttöversiktens bakgrund | Ruttöversikt | låg | S | 0,3 M | förbättring |
+| 54 | [UI-43b](#ui-43b) Finputs av körvyn vid stor systemtext | Körvyn | låg | S | 0,25 M | förbättring |
 
-**Summa:** ca 5,15 M tokens för de 7 punkter som är kvar, med Ultracode: 1 M för medel nytta, 4,15 M för låg nytta.
-
-## Nytta medel, insats M
-
-<a id="ui-43"></a>
-### 47. UI-43 Gör texten skalbar utanför körvyn och testa körvyn med 150–200 % systemtext
-
-*Genomgående · nytta medel · insats M · ca 1 M tokens · teknisk skuld*
-
-**Gjort hittills.** -apple-system-body bakom @supports, text i rem via typskalan (UI-35), gränsskylten växer i em (64 px vid 150 %, 85 px vid 200 %), foten och resmålet bryts på högst två rader, blocksiffran krymps så att den ryms (fitBlockNum), kortet för nästa mål bryts på ordgräns med avståndet på egen rad, Rullar-kortets '→ 50 km/h' stannar i kortet, kartans text och symboler skalas med rotens storlek (scaledFont), skärmbilder vid 130/150/200 % i tools/shots.mjs och röktester vid 200 % för ring, block och karta.
-
-**Kvar.** Inställningarna vid 150–200 %: radernas titel och undertext överlappar, temaväljaren och rubriken i listen flödar över i sidled. I körvyn vid 200 % (360 px): farten '70 km/h' hamnar under verktygsknapparna i karta, Värden-rutorna visar 'SN…'/'LU…' och '54 km/h' går in i '12:40', Rullar-kortets rubrik klipps med …, kartan i karta-vyn trycks ihop till nästan ingenting, och i liggande läge hamnar foten under skärmen vid 150–200 %. Röktesterna vid 200 % saknar tidslinje och mätare.
-
-**Problem.** All text är satt i px, så appen följer inte Dynamisk text på iPhone. På Android vid 150 % bryts körvyn: '70' går utanför gränsskylten och nästa mål och foten kapas. Canvastexten skalas aldrig.
-
-**Förslag (kvar).** Låt inställningsraderna och temaväljaren bryta rad och växa i höjd vid stor text. Ge fartraden i körvyn plats under knapparna (eller flytta ned den) och låt Värden-rutorna gå till två rader eller färre kolumner vid stor text. Ge liggande läge en layout där foten ryms. Utöka röktesterna vid 200 % med tidslinje, mätare och inställningarna.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-43)
+**Summa:** ca 4,4 M tokens för de 7 punkter som är kvar, med Ultracode: 4,4 M för låg nytta.
 
 ## Nytta låg, insats S
 
@@ -112,6 +95,17 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-44)
 **Förslag.** Hämta alla körbara vägar (DRIVABLE, som `networkQuery` gör) i ruttens celler, gärna med lite större marginal, från samma Overpass-tjänst och med samma cache. Ingen ny kartleverantör. Håll svaret litet (bara geometri, namn och vägklass för vägar utan gräns).
 
 Bevis: [backlogg/README.md](backlogg/README.md#ui-37)
+
+<a id="ui-43b"></a>
+### 54. UI-43b Finputs av körvyn vid stor systemtext
+
+*Körvyn · nytta låg · insats S · ca 0,25 M tokens · förbättring*
+
+**Problem.** Rest från UI-43. Ringens undertext 'Sänkt gräns · 50 km/h' bryts på flera rader vid 200 % (360 px). Vid 150 % i 360×780 syns bara ca 70 px karta ovanför kartkortet när Värden visas. Vid 200 % i stående läge döljs Värden (snitt, tid, lutning) helt för att foten ska rymmas.
+
+**Förslag.** Korta ringens undertext vid `data-text="xl"` (t.ex. bara '→ 50 km/h'), gör kartkortet tätare vid 150 %, och visa Värden vid 200 % som en enda rad med två värden i stället för att dölja dem, om föraren vill ha dem kvar (beslut: är färre värden vid stor text bättre för en förare som behöver stor text?).
+
+Bevis: [backlogg/README.md](backlogg/README.md#ui-43)
 
 ## Nytta låg, insats L
 
@@ -178,3 +172,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-44 Favoriter och senaste: korta namn, ikon, avstånd, stjärna och Ångra (förhämtning av rutt för favoriter flyttad till UI-44b)
 - B-04 Graf: hastighet mot momentan bränsleförbrukning
 - UI-37 Ruttöversikten: begripliga markörer (A, flagga, skyltformer, kurvetiketter, trafikljus) och dämpad vägbakgrund med zoom och panorering (fler gator flyttat till UI-37b)
+- UI-43 Texten följer telefonens textstorlek i hela appen och körvyn klarar 150–200 % (data-text-nivåer, egen rad för knapparna, foten syns, kartan under kortet, röktester vid 150/200 %; finputs i UI-43b)

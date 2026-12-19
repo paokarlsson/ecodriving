@@ -18,6 +18,7 @@ import { engineBraking } from '../obd.js';
 import { driveState } from '../drivestate.js';
 import { updateDriveLocks, renderEditUi } from './edit.js';   // edit.js har inga sidoeffekter och importerar inte render.js
 import { tok } from '../theme.js';
+import { applyTextTier } from '../ui/textscale.js';
 
 let ctx = null;
 let driveSession = null, driveUi = null;   // UI-33: körningens och körvyns tillstånd i app.js; byts aldrig ut
@@ -443,6 +444,7 @@ function drawGrade(view) {
 /** Instruktionens storlek efter utrymmet som blir kvar. */
 export function sizeInstr() {
   if (!ctx) return;
+  applyTextTier();
   const box = $('d-instr');
   if (!box || $('drive').hidden) return;
   const kind = driveUi.view?.instr || 'ring';

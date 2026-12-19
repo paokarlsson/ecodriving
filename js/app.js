@@ -38,6 +38,7 @@ import { newAnonId } from './anonid.js';
 import { parseDemoParams } from './demohook.js';
 import { addSpoken, spokenAt, flushPendingSpoken } from './speechlog.js';
 import { choiceGroup, listRow } from './ui/components.js';
+import { applyTextTier } from './ui/textscale.js';
 import { targetKmh } from './drive/instruction.js';
 import { instrPart, partVisibility, miniMapOn } from './drive/parts.js';
 import { RealCar, seededRandom } from './sim.js';
@@ -1528,7 +1529,10 @@ for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) {
 }
 $('d-stop').addEventListener('contextmenu', e => e.preventDefault());
 $('d-stop').addEventListener('click', e => { if (e.detail === 0) endDrive(); });
+// UI-43: data-text på <html> vid stor text (körvyns regler i css/app.css)
+applyTextTier();
 window.addEventListener('resize', () => {
+  applyTextTier();
   if (!overviewScreen.redrawMap()) summaryScreen.redrawMap();
   logsScreen.redraw();
 });
