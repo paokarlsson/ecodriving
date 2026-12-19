@@ -689,23 +689,29 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .drive-foot span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drive-foot span:last-child { font: 500 16px var(--display); color: var(--fg); white-space: nowrap; }
 
-/* Redigera körvyn (pennan): delarna får streckad ram och knappar för att
-   byta och ta bort; rutorna går att trycka på; Lägg till listar resten. */
+/* Redigera körvyn (pennan, UI-30): delarna får streckad ram med en rubrikrad
+   (namn, Byt, ×) inuti; rutorna går att trycka på; panelen Delar listar alla delar. */
 .drive.editing .instr, .drive.editing .mod:not([hidden]) { position: relative; outline: 1.5px dashed var(--accent); outline-offset: 4px; border-radius: var(--r-md); }
 /* Under redigeringen får körvyn bli längre än skärmen och skrolla, så att
    instruktionen inte trycks ihop av knapparna och Lägg till */
-#drive.editing { gap: 34px; height: auto; min-height: 100dvh; overflow: visible; }
-.drive.editing .instr { flex: none; height: 260px; }
+#drive.editing { gap: 16px; height: auto; min-height: 100dvh; overflow: visible; }
+.drive.editing .instr { flex: none; height: 304px; }  /* 260 px innehåll + rubrikraden */
 .drive.editing .mod-mini { overflow: visible; }
+/* Plats för rubrikraden överst i ramen, så att den inte täcker innehållet */
+.drive.editing .instr, .drive.editing .mod:not([hidden]) { padding-top: 44px; }
 .mod-mini .drive-map { border-radius: inherit; }
-/* Knapparna ligger ovanför delen, i mellanrummet, så att de inte täcker något */
-.ed-tools { position: absolute; top: -36px; right: -4px; z-index: 3; display: flex; gap: 8px; }
-.ed-tools button {
-  appearance: none; width: 30px; height: 30px; border-radius: 50%; padding: 0; cursor: pointer;
-  border: 0; background: var(--accent); color: var(--accent-fg); display: inline-flex; align-items: center; justify-content: center;
+/* Rubrikraden: delens namn, Byt och × (44×44 px) */
+.ed-tools {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 3; display: flex; align-items: center; gap: 4px; padding: 0 0 0 10px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent); border-radius: var(--r-md) var(--r-md) 0 0;
 }
-.ed-tools button[data-remove] { background: var(--fg); color: var(--bg); }
-.ed-tools svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ed-tools .ed-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 600; color: var(--muted); }
+.ed-tools button {
+  appearance: none; flex: none; width: 44px; height: 44px; border-radius: 50%; padding: 0; cursor: pointer;
+  border: 0; background: none; color: var(--fg); display: inline-flex; align-items: center; justify-content: center;
+}
+.ed-tools button[data-remove] { color: var(--danger, var(--fg)); }
+.ed-tools svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .ed-tools button:focus-visible, .obd-cell:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 .drive.editing .speed-now { outline: 1.5px dashed var(--accent); outline-offset: 4px; border-radius: var(--r-sm); cursor: pointer; }
 button.obd-cell {
@@ -716,8 +722,26 @@ button.obd-cell {
 .obd-row.all .ed-plus b { color: var(--accent); }
 .obd-row.all .ed-plus span { color: var(--accent); }
 .ed-add { flex: none; display: grid; gap: 8px; }
-.ed-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.ed-chips .pill { min-height: 40px; }
+.ed-chips { display: grid; gap: 0; border-radius: var(--r-md); overflow: hidden; }
+.ed-row {
+  appearance: none; display: flex; align-items: center; gap: 12px; min-height: 48px; width: 100%; padding: 0 14px;
+  border: 0; border-bottom: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; font-size: 16px; text-align: left; cursor: pointer;
+}
+.ed-row:last-child { border-bottom: 0; }
+.ed-row > span:first-child { flex: 1; }
+.ed-row b { font-weight: 500; color: var(--muted); }
+.ed-row:focus-visible, .ed-card:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+/* Brytare för på/av-delar */
+.ed-row input[role=switch] {
+  appearance: none; flex: none; position: relative; width: 44px; height: 26px; margin: 0; border-radius: 13px; cursor: pointer;
+  background: var(--line); transition: background .15s;
+}
+.ed-row input[role=switch]::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--bg); transition: transform .15s;
+}
+.ed-row input[role=switch]:checked { background: var(--accent); }
+.ed-row input[role=switch]:checked::after { transform: translateX(18px); }
+.ed-row input[role=switch]:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 .ed-none { color: var(--muted); font-size: 16px; }
 .ed-sheet {
   position: fixed; left: 0; right: 0; bottom: 0; max-width: 600px; margin: 0 auto; z-index: 5; display: grid; gap: 14px;
@@ -726,6 +750,15 @@ button.obd-cell {
 }
 .ed-sheet-head { display: flex; justify-content: space-between; align-items: center; }
 .ed-fields { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Karusellen för instruktionen: vågrätt band med snäpp; ~2 kort syns på 360 px */
+.ed-fields.carousel { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; padding-bottom: 6px; }
+.ed-card {
+  appearance: none; flex: 0 0 160px; scroll-snap-align: center; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 10px;
+  border: 1.5px solid var(--line); border-radius: var(--r-md); background: var(--bg); color: var(--fg); font: inherit; text-align: center; cursor: pointer;
+}
+.ed-card[aria-checked="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.ed-card b { font-size: 16px; }
+.ed-card small { font-size: 16px; line-height: 1.3; color: var(--muted); }
 .ed-fields .pill small { font-size: 16px; letter-spacing: .08em; opacity: .7; }
 
 /* G-plattan: färgfältet ritas i canvas (app.js drawGField), axlar och boll i SVG ovanpå. */

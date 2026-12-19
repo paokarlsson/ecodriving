@@ -305,3 +305,57 @@ test('UI-48: bigLayout väljer ring eller block efter utrymmet', () => {
   assert.equal(bigLayout(500, { focus: true, width: 390 }), 'ring');
   assert.equal(bigLayout(300, { width: 800 }), 'ring');
 });
+
+// ---------- UI-30: redigeraren i förhandsvisningen ----------
+import {
+  PART_ORDER, partOptions, isTogglePart, INSTR_HINTS, editRows,
+  VIEW_OPTIONS as VO30, DEFAULT_VIEW as DV30, EDIT_PARTS as EP30, addPart as add30, removePart as rm30,
+} from '../js/profiles.js';
+
+test('UI-30 partOptions: samma val som VIEW_OPTIONS, Av sist, standard oförändrad', () => {
+  for (const [k, l] of Object.entries(VO30)) {
+    const o = partOptions(k);
+    assert.deepEqual([...o].sort(), [...l].sort(), k);
+    if (l.includes('av')) assert.equal(o[o.length - 1], 'av', k);
+  }
+  assert.deepEqual(partOptions('hojd'), ['pa', 'av']);
+  assert.deepEqual(partOptions('nasta'), ['nasta', 'lista', 'av']);
+  assert.equal(VO30.hojd[0], 'av');
+  assert.deepEqual(partOptions('okand'), []);
+});
+
+test('UI-30 isTogglePart: bara Höjdprofil och Liten karta', () => {
+  assert.deepEqual(Object.keys(VO30).filter(isTogglePart).sort(), ['hojd', 'minikarta']);
+});
+
+test('UI-30 INSTR_HINTS: en förklaring per visning, inga extra', () => {
+  assert.deepEqual(Object.keys(INSTR_HINTS).sort(), [...VO30.instr].sort());
+  for (const k of VO30.instr) assert.ok(typeof INSTR_HINTS[k] === 'string' && INSTR_HINTS[k].length > 0, k);
+});
+
+test('UI-30 editRows: en rad per del i skärmordning, Liten karta ingår i Karta', () => {
+  const rows = editRows(DV30);
+  assert.deepEqual(rows.map(r => r.key), [...PART_ORDER]);
+  assert.equal(rows.length, 7);
+  for (const r of rows) {
+    assert.ok(r.title && r.label, r.key);
+    assert.equal(r.toggle, isTogglePart(r.key));
+    assert.equal(r.on, DV30[r.key] !== 'av');
+  }
+  assert.equal(rows.find(r => r.key === 'instr').label, 'Stor');
+  assert.equal(rows.find(r => r.key === 'minikarta').disabled, false);
+  const m = editRows({ ...DV30, instr: 'karta', minikarta: 'pa' }).find(r => r.key === 'minikarta');
+  assert.equal(m.disabled, true);
+  assert.equal(m.label, 'Ingår i kartan');
+});
+
+test('UI-30 Ångra efter ×: addPart med förra värdet ger samma vy', () => {
+  const views = [DV30, { ...DV30, nasta: 'lista', hojd: 'pa', bilvarden: 'allt', minikarta: 'pa', matdata: 'gplatta' }];
+  for (const v of views) {
+    for (const k of EP30) {
+      if (v[k] === 'av') continue;
+      assert.deepEqual(add30(rm30(v, k), k, v[k]), v, k);
+    }
+    for (const k of EP30) assert.equal(add30(v, k, 'av'), v);
+  }
+});

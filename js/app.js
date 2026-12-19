@@ -37,7 +37,8 @@ import {
   normalizeProfile, vehicleProfiles, migrateProfiles, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
   resolveTheme, describeVehicle, describeView, truckChip, instrSize, bigLayout, upcoming, nextAfter, timeline, groupMarks, placeLabels, isTruck, isVehicleKind, nextInstr, SWIPE_INSTR,
   VIEW_OPTIONS, VIEW_LABELS, VEHICLE_KINDS, VEHICLE_NAMES, DEFAULT_PROFILES, THEMES, TRUCK,
-  FIELDS, FIELD_IDS, MAX_FIELDS, normalizeFields, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
+  FIELDS, FIELD_IDS, MAX_FIELDS, normalizeFields, removePart, swapPart, addPart, setField, addField, removeField,
+  partOptions, INSTR_HINTS, editRows,
   driveLocks,
 } from './profiles.js';
 import { vehicleSummary, soundSummary, styleSummary, obdStatusSummary, curveWord, resetStyle, isStyleDefault } from './settingsummary.js';
@@ -2023,10 +2024,12 @@ function sizeInstr() {
   if (!box || $('drive').hidden) return;
   const kind = drive.view?.instr || 'ring';
   const part = instrPart(kind);
+  // UI-30: i pennläget ligger rubrikraden överst i ramen (padding-top)
+  const innerH = box.clientHeight - (parseFloat(getComputedStyle(box).paddingTop) || 0);
   if (part.size === 'stor') {
     // UI-48: Stor visar ringen, men blocket när det är lågt eller i liggande helskärm.
     // Helskärm med ringen: farten står under ringen och tar sin höjd av utrymmet
-    const avail = box.clientHeight - (drive.focus ? 54 : 0);
+    const avail = innerH - (drive.focus ? 54 : 0);
     const lay = bigLayout(avail, { focus: !!drive.focus, width: box.clientWidth });
     drive.bigLayout = lay;
     // Alltid: applyDriveView döljer d-block varje gång vyn används
@@ -2045,7 +2048,7 @@ function sizeInstr() {
         wrap.style.setProperty('--ring-note', `${Math.max(16, sz.sub)}px`);
       }
     } else {
-      const sz = instrSize('block', box.clientHeight, { truck: !!drive.truck, width: box.clientWidth });
+      const sz = instrSize('block', innerH, { truck: !!drive.truck, width: box.clientWidth });
       box.style.setProperty('--blk-num', `${sz.num}px`);
       box.style.setProperty('--blk-head', `${sz.head}px`);
       box.style.setProperty('--blk-unit', `${sz.unit}px`);
@@ -2842,7 +2845,10 @@ function renderObdDrive() {
   const arc = $('d-pedalarc');
   arc.toggleAttribute('hidden', !live || mode === 'av');
   const row = $('d-obdrow');
+  const wasHidden = row.hidden;
   row.hidden = !on;
+  // UI-30: rubrikraden (namn, ⇄, ×) följer ramens synlighet i redigeringsläget
+  if (drive.editing && wasHidden !== row.hidden) renderEditUi();
   row.classList.toggle('all', mode === 'allt');
   if (live) {
     arc.classList.toggle('released', !!s.released);
@@ -3176,15 +3182,16 @@ function setEditing(on) {
   b.setAttribute('aria-pressed', String(drive.editing));
   b.setAttribute('aria-label', drive.editing ? 'Klar med körvyn' : 'Redigera körvyn');
   if (!drive.editing) closeFieldSheet();
-  renderEditUi();
+  // Värden (#d-obdrow) visas först av renderObdDrive; rubrikraden ska följa ramens synlighet.
   renderObdDrive();
+  renderEditUi();
   requestAnimationFrame(() => {
     sizeInstr();
     if (drive.lastView) renderDrive(drive.lastView);
   });
 }
 
-/** Knapparna på delarna och listan Lägg till, efter körvyn som visas. */
+/** UI-30: rubrikraden i varje dels ram (namn, Byt, ×) och panelen Delar, efter körvyn som visas. */
 function renderEditUi() {
   document.querySelectorAll('#drive .ed-tools').forEach(el => el.remove());
   const v = drive.view;
@@ -3193,18 +3200,23 @@ function renderEditUi() {
   for (const [id, key] of EDIT_TARGETS) {
     const el = $(id);
     if (el.hidden) continue;
-    const swap = VIEW_OPTIONS[key].filter(o => o !== 'av').length > 1;
+    const swap = partOptions(key).length > 1;
     const name = partName(key);
     const tools = document.createElement('div');
     tools.className = 'ed-tools';
-    tools.innerHTML = (swap ? `<button type="button" data-swap="${key}" aria-label="Byt ${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg></button>` : '')
+    tools.innerHTML = `<span class="ed-name">${esc(VIEW_LABELS[key]?.title || name)}</span>`
+      + (swap ? `<button type="button" data-part="${key}" aria-label="Byt ${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg></button>` : '')
       + (key !== 'instr' ? `<button type="button" data-remove="${key}" aria-label="Ta bort ${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>` : '');
     el.appendChild(tools);
   }
-  const parts = addableParts(v);
-  $('d-edchips').innerHTML = parts.length
-    ? parts.map(p => `<button type="button" class="pill" data-add="${p.key}" data-val="${p.value}">+ ${esc(p.label)}</button>`).join('')
-    : '<span class="ed-none">Allt är redan med.</span>';
+  $('d-edchips').innerHTML = editRows(v).map(r => {
+    if (r.toggle) {
+      return `<label class="ed-row"><span>${esc(r.title)}</span>`
+        + (r.disabled ? `<b>${esc(r.label)}</b>` : `<input type="checkbox" role="switch" data-toggle="${r.key}"${r.on ? ' checked' : ''}>`)
+        + '</label>';
+    }
+    return `<button type="button" class="ed-row" data-part="${r.key}"><span>${esc(r.title)}</span><b>${esc(r.label)}</b><span aria-hidden="true">›</span></button>`;
+  }).join('');
 }
 
 /** UI-04: dölj penna och helskärm i fart och stäng pennläget om bilen börjar rulla. */
@@ -3256,20 +3268,57 @@ $('drive').addEventListener('click', e => {
   if (!drive.editing) return;
   // Farten: ett tryck byter mellan stor och liten
   if (e.target.closest('.speed-now')) { updateView(v => swapPart(v, 'fart')); return; }
-  const t = e.target.closest('[data-swap], [data-remove], [data-add], [data-slot]');
+  const t = e.target.closest('[data-part], [data-remove], [data-slot]');
   if (!t) return;
   e.stopPropagation();
-  if (t.dataset.swap === 'instr') switchInstr(1);
-  else if (t.dataset.swap) updateView(v => swapPart(v, t.dataset.swap));
-  else if (t.dataset.remove) updateView(v => removePart(v, t.dataset.remove));
-  else if (t.dataset.add) updateView(v => addPart(v, t.dataset.add, t.dataset.val));
-  else if (t.dataset.slot != null) openFieldSheet(t.dataset.slot === 'add' ? 'add' : Number(t.dataset.slot));
+  if (t.dataset.part) openPartSheet(t.dataset.part);
+  else if (t.dataset.remove) {
+    // × tar bort delen; Ångra lägger tillbaka samma val om pennläget är kvar
+    const key = t.dataset.remove, prev = drive.view?.[key];
+    updateView(v => removePart(v, key));
+    toast(`${VIEW_LABELS[key]?.title || partName(key)} är borttagen.`, false, 6000, { label: 'Ångra', onClick: () => {
+      if ($('drive').hidden || !drive.editing) return;
+      updateView(v => addPart(v, key, prev));
+    } });
+  } else if (t.dataset.slot != null) openFieldSheet(t.dataset.slot === 'add' ? 'add' : Number(t.dataset.slot));
 });
+
+// Brytarna i panelen Delar (Höjdprofil, Liten karta)
+$('d-edchips').addEventListener('change', e => {
+  const key = e.target.dataset?.toggle;
+  if (!key) return;
+  updateView(v => ({ ...v, [key]: e.target.checked ? partOptions(key)[0] : 'av' }));
+});
+
+/** UI-30: väljaren för en del. Instruktionen väljs i en karusell med miniatyrer, Av står sist. */
+function openPartSheet(key) {
+  const v = drive.view;
+  if (!v || !VIEW_OPTIONS[key]) return;
+  const sheet = $('d-edsheet');
+  sheet.dataset.part = key;
+  delete sheet.dataset.slot;
+  $('d-edsheet-t').textContent = VIEW_LABELS[key].title;
+  const box = $('d-edfields');
+  box.classList.toggle('carousel', key === 'instr');
+  box.innerHTML = partOptions(key).map(o => (key === 'instr'
+    ? `<button type="button" class="ed-card" role="radio" aria-checked="${o === v.instr}" data-opt="${o}">`
+      + `<span class="prof-thumb" data-thumb="${o}" aria-hidden="true"></span>`
+      + `<b>${esc(VIEW_LABELS.instr[o])}</b><small>${esc(INSTR_HINTS[o])}</small></button>`
+    : `<button type="button" class="pill" role="radio" aria-checked="${o === v[key]}" data-opt="${o}">${esc(VIEW_LABELS[key][o])}</button>`)).join('');
+  box.querySelectorAll('[data-thumb]').forEach(el => renderThumb(el, { ...v, instr: el.dataset.thumb }));
+  $('d-edsheet-rm').hidden = true;
+  sheet.hidden = false;
+  const cur = box.querySelector('[aria-checked="true"]');
+  cur?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  cur?.focus({ preventScroll: true });
+}
 
 /** Väljaren för en ruta: vilket fält den visar (slot = index eller 'add'). */
 function openFieldSheet(slot) {
   const falt = normalizeFields(drive.view?.falt);
   const cur = slot === 'add' ? null : falt[slot];
+  delete $('d-edsheet').dataset.part;
+  $('d-edfields').classList.remove('carousel');
   $('d-edsheet').dataset.slot = String(slot);
   $('d-edsheet-t').textContent = slot === 'add' ? 'Lägg till ruta' : `Byt ${FIELDS[cur].label.toLowerCase()} mot`;
   $('d-edfields').innerHTML = FIELD_IDS
@@ -3281,6 +3330,15 @@ function openFieldSheet(slot) {
 }
 function closeFieldSheet() { $('d-edsheet').hidden = true; }
 $('d-edfields').addEventListener('click', e => {
+  const o = e.target.closest('[data-opt]');
+  if (o) {
+    e.stopPropagation();
+    const part = $('d-edsheet').dataset.part, opt = o.dataset.opt;
+    closeFieldSheet();
+    if (part === 'instr') updateView(v => (v.instr === opt ? v : { ...v, instr: opt }), { instr: opt });
+    else if (part) updateView(v => (v[part] === opt ? v : { ...v, [part]: opt }));
+    return;
+  }
   const b = e.target.closest('[data-field]');
   if (!b) return;
   e.stopPropagation();
@@ -3413,21 +3471,12 @@ function pillGroup(box, options, current, onPick, rerender = renderCustomize) {
   }
 }
 
-const VIEW_ORDER = ['instr', 'fart', 'nasta', 'hojd', 'bilvarden', 'minikarta', 'matdata'];
+/** Körvyn: miniatyr och sammanfattning; delarna väljs i pennläget (UI-30). */
 function renderCustomize() {
   const p = edit;
   renderThumb($('cu-thumb'), p.view);
   $('cu-vehicle').textContent = describeVehicle(p);
   $('cu-parts').textContent = describeView(p.view);
-  const box = $('cu-view');
-  box.innerHTML = '';
-  for (const key of VIEW_ORDER) {
-    const fs = document.createElement('fieldset');
-    fs.className = 'opt';
-    fs.innerHTML = `<legend>${esc(VIEW_LABELS[key].title)}</legend><div class="pills"></div>`;
-    pillGroup(fs.querySelector('.pills'), VIEW_OPTIONS[key].map(o => [o, VIEW_LABELS[key][o]]), p.view[key], val => { p.view[key] = val; saveEditView(); });
-    box.appendChild(fs);
-  }
 }
 $('cu-reset').addEventListener('click', () => {
   const base = DEFAULT_PROFILES.find(x => x.id === edit.vehicle.kind) || DEFAULT_PROFILES[0];
@@ -3448,7 +3497,8 @@ $('cu-reset').addEventListener('click', () => {
     },
   });
 });
-$('cu-preview').addEventListener('click', () => previewDrive(normalizeProfile(edit)));
+// Redigera körvyn: förhandsvisningen öppnas direkt i pennläget; varje ändring sparas (updateView)
+$('cu-preview').addEventListener('click', () => { previewDrive(normalizeProfile(edit)); if (drive.preview) setEditing(true); });
 
 // ---------- Förhandsvisning av körvyn ----------
 // Körvyn med profilens delar på en testväg, utan GPS. Riktig rendering, så

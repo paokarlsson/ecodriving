@@ -30,7 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 27 | [UI-30](#ui-30) En redigerare för körvyn, i den riktiga förhandsvisningen och med bilder på visningarna | Körvyn-anpassning | hög | M | 1,75 M | omtag |
 | 28 | [UI-24](#ui-24) Ge körvyn en egen layout för liggande telefon | Körvyn | hög | L | 2,5 M | omtag |
 | 29 | [UI-33](#ui-33) Dela upp js/app.js per skärm och ta bort sidoeffekter vid import | Kod | hög | L | 3 M | teknisk skuld |
 | 31 | [UI-26](#ui-26) Gör siffrorna och grafen i ruttöversikten begripliga | Ruttöversikt | medel | S | 0,3 M | förbättring |
@@ -58,19 +57,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 **Summa:** ca 28,6 M tokens för de 26 punkter som är kvar, med Ultracode: 9,5 M för hög nytta, 15,45 M för medel och 3,65 M för låg.
 
 ## Nytta hög, insats M
-
-<a id="ui-30"></a>
-### 27. UI-30 En redigerare för körvyn, i den riktiga förhandsvisningen och med bilder på visningarna
-
-*Körvyn-anpassning · nytta hög · insats M · ca 1,75 M tokens · omtag*
-
-**Problem.** Formuläret under Inställningar → Körvyn har alla delar men kan inte välja vilka fält rutorna visar. Pennläget kan välja fält men bara byta delar stegvis med ⇄ (instruktionen går runt genom sju lägen). Visningarna väljs bland piller med bara namn ('Rullkurva', 'Släppljus'), som inte går att förstå utan att förhandsvisa. 'Av' står ibland först och ibland sist, och på/av visas som två piller i stället för en brytare. Pennlägets ⇄ och × är 30 px och sitter tätt intill grannens ram, så × kan ta bort fel del utan ångra.
-
-**Förslag.** Låt Inställningar → Körvyn öppna förhandsvisningen direkt i pennläget, med en panel nedtill där delarna är listrader (namn, nuvarande val, ›). Byt ⇄ på instruktionen mot en karusell med riktiga miniatyrer och en rad förklaring per visning. Ge verktygen 44 px träffyta i en rubrikrad inuti delens ram, och visa en Ångra-toast efter ×. Lägg 'Av' sist och använd brytare för på/av. Ta bort det separata pillerformuläret.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-30)
-
-## Nytta hög, insats L
 
 <a id="ui-24"></a>
 ### 28. UI-24 Ge körvyn en egen layout för liggande telefon
@@ -375,3 +361,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-28 Sammanfattningen som återkoppling på körningen (minikarta med släpp-punkter, en rad per signal med utfall och reaktionstid, sena släpp och bromsvarningar, inlärningsraden och jämförelse med förra körningen till samma mål; "Kör tillbaka" gjordes i UI-49)
 - UI-49 Knappen 'Kör tillbaka' i sammanfattningen
 - UI-29 Dela upp Inställningar i en kort huvudsida, undersidor och Avancerat
+- UI-30 En redigerare för körvyn, i den riktiga förhandsvisningen och med bilder på visningarna

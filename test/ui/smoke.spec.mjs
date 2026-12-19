@@ -155,4 +155,57 @@ describe('UI-röktester', () => {
     assert.deepEqual(errors, []);
     await ctx.close();
   });
+  it('pennläget: rader, brytare, × med Ångra, karusellval och Värden-ramens rubrik', async () => {
+    const { ctx, page, errors } = await newPage(browser, { w: 360, h: 780 });
+    await page.goto(BASE);
+    await waitScreen(page, 'home');
+    await page.click('#open-settings');
+    await waitScreen(page, 'settings');
+    await page.click('#set-view');
+    await page.click('#cu-preview');
+    await waitScreen(page, 'drive');
+    await page.waitForFunction(() => document.getElementById('drive').classList.contains('editing'));
+    const rows = () => page.$$eval('#d-edchips .ed-row', rs => rs.map(r => r.textContent.trim()));
+    assert.equal((await rows()).length, 7);
+
+    // Brytaren för Höjdprofil visar och döljer delen direkt
+    const hojd = () => page.evaluate(() => !document.getElementById('d-gradewrap').hidden);
+    const was = await hojd();
+    await page.click('#d-edchips [data-toggle=hojd]');
+    await page.waitForFunction(w => !document.getElementById('d-gradewrap').hidden !== w, was);
+    assert.ok(await page.evaluate(() => document.getElementById('drive').classList.contains('editing')));
+
+    // × tar bort Nästa mål, Ångra lägger tillbaka det
+    const nasta = async () => (await rows()).find(r => r.startsWith('Nästa'));
+    const before = await nasta();
+    await page.click('#drive .ed-tools [data-remove=nasta]');
+    await page.waitForFunction(() => !document.getElementById('toast').hidden);
+    assert.notEqual(await nasta(), before);
+    await page.click('#toast .toast-act');
+    await page.waitForFunction(b => [...document.querySelectorAll('#d-edchips .ed-row')]
+      .some(r => r.textContent.trim() === b), before);
+
+    // Karusellen: välj Karta, raden Liten karta följer med
+    await page.click('#drive .ed-tools [data-part=instr]');
+    await page.click('#d-edfields .ed-card[data-opt=karta]');
+    await page.waitForFunction(() => [...document.querySelectorAll('#d-edchips .ed-row')]
+      .some(r => r.textContent.includes('Ingår i kartan')));
+
+    // Värden-ramen har sin rubrikrad med ⇄ och × på 44×44
+    const tools = await page.evaluate(() => {
+      const t = document.querySelector('#d-obdrow .ed-tools');
+      return t && { text: t.textContent, btns: [...t.querySelectorAll('button')].map(b => {
+        const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)];
+      }) };
+    });
+    assert.ok(tools && tools.text.includes('Värden'), JSON.stringify(tools));
+    assert.ok(tools.btns.length >= 2 && tools.btns.every(([w, h]) => w >= 44 && h >= 44), JSON.stringify(tools));
+
+    // Texten i pennläget håller golvet på 16 px
+    const small = await page.$$eval('#d-edfields .ed-card small, #drive .ed-name',
+      els => els.map(e => parseFloat(getComputedStyle(e).fontSize)));
+    assert.ok(small.length && small.every(f => f >= 16), String(small));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
 });

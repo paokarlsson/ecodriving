@@ -418,6 +418,44 @@ export function addableParts(view) {
   return out;
 }
 
+// ---------- UI-30: redigeraren i förhandsvisningen ----------
+
+/** Delarna i redigeraren, i skärmordning. */
+export const PART_ORDER = Object.freeze(['instr', 'fart', 'nasta', 'hojd', 'bilvarden', 'minikarta', 'matdata']);
+
+/** Valen för en del i väljaren: samma som VIEW_OPTIONS men med Av sist (standard är oförändrad). */
+export function partOptions(key) {
+  const l = VIEW_OPTIONS[key] || [];
+  return [...l.filter(o => o !== 'av'), ...(l.includes('av') ? ['av'] : [])];
+}
+
+/** På/av-del (bara Av och ett val): visas som brytare. */
+export const isTogglePart = key => { const l = VIEW_OPTIONS[key] || []; return l.length === 2 && l.includes('av'); };
+
+/** En rad förklaring per visning i karusellen. */
+export const INSTR_HINTS = Object.freeze({
+  ring: 'Stor siffra med meter kvar till där du släpper gasen.',
+  tidslinje: 'Målen framåt på en linje, med var du ska släppa.',
+  karta: 'Kartan med vägen framåt och nästa mål.',
+  matare: 'Fartmätare som visar när farten är rätt för målet.',
+  zonkurva: 'Kurva över farten när bilen rullar fram till målet.',
+  slappljus: 'Ljus som går från grönt till "släpp nu".',
+});
+
+/** Raderna i redigerarens panel Delar: [{key, title, value, label, toggle, on, disabled}]. */
+export function editRows(view) {
+  return PART_ORDER.map(key => {
+    const value = view[key];
+    // Liten karta: kartan är redan instruktionen
+    const disabled = key === 'minikarta' && !!instrPart(view.instr).hostsMap;
+    return {
+      key, title: VIEW_LABELS[key].title, value,
+      label: disabled ? 'Ingår i kartan' : VIEW_LABELS[key][value],
+      toggle: isTogglePart(key), on: value !== 'av', disabled,
+    };
+  });
+}
+
 /** Fältet i ruta i byts till id. Finns id redan i en annan ruta byter de två plats. */
 export function setField(view, i, id) {
   const falt = [...normalizeFields(view.falt)];
