@@ -11,7 +11,7 @@ import {
 const read = f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const html = read('index.html');
 const css = read('css/app.css');
-const app = read('js/app.js');
+const render = read('js/drive/render.js');   // körvyns rendering (UI-33)
 const STD = { instr: 'ring', fart: 'stor', nasta: 'nasta', hojd: 'av', bilvarden: 'av', minikarta: 'av', matdata: 'av' };
 
 test('varje visning har element, ritfunktion, storleksregel, miniatyr och etikett', () => {
@@ -38,12 +38,12 @@ test('varje modul har namn och element för varje val utom Av', () => {
   assert.deepEqual(Object.keys(MODULE_PARTS), [...EDIT_PARTS]);
 });
 
-test('elementen finns i index.html, miniatyrerna i CSS och ritfunktionerna i app.js', () => {
+test('elementen finns i index.html, miniatyrerna i CSS och ritfunktionerna i js/drive/render.js', () => {
   const ids = new Set(['d-instr', ...Object.values(INSTR_PARTS).map(p => p.el),
     ...Object.values(MODULE_PARTS).flatMap(p => Object.values(p.els))]);
   for (const id of ids) assert.ok(html.includes(`id="${id}"`), id);
   for (const p of Object.values(INSTR_PARTS)) assert.ok(css.includes(`.prof-thumb .${p.thumb}`), p.thumb);
-  for (const name of RENDER_NAMES) assert.ok(app.includes(`case '${name}'`), name);
+  for (const name of RENDER_NAMES) assert.ok(render.includes(`case '${name}'`), name);
 });
 
 test('pennläget får samma delar och namn som förut', () => {

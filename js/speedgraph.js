@@ -214,10 +214,22 @@ export function envelopeColumns(env, s0, s1, cols) {
   return out;
 }
 
+/** UI-26: sammanhängande kolumnintervall där bromsen kan behövas, [[i0, i1], …]. */
+export function brakeRuns(cols) {
+  const out = [];
+  for (let i = 0; i < cols.length; i++) {
+    if (!cols[i].brake) continue;
+    if (out.length && out[out.length - 1][1] === i - 1) out[out.length - 1][1] = i;
+    else out.push([i, i]);
+  }
+  return out;
+}
+
 /**
- * Hela rutens bromsfria kurva i ruttöversikten: fart (km/h) mot sträcka.
- * Grå linje = taket (gränsen + tillägget), blå = kurvan, röd = där
- * rullningen inte räcker och bromsen kan behövas.
+ * Hela rutens bromsfria kurva i ruttöversikten ("Så fort du kan köra och ändå
+ * bara rulla", UI-26): fart (km/h) mot sträcka. Streckad linje = taket
+ * ("gräns", gränsen + tillägget), neutral yta under kurvan och randigt i
+ * för fort-färgen där rullningen inte räcker och bromsen kan behövas.
  */
 export function drawEnvelope(canvas, env, length) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -231,8 +243,9 @@ export function drawEnvelope(canvas, env, length) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
   const muted = css('--muted', '#5b665f'), grid = css('--line', '#dfe3df');
-  const blue = css('--release', '#0b6bcb'), red = css('--danger', '#c53030');
-  const L = 30, R = 6, T = 6, B = 18;
+  const over = css('--state-over', '#C4562F'), fg = css('--fg', '#141a16');
+  const area = css('--state-rulla', '#2E353B');
+  const L = 30, R = 6, T = 24, B = 18;
   const pw = Math.max(1, Math.floor(w - L - R));
   const cols = envelopeColumns(env, 0, length, pw);
   const top = Math.max(50, ...cols.map(c => c.cap * 3.6).filter(Number.isFinite));
@@ -248,6 +261,9 @@ export function drawEnvelope(canvas, env, length) {
     g.beginPath(); g.moveTo(L, Y(k / 3.6)); g.lineTo(w - R, Y(k / 3.6)); g.stroke();
     g.fillText(String(k), L - 5, Y(k / 3.6));
   }
+  // Enheten ovanför den översta etiketten
+  g.textAlign = 'left'; g.textBaseline = 'top';
+  g.fillText('km/h', 8, 3);
   // Sträckaxel i km
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   const km = length / 1000;
@@ -261,16 +277,41 @@ export function drawEnvelope(canvas, env, length) {
   g.beginPath(); g.moveTo(X(0), Y(0));
   cols.forEach((c, i) => g.lineTo(X(i + 0.5), Y(c.v)));
   g.lineTo(X(pw), Y(0)); g.closePath();
-  g.globalAlpha = 0.15; g.fillStyle = blue; g.fill(); g.globalAlpha = 1;
-  // Taket
+  g.globalAlpha = 0.12; g.fillStyle = area; g.fill(); g.globalAlpha = 1;
+  // Där bromsen kan behövas: tunn yta och snedstreck i för fort-färgen
+  for (const [i0, i1] of brakeRuns(cols)) {
+    g.save();
+    g.beginPath(); g.rect(X(i0), T, i1 - i0 + 1, h - T - B); g.clip();
+    g.beginPath();
+    for (let i = i0; i <= i1; i++) g.rect(X(i), Y(cols[i].v), 1, Y(0) - Y(cols[i].v));
+    g.globalAlpha = 0.25; g.fillStyle = over; g.fill(); g.globalAlpha = 1;
+    g.strokeStyle = over; g.lineWidth = 1.5;
+    g.beginPath();
+    for (let x = X(i0) - h; x < X(i1 + 1); x += 6) { g.moveTo(x, h - B); g.lineTo(x + h, T); }
+    g.stroke();
+    g.restore();
+  }
+  // Taket (streckat)
   g.strokeStyle = muted; g.lineWidth = 1; g.setLineDash([3, 3]);
   g.beginPath();
   cols.forEach((c, i) => (i ? g.lineTo : g.moveTo).call(g, X(i + 0.5), Y(c.cap)));
   g.stroke(); g.setLineDash([]);
-  // Kurvan, röd där bromsen kan behövas
+  // Kurvan, i för fort-färgen där bromsen kan behövas
   g.lineWidth = 2; g.lineJoin = 'round';
   for (let i = 1; i < cols.length; i++) {
-    g.strokeStyle = cols[i].brake || cols[i - 1].brake ? red : blue;
+    g.strokeStyle = cols[i].brake || cols[i - 1].brake ? over : fg;
     g.beginPath(); g.moveTo(X(i - 0.5), Y(cols[i - 1].v)); g.lineTo(X(i + 0.5), Y(cols[i].v)); g.stroke();
+  }
+  // Etiketten "gräns" vid takets högerkant, sist och på en ruta i ytans färg
+  // så att snedstrecken och kurvan inte syns genom bokstäverna
+  if (cols.length) {
+    const yc = Y(cols[cols.length - 1].cap);
+    const below = yc - 2 < T + 14;
+    const tw = g.measureText('gräns').width, th = 13;
+    const tx = w - R - 2, ty = below ? yc + 2 : yc - 2 - th;
+    g.fillStyle = css('--surface', '#fff');
+    g.fillRect(tx - tw - 3, ty, tw + 5, th);
+    g.textAlign = 'right'; g.textBaseline = 'top'; g.fillStyle = muted;
+    g.fillText('gräns', tx, ty + 1);
   }
 }

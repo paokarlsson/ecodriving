@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildRoute } from '../js/route.js';
 import { buildEnvelope, envelopeAt, releasePoint, coastDistance, decel } from '../js/physics.js';
-import { coastProfile, profileAt, envelopeColumns } from '../js/speedgraph.js';
+import { coastProfile, profileAt, envelopeColumns, brakeRuns } from '../js/speedgraph.js';
 import { makeProjector } from '../js/geo.js';
 
 const model = { A: 0.15, C: 0.00025 };
@@ -182,4 +182,9 @@ test('envelopeColumns: lägsta kurvan, högsta taket och broms per kolumn', () =
   assert.ok(at3000.v < 1);
   assert.ok(Math.abs(kmh(cols[2].cap) - 74) < 1e-6);
   assert.ok(cols.every(c => c.brake === false));
+});
+
+test('brakeRuns: sammanhängande bromsintervall (UI-26)', () => {
+  assert.deepEqual(brakeRuns([{ brake: false }, { brake: true }, { brake: true }, { brake: false }, { brake: true }]), [[1, 2], [4, 4]]);
+  assert.deepEqual(brakeRuns([]), []);
 });

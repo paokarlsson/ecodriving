@@ -26,7 +26,7 @@ export function describeTarget(t, capitalize = true) {
  * ctx: { plan, approachDist, phase, freeText }
  *  plan: aktuell plan (eller förhandsvisningens), kan vara null
  *  approachDist: m, för bågen i 'approach' (standard 800)
- *  phase: cuePhase(drive.cue, now) – 'release'|'late'|'ack'|'missed'|null
+ *  phase: cuePhase(driveSession.cue, now) – 'release'|'late'|'ack'|'missed'|null
  *  freeText: färdig text för körning utan rutt (freeRoadText(view) i app.js)
  */
 export function instruction(view, { plan = null, approachDist = DEFAULT_APPROACH, phase = null, freeText = '' } = {}) {
