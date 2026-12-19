@@ -16,6 +16,7 @@ test('?demo=drive ger standardvärden', () => {
 
 test('giltiga värden används', () => {
   assert.deepEqual(parseDemoParams('?demo=drive&mode=coasting&instr=block&theme=dark'), { mode: 'coasting', instr: 'block', theme: 'dark' });
+  assert.equal(parseDemoParams('?demo=drive&mode=over').mode, 'over');
 });
 
 test('ogiltiga värden ger standardvärden', () => {

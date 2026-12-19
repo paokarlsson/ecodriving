@@ -30,7 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 20b | [UI-47](#ui-47) Ringen i Rullar som avvikelsemätare: för fort eller rätt fart mot rullkurvan | Körvyn | hög | S | 0,4 M | förbättring |
 | 21 | [UI-21](#ui-21) Samla körvyns delar i ett register | Kod | hög | M | 1,25 M | teknisk skuld |
 | 22 | [UI-22](#ui-22) Bryt ut instruction() till en ren, testad modul | Kod | hög | M | 1 M | teknisk skuld |
 | 23 | [UI-23](#ui-23) Färre instruktionsvisningar med ett gemensamt språk | Körvyn | hög | M | 1,5 M | omtag |
@@ -66,15 +65,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 **Summa:** ca 43 M tokens för de 40 punkter som är kvar, med Ultracode: 23,75 M för hög nytta, 15,65 M för medel och 3,65 M för låg.
 
 ## Nytta hög, insats M
-
-<a id="ui-47"></a>
-### 20b. UI-47 Ringen i Rullar som avvikelsemätare: för fort eller rätt fart mot rullkurvan
-
-*Körvyn · nytta hög · insats S · ca 0,4 M tokens · förbättring*
-
-**Problem.** Rest från UI-05 och UI-19. Under rullningen är ringen helt fylld i --state-rulla och säger inget om hur det går. Föraren ser inte om farten följer rullkurvan mot målet eller ligger för högt, förrän brickan 'X km/h för fort för rullning' kommer.
-
-**Förslag.** Låt ringen i Rullar visa avvikelsen från rullkurvan (slappvy.js räknar redan dev): fylld i --state-rulla när farten ligger på kurvan, och en båge eller markering i --state-over som växer med överskottet. Ingen ny förloppsbåge. Samma avvikelse i Block (förloppsraden) och i rösten bara via brickan från UI-06. Enhetstest för mappningen dev → ringens läge, och en demolägesbild för 'för fort'.
 
 <a id="ui-21"></a>
 ### 21. UI-21 Samla körvyns delar i ett register
@@ -459,3 +449,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-18 Låt körvyn reagera på vad föraren gör: 'Släpp nu' tills släppt och kvitto på varje signal
 - UI-19 Eget färgsystem för körlägena, skilt från accenten och lika i alla visningar (avvikelsemätaren i Rullar från UI-05 är flyttad till UI-47)
 - UI-20 Skilj på 'inget framför' och 'vet inte': okänd gräns, saknad vägdata och trafikljus
+- UI-47 Ringen i Rullar som avvikelsemätare: för fort eller rätt fart mot rullkurvan

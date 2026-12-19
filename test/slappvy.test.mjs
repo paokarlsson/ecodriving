@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { slappFas, lights, LIGHT_SECS, canvasFont } from '../js/slappvy.js';
+import { slappFas, lights, LIGHT_SECS, canvasFont, ringOver } from '../js/slappvy.js';
 
 // Rullkurva: 30 m/s vid s = 0 ner till 10 m/s vid s = 1000 (rak linje räcker här)
 const profile = [[0, 30], [1000, 10]];
@@ -41,4 +41,17 @@ test('canvasFont: minst 14 px (UI-09), större storlekar orörda', () => {
   assert.ok(canvasFont(500, 11).includes('14px'));
   assert.ok(canvasFont(600, 26).includes('26px'));
   assert.ok(canvasFont(600, 26).includes('Jost'));
+});
+
+test('ringen i Rullar: avvikelse → överbåge (UI-47)', () => {
+  assert.equal(ringOver(null), 0); assert.equal(ringOver(NaN), 0);
+  assert.equal(ringOver(-10), 0); assert.equal(ringOver(0), 0); assert.equal(ringOver(3), 0);  // på kurvan: bara fylld rulla
+  assert.equal(ringOver(3.1), 0.08);                                // minsta synliga båge
+  assert.ok(Math.abs(ringOver(9) - 0.5) < 1e-9);
+  assert.equal(ringOver(15), 1); assert.equal(ringOver(40), 1);
+  let prev = 0;                                                     // monoton
+  for (let d = 0; d <= 20; d += 0.5) { const r = ringOver(d); assert.ok(r >= prev); prev = r; }
+  // kedjan med slappFas: 22 m/s mot 20 på kurvan (7,2 km/h över) ger båge, 20 ger ingen
+  assert.ok(ringOver(slappFas({ mode: 'coasting', s: 500, v: 22, profile }).dev) > 0);
+  assert.equal(ringOver(slappFas({ mode: 'coasting', s: 500, v: 20, profile }).dev), 0);
 });

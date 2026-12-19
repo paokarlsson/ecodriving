@@ -4,7 +4,7 @@ import { store, osmCache, netCache } from './store.js';
 import { getRoute, geocode, elevations, ApiError } from './api.js';
 import { buildRoute, headingAt, xyAt, curveTargets, gradeAt, gradeAvg, elevationAt, matchToRoute, latLonAt } from './route.js';
 import { fetchOsmAlongRoute, fetchOsmNetwork, cellsAround, assignLimits, buildTargets, countKinds, kindLabel, signalsAlong, nextSignalDist } from './osm.js';
-import { drawSlappvy, SLAPP_KINDS, canvasFont } from './slappvy.js';
+import { drawSlappvy, SLAPP_KINDS, canvasFont, slappFas, ringOver } from './slappvy.js';
 import { buildNetwork, buildHorizon, HORIZON } from './horizon.js';
 import { FuelModel } from './fuelmodel.js';
 import { CoastSaving } from './fuelsave.js';
@@ -31,7 +31,7 @@ const safeStorage = {
 };
 const logStore = makeLogStore(safeStorage, { onRemove: id => deleteRaw(id) });
 import { drawOverview, drawDrive, KIND_COLOR } from './mapview.js';
-import { GRAPH, coastProfile, releaseOnProfile, drawSpeedGraph, drawEnvelope } from './speedgraph.js';
+import { GRAPH, coastProfile, releaseOnProfile, profileAt, drawSpeedGraph, drawEnvelope } from './speedgraph.js';
 import { unlockAudio, sounds, speak } from './audio.js';
 import {
   normalizeProfile, vehicleProfiles, migrateProfiles, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
@@ -1674,7 +1674,8 @@ async function reroute(obs) {
   }
 }
 
-function setRing(mode, main, sub, progress) {
+/** over = andel 0..1 av ringen i lera: farten över rullkurvan under rullningen (UI-47). */
+function setRing(mode, main, sub, progress, over = 0) {
   const wrap = $('d-ringwrap');
   wrap.dataset.mode = mode;
   if (mode === 'paused') $('drive').dataset.state = 'paus';   // UI-19: även under ny rutt
@@ -1684,6 +1685,9 @@ function setRing(mode, main, sub, progress) {
   $('d-sub').textContent = sub;
   const p = Math.max(0, Math.min(1, progress)) * 100;
   $('d-ring').setAttribute('stroke-dasharray', `${p} ${100 - p}`);
+  const o = Math.round(Math.max(0, Math.min(1, over)) * 100);
+  $('d-ringover').setAttribute('stroke-dasharray', `${o} ${100 - o}`);
+  wrap.classList.toggle('over', o > 0);
   wrap.classList.toggle('flash', mode === 'coasting' && releaseFresh());
 }
 
@@ -1746,7 +1750,8 @@ function instruction(view) {
       ins.eyebrow = 'Mot ' + describeTarget(view.target, false);
       ins.note = ins.eyebrow;
       ins.sub = 'kvar till målet';
-      // UI-05: SLÄPP ensamt, sedan målfarten stor; ringen är fylld hela rullningen
+      // UI-05: SLÄPP ensamt, sedan målfarten stor; ringen är fylld hela rullningen,
+      // med en båge i lera när farten ligger över rullkurvan (UI-47, se coastDev)
       const t = instrText({ mode: 'coasting', distToTarget: view.distToTarget, fresh, late,
         targetKmh: targetKmh(view.target), targetLabel: view.target ? kindLabel(view.target.kind) : '' });
       ins.big = t.big; ins.label = t.label; ins.ringNote = t.note;
@@ -1790,8 +1795,9 @@ function renderDrive(view, obs = null) {
   setBrakeBadge(brakeText(ins.brake));
   const v = drive.view || profile().view;
   if (v.instr === 'ring') {
-    if (ins.big != null) setRing(view.mode, ins.label, ins.big, ins.progress);
-    else setRing(view.mode, ins.ringHead, ins.dist != null ? fmtDist(ins.dist) : '', ins.progress);
+    const over = ins.urgent ? 0 : ringOver(coastDev(view));   // UI-47; inte under Släpp nu
+    if (ins.big != null) setRing(view.mode, ins.label, ins.big, ins.progress, over);
+    else setRing(view.mode, ins.ringHead, ins.dist != null ? fmtDist(ins.dist) : '', ins.progress, over);
     $('d-target').textContent = ins.ringNote ?? ins.note;
   } else if (v.instr === 'block') renderBlock(ins);
   else if (v.instr === 'tidslinje') renderTimeline(view, ins);
@@ -2067,6 +2073,14 @@ function recordSpeed(view, obs) {
   if (last && Math.abs(view.s - last[0]) < 0.5) last[1] = v;
   else h.push([view.s, v]);
   while (h.length && h[0][0] < view.s - GRAPH.histKeep) h.shift();
+}
+
+/** UI-47: km/h över rullkurvan under rullningen, eller null (ingen kurva, ingen GPS). */
+function coastDev(view) {
+  if (view.mode !== 'coasting' || view.paused === 'nogps' || !plan) return null;
+  const gd = speedGraphData(view);
+  if (!gd?.profile) return null;
+  return slappFas({ mode: 'coasting', s: view.s || 0, v: view.v || 0, profile: gd.profile }).dev;
 }
 
 /**
@@ -3379,9 +3393,22 @@ function previewDrive(p, mode = 'approach') {
   const view = mode === 'approach' ? {
     ...base, mode, distToNext: target ? target.s - s : null,
     distToRelease: target ? Math.max(60, Math.round((target.s - s) * 0.45)) : 240, brakeNeeded: false,
-  } : mode === 'release' || mode === 'late' || mode === 'coasting' ? { ...base, mode: 'coasting', distToTarget: target ? target.s - s : 300 }
+  } : mode === 'release' || mode === 'late' || mode === 'coasting' || mode === 'over' ? { ...base, mode: 'coasting', distToTarget: target ? target.s - s : 300 }
     : mode === 'paused' ? { ...base, mode: 'paused', paused: 'offroute' }
     : { ...base, mode: 'arrived', s: plan.route.length, v: 0, remaining: 0 };
+  if (mode === 'over') {   // UI-47: 9 km/h över rullkurvan, bågen blir halv
+    // Läget flyttas närmare målet, där farten (kurvan + 9) ligger klart under
+    // hastighetsgränsen, så att bilden bara visar avvikelsen mot rullkurvan.
+    const gd = speedGraphData(view);
+    if (gd?.profile && target) {
+      const lim = gd.limit != null ? gd.limit * 3.6 : 70;
+      let s2 = s;
+      while (s2 < target.s - 50 && profileAt(gd.profile, s2) * 3.6 + 9 > lim - 6) s2 += 10;
+      const pv = profileAt(gd.profile, s2);
+      Object.assign(view, { s: s2, distToTarget: target.s - s2, remaining: plan.route.length - s2 });
+      if (pv != null) { view.v = pv + 9 / 3.6; view.brake = { reason: 'forFort', overKmh: 9 }; }
+    }
+  }
   requestAnimationFrame(() => {
     sizeInstr();
     renderDrive(view);

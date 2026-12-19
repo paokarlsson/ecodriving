@@ -15,6 +15,18 @@ export const SOON_SECS = 5;
 /** km/h över rullkurvan som räknas som för fort, under som för långsamt. */
 const OVER_KMH = 3, UNDER_KMH = 4;
 
+/** km/h över OVER_KMH där ringens överbåge i Rullar blir hel (UI-47). */
+export const RING_FULL_KMH = 12;
+/**
+ * Ringens överbåge under rullningen (UI-47): andel 0..1 av ringen i --state-over.
+ * dev = km/h över rullkurvan (slappFas). 0 upp till OVER_KMH, sedan linjärt
+ * till hel vid OVER_KMH + RING_FULL_KMH; minst 8 % så att den syns.
+ */
+export function ringOver(dev) {
+  if (dev == null || !Number.isFinite(dev) || dev <= OVER_KMH) return 0;
+  return Math.min(1, Math.max(0.08, (dev - OVER_KMH) / RING_FULL_KMH));
+}
+
 const WORDS = {
   gas: 'Gasa', snart: 'Snart', slapp: 'Släpp nu', rulla: 'Rulla', over: 'För fort',
   bromsa: 'Bromsa', under: 'Under kurvan', fri: 'Fri väg', paus: 'Pausad', framme: 'Framme',
