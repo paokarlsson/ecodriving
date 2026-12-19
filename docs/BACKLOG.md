@@ -30,7 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2 | [UI-02](#ui-02) Visa när GPS:en tystnar i stället för att frysa instruktionen | Körvyn | hög | S | 0,3 M | bugg |
 | 3 | [UI-04](#ui-04) Lås pennläget och svepet under färd och rensa toppraden | Körvyn | hög | S | 0,35 M | förbättring |
 | 4 | [UI-07](#ui-07) Ta bort taket på ringens storlek och gör helskärm meningsfull | Körvyn | hög | S | 0,3 M | förbättring |
 | 5 | [UI-08](#ui-08) Höj kontrasten för lägesfärger, linjer och ringspår | Genomgående | hög | S | 0,4 M | förbättring |
@@ -84,17 +83,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 **Summa:** ca 47,1 M tokens för hela listan med Ultracode: 27,8 M för hög nytta, 15,7 M för medel och 3,6 M för låg.
 
 ## Nytta hög, insats S
-
-<a id="ui-02"></a>
-### 2. UI-02 Visa när GPS:en tystnar i stället för att frysa instruktionen
-
-*Körvyn · nytta hög · insats S · ca 0,3 M tokens · bugg*
-
-**Problem.** Körvyn ritas bara om när en ny position kommer. I en tunnel, när behörigheten dras in eller när telefonen stryps står den senaste instruktionen kvar, till exempel 'Släpp om 200 m', utan tecken på att den är gammal. Timeouten sväljs avsiktligt, och pausen för svag GPS gäller bara positioner som kommer men är osäkra.
-
-**Förslag.** Lägg till en vakt som körs varje sekund och utgår från drive.obsWall. Efter 3 s utan position tonas instruktionen ner med texten 'Ingen GPS – senaste värde'. Efter 8 s byter vyn till Pausad ('Ingen GPS') med pausljudet. När positionen kommer tillbaka spelas återupptagningsljudet. Logga gpsLost.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-02)
 
 <a id="ui-04"></a>
 ### 3. UI-04 Lås pennläget och svepet under färd och rensa toppraden
@@ -662,3 +650,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 ## Klart
 
 - UI-01 Håll ✕ (Avsluta) alltid synlig i körvyns topprad (önskemål 6). Körvyns topprad är ett rutnät med knapparna i en fast högerkolumn, och under 340 px får knapparna en egen rad så att farten syns. Fart och knappar flyttas inte när skyltar kommer och går. Verktygsraden på hem kortar ett långt fordonsnamn med …, så inställningsknappen får plats. Raderna på de andra skärmarna (tillbaka och rubrik) får plats ner till 240 px.
+- UI-02 Visa när GPS:en tystnar i stället för att frysa instruktionen

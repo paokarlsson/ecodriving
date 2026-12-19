@@ -377,6 +377,17 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 .instr { touch-action: pan-y; }
 .instr.switching > * { animation: instr-in .18s ease-out; }
 @keyframes instr-in { from { opacity: 0; } to { opacity: 1; } }
+/* UI-02: ingen ny position på 3 s – instruktionen och alla avstånd runt om tonas
+   ner. Pausad (8 s): pauskortet står kvar i full kontrast, men gamla avstånd
+   (kurvskylt, Sedan, listan, tidslinjens vägbild, km kvar) tonas ner. */
+#drive.gps-stale :is(.instr, .speed-now, .signs, .mod, .drive-foot),
+#drive.gps-lost :is(.speed-now, .signs, .mod, .drive-foot, .tl-road) { opacity: .35; transition: opacity .3s; }
+.gps-note {
+  flex: none; align-self: center; margin: -8px 0; max-width: 100%;
+  padding: 6px 14px; border-radius: var(--r-pill); background: var(--fg); color: var(--bg);
+  font: 600 16px var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+}
+.gps-note[hidden] { display: none; }
 .instr-dots {
   align-self: center; flex: none; display: flex; gap: 8px; margin: -12px 0 -8px; padding: 8px 16px;
   background: none; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent;

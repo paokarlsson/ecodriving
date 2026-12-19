@@ -11,7 +11,7 @@ import { CoastSaving } from './fuelsave.js';
 import { ElevationFuser, ElevationMap, ELEV, thinProfile, compareProfile } from './elevation.js';
 import { DEFAULT_MODEL, decel, buildEnvelope } from './physics.js';
 import { describeModel } from './calibration.js';
-import { DriveEngine, releaseMessage, travelHeading } from './drive.js';
+import { DriveEngine, releaseMessage, travelHeading, gpsSilence, PAUSE_TEXT } from './drive.js';
 import { LateralMeter, CurveTracker, isStraightAt } from './lateral.js';
 import { DriveLog, makeLogStore } from './logbook.js';
 import { RawRecorder, readRaw, deleteRaw, persistStorage } from './rawstore.js';
@@ -602,6 +602,7 @@ function startDrive() {
   show('drive');
   renderDrive(drive.engine.view('free', { next: plan.targets[0], distToNext: plan.targets[0]?.s }));
   drive.stops.push(keepAwake());
+  startGpsWatch();
   renderObdChip();
   $('d-preview').hidden = !plan.sim;
   if (plan.sim) { $('d-preview').textContent = `Simulering ${plan.sim.speed}× · håll in ✕ för att avsluta`; startSimFeed(); return; }
@@ -714,6 +715,42 @@ function stopDrive() {
   if (drive.focus) setFocus(false);
   drive.stops.forEach(f => f());
   drive.stops = [];
+}
+
+// ---------- GPS-vakt (UI-02) ----------
+// Körvyn ritas bara om när en position kommer. Vakten tonar ner instruktionen
+// efter 3 s utan position och pausar efter 8 s, så att en gammal instruktion
+// ('Släpp om 200 m') inte står kvar i en tunnel.
+function startGpsWatch() {
+  drive.gpsWall = null;
+  drive.gpsStart = Date.now() / 1000;
+  drive.gpsState = 'ok';
+  setGpsNote(null);
+  const timer = setInterval(checkGps, 1000);
+  drive.stops.push(() => { clearInterval(timer); drive.gpsState = null; setGpsNote(null); });
+}
+
+function checkGps() {
+  if (!drive.engine || drive.rerouting || drive.preview) return;
+  const now = Date.now() / 1000;
+  const state = gpsSilence(now, drive.gpsWall, drive.gpsStart);
+  if (state === drive.gpsState) return;   // agera bara på byte
+  drive.gpsState = state;
+  if (state === 'lost') {
+    const { view, events } = drive.engine.noGps();
+    drive.log?.event(obsTime(now) ?? now, 'gpsLost', { s: drive.engine.s, kmh: drive.engine.v * 3.6, silentS: Math.round(now - drive.gpsWall) });
+    for (const ev of events) handleDriveEvent(ev, drive.lastObs);   // pausljud och röst
+    setGpsNote(null, true);
+    renderDrive(view);
+  } else setGpsNote(state === 'stale' ? 'Ingen GPS – senaste värde' : state === 'waiting' ? 'Väntar på GPS…' : null);
+}
+
+/** text: skylten över instruktionen. lost: pausad – gamla avstånd runt om tonas ner. */
+function setGpsNote(text, lost = false) {
+  $('drive').classList.toggle('gps-stale', !!text);
+  $('drive').classList.toggle('gps-lost', lost);
+  $('d-gpsnote').hidden = !text;
+  if (text) $('d-gpsnote').textContent = text;
 }
 
 // ---------- Simulerad körning ----------
@@ -1292,6 +1329,9 @@ function checkGyroAgainstAccel(rec) {
 }
 
 function onDriveObs(obs) {
+  // GPS-vakten (UI-02): egen tidsstämpel, eftersom obsWall inte sätts under omräkning
+  drive.gpsWall = Date.now() / 1000;
+  if (drive.gpsState && drive.gpsState !== 'ok') { drive.gpsState = 'ok'; setGpsNote(null); }
   if (!drive.engine || drive.rerouting) return;
   const prevObs = drive.lastObs;
   const prevS = drive.engine.s;
@@ -1400,7 +1440,7 @@ function handleDriveEvent(ev, obs) {
       drive.saving?.abort();
       if (plan?.free && ev.reason === 'offroute') break;
       if (!drive.muted) sounds.pause();
-      say(ev.reason === 'gps' ? 'Pausad, svag GPS' : 'Pausad');
+      say(ev.reason === 'gps' ? 'Pausad, svag GPS' : ev.reason === 'nogps' ? 'Pausad, ingen GPS' : 'Pausad');
       break;
     case 'resume':
       if (!drive.muted) sounds.resume();
@@ -1546,7 +1586,7 @@ function instruction(view) {
     }
     case 'paused':
       ins.head = ins.ringHead = 'Pausad';
-      ins.note = ins.sub = view.paused === 'gps' ? 'Svag GPS' : 'Utanför rutten';
+      ins.note = ins.sub = PAUSE_TEXT[view.paused] || PAUSE_TEXT.offroute;
       break;
     case 'arrived':
       ins.head = ins.ringHead = 'Framme';
@@ -1558,7 +1598,7 @@ function instruction(view) {
 
 function renderDrive(view, obs = null) {
   drive.lastView = view;
-  $('d-speed').textContent = kmh(view.v || 0);
+  $('d-speed').textContent = view.paused === 'nogps' ? '–' : kmh(view.v || 0);
   if (plan?.free) {
     const secs = Math.max(0, Math.round(Date.now() / 1000 - (drive.free?.startWall ?? Date.now() / 1000)));
     const mm = String(Math.floor(secs / 60)).padStart(2, '0'), ss = String(secs % 60).padStart(2, '0');
@@ -1612,7 +1652,7 @@ function renderSlappvy(view, ins, kind) {
     : view.mode === 'coasting' ? `${fmtDist(view.distToTarget)} till ${describeTarget(view.target, false)}`
     : ins.note || ins.sub || '';
   drawSlappvy($('d-cv'), kind, {
-    mode: view.mode, s, v: view.v || 0, target: gd?.target ?? null, profile: gd?.profile ?? null,
+    mode: view.mode, s, v: view.paused === 'nogps' ? null : view.v || 0, target: gd?.target ?? null, profile: gd?.profile ?? null,
     releaseS: gd?.releaseS ?? null, hist: drive.speedHist || [], limit, distToRelease: view.distToRelease,
     fresh: Date.now() < (drive.flashUntil || 0), brakeNeeded: !!view.brakeNeeded, sub,
     span: drive.engine?.approachDist ?? (drive.truck ? TRUCK.approachDist : 800),
@@ -1623,7 +1663,8 @@ function renderBlock(ins) {
   const el = $('d-block');
   el.dataset.mode = ins.mode;
   el.classList.toggle('urgent', ins.urgent);
-  $('d-beye').textContent = ins.eyebrow;
+  // Kompakt block visar inte sub: skälet till pausen får stå i eyebrow (UI-02)
+  $('d-beye').textContent = ins.mode === 'paused' && drive.blockSub === false ? ins.sub : ins.eyebrow;
   $('d-bhead').textContent = ins.head;
   if (ins.dist != null) {
     const [n, u] = splitDist(ins.dist);
@@ -1889,7 +1930,7 @@ function renderSigns(view) {
     cs.querySelector('small').textContent = inside ? 'i kurvan' : `om ${fmtDist(cur.s - s)}`;
     if (inside) rec = rec == null ? ck : Math.min(rec, ck);
   }
-  $('d-speed').parentElement.classList.toggle('over', rec != null && vk > rec + 3);
+  $('d-speed').parentElement.classList.toggle('over', view.paused !== 'nogps' && rec != null && vk > rec + 3);
 }
 
 /** Kurs längs rutten över de närmaste ca 50 m – lugnare än enskilda segment. */

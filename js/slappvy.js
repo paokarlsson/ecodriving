@@ -106,6 +106,7 @@ function bar(g, w, h, d, c) {
 }
 
 function drawMatare(g, w, h, d, f, c) {
+  const known = d.v != null;   // null = ingen GPS (UI-02): ingen visare
   const vk = (d.v || 0) * 3.6;
   const pv = d.profile && d.mode !== 'free' ? profileAt(d.profile, d.s) : null;
   const pk = pv == null ? null : pv * 3.6;
@@ -118,7 +119,7 @@ function drawMatare(g, w, h, d, f, c) {
   g.lineCap = 'round';
   g.lineWidth = Math.max(10, r * 0.13); g.strokeStyle = c.bg;
   g.beginPath(); g.arc(cx, cy, r, a0, a0 + sweep); g.stroke();
-  if (pk != null && Math.abs(pk - vk) > 1) {
+  if (known && pk != null && Math.abs(pk - vk) > 1) {
     g.strokeStyle = pk > vk ? c.free : c.danger;
     withAlpha(g, pk > vk ? 0.55 : 0.7, () => { g.beginPath(); g.arc(cx, cy, r, A(Math.min(vk, pk)), A(Math.max(vk, pk))); g.stroke(); });
   }
@@ -131,10 +132,12 @@ function drawMatare(g, w, h, d, f, c) {
     g.save(); g.translate(cx + Math.cos(ap) * (r + 13), cy + Math.sin(ap) * (r + 13)); g.rotate(ap + Math.PI / 2);
     g.fillStyle = c.release; g.beginPath(); g.moveTo(0, 14); g.lineTo(-11, -6); g.lineTo(11, -6); g.closePath(); g.fill(); g.restore();
   }
-  const av = A(vk);
-  g.strokeStyle = c.fg; g.lineWidth = 5; g.lineCap = 'round';
-  g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(av) * (r + 4), cy + Math.sin(av) * (r + 4)); g.stroke();
-  g.lineCap = 'butt';
+  if (known) {
+    const av = A(vk);
+    g.strokeStyle = c.fg; g.lineWidth = 5; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(av) * (r + 4), cy + Math.sin(av) * (r + 4)); g.stroke();
+    g.lineCap = 'butt';
+  }
   g.fillStyle = c.fg; g.beginPath(); g.arc(cx, cy, 9, 0, Math.PI * 2); g.fill();
   g.textBaseline = 'alphabetic';
   g.fillStyle = c.phase; g.font = FONT(600, big ? 34 : 28); g.fillText(f.word, cx, cy + r * 0.62);

@@ -19,7 +19,22 @@ export const DRIVE = {
   arriveDist: 25,      // m kvar till målet
   brakeSlack: 1.1,     // m/s över rullkurvan som tolereras under rullning
   pedalFresh: 3,       // s: så länge efter senaste pedalvärdet gäller pedalen i stället för GPS-farten
+  gpsStale: 3,         // s utan position: instruktionen tonas ner ('Ingen GPS – senaste värde')
+  gpsLost: 8,          // s utan position: pausa ('Ingen GPS')
 };
+
+/** Text per pausskäl (motorns paused). */
+export const PAUSE_TEXT = { gps: 'Svag GPS', nogps: 'Ingen GPS', offroute: 'Utanför rutten' };
+
+/**
+ * GPS-vaktens läge: 'ok' | 'waiting' (ingen position ännu) | 'stale' | 'lost'.
+ * now, lastWall, startWall i s (väggklocka). lastWall null = ingen position ännu.
+ */
+export function gpsSilence(now, lastWall, startWall) {
+  if (lastWall == null) return now - startWall >= DRIVE.gpsStale ? 'waiting' : 'ok';
+  const age = now - lastWall;
+  return age >= DRIVE.gpsLost ? 'lost' : age >= DRIVE.gpsStale ? 'stale' : 'ok';
+}
 
 export class DriveEngine {
   /**
@@ -42,7 +57,7 @@ export class DriveEngine {
     this.lastS = null;
     this.v = 0;
     this.offSince = null;
-    this.paused = null;      // null | 'gps' | 'offroute'
+    this.paused = null;      // null | 'gps' | 'nogps' | 'offroute'
     this.fired = new Set();
     this.coast = null;       // {target, t0, minV, vRelease}
     this.pending = [];       // uppföljning av signaler
@@ -257,6 +272,14 @@ export class DriveEngine {
     const h = obs.heading, v = obs.speed;
     if (h == null || !Number.isFinite(h) || v == null || v < DRIVE.headingMinV || acc > DRIVE.headingMaxAcc) return false;
     return angleDiff(h, headingAt(this.route, m.s)) > DRIVE.headingOff;
+  }
+
+  /** Ingen position på DRIVE.gpsLost s (tunnel, indragen behörighet, strypt telefon): pausa. */
+  noGps() {
+    const events = [];
+    if (this.arrived) return { view: this.view('arrived'), events };
+    this.setPaused('nogps', events);
+    return { view: this.view('paused'), events };
   }
 
   setPaused(reason, events) {
