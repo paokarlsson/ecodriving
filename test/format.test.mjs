@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fmtDist, fmtTimeTo, instrText, brakeText, searchMeta, searchErrorText } from '../js/format.js';
+import { fmtDist, fmtTimeTo, instrText, brakeText, searchMeta, searchErrorText, routeErrorText, overviewSteps } from '../js/format.js';
+import { ApiError } from '../js/api.js';
 
 test('fmtDist avrundar som förut', () => {
   assert.equal(fmtDist(0), '0 m');
@@ -69,4 +70,27 @@ test('brakeText: bromsbrickans text efter skäl (UI-06)', () => {
   assert.equal(brakeText({ reason: 'sen' }), 'Sent – broms kan behövas');
   assert.equal(brakeText({ reason: 'forFort', overKmh: 6 }), '6 km/h för fort för rullning');
   assert.equal(brakeText({ reason: 'forFort' }), 'För fort för rullning');
+});
+
+test('routeErrorText: vanlig svenska utan statuskod', () => {
+  assert.match(routeErrorText({ code: 'network' }), /täckning/);
+  const s = routeErrorText(new ApiError('server', 'Tjänsten svarade med fel 502'));
+  assert.ok(!s.includes('502'));
+  assert.match(s, /Rutttjänsten/);
+  for (const code of ['route', 'quota', 'key']) assert.equal(routeErrorText(new ApiError(code, `text ${code}`)), `text ${code}`);
+  assert.match(routeErrorText(new Error('Platsbehörighet nekades')), /position/);
+  assert.match(routeErrorText(new Error('Kunde inte hämta position')), /hitta din position/);
+  assert.equal(routeErrorText(undefined), 'Rutten kunde inte hämtas. Försök igen.');
+});
+
+test('overviewSteps: checklistan i översiktens kartyta', () => {
+  const st = l => l.map(s => s.state);
+  assert.deepEqual(st(overviewSteps('position')), ['active', 'todo', 'todo']);
+  assert.deepEqual(st(overviewSteps('route')), ['done', 'active', 'todo']);
+  const r = overviewSteps('roaddata', { n: 1, total: 2 });
+  assert.deepEqual(st(r), ['done', 'done', 'active']);
+  assert.equal(r[2].detail, '1/2');
+  assert.equal(overviewSteps('roaddata')[2].detail, '');
+  assert.deepEqual(overviewSteps('okänd'), overviewSteps('position'));
+  assert.deepEqual(overviewSteps('route').map(s => s.label), ['Position', 'Rutt', 'Vägdata']);
 });

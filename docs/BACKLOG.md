@@ -30,7 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 24 | [UI-25](#ui-25) Ruttöversikten: rita rutten direkt, visa laddningen i steg och stanna kvar vid fel | Ruttöversikt | hög | M | 1 M | förbättring |
 | 25 | [UI-28](#ui-28) Gör sammanfattningen till återkoppling på körningen | Sammanfattning | hög | M | 1,25 M | omtag |
 | 26 | [UI-29](#ui-29) Dela upp Inställningar i en kort huvudsida, undersidor och Avancerat | Inställningar | hög | M | 1,5 M | omtag |
 | 27 | [UI-30](#ui-30) En redigerare för körvyn, i den riktiga förhandsvisningen och med bilder på visningarna | Körvyn-anpassning | hög | M | 1,75 M | omtag |
@@ -61,17 +60,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 **Summa:** ca 30,1 M tokens för de 27 punkter som är kvar, med Ultracode: 11,0 M för hög nytta, 15,45 M för medel och 3,65 M för låg.
 
 ## Nytta hög, insats M
-
-<a id="ui-25"></a>
-### 24. UI-25 Ruttöversikten: rita rutten direkt, visa laddningen i steg och stanna kvar vid fel
-
-*Ruttöversikt · nytta hög · insats M · ca 1 M tokens · förbättring*
-
-**Problem.** Medan vägdata hämtas är kartan en tom ruta och Starta är spärrad i upp till 15 s, fast geometrin redan har kommit från getRoute. Statusraden kapas. Misslyckas hämtningen kastas användaren tillbaka till Hem med en röd toast över 'Kör utan rutt', utan knapp för att försöka igen ('Tjänsten svarade med fel 502').
-
-**Förslag.** Anropa drawOverview(route, []) direkt efter getRoute och visa sträcka och tid. Visa en checklista i kartytan (Position ✓, Rutt ✓, Vägdata 1/2). Vid fel: ett felkort i kartytan med orsaken på vanlig svenska, 'Försök igen' och 'Kör utan rutt', och statuskoden till loggen. Förhämta rutten för favoriter när positionen är känd.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-25)
 
 <a id="ui-28"></a>
 ### 25. UI-28 Gör sammanfattningen till återkoppling på körningen
@@ -290,7 +278,7 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-41)
 
 **Problem.** Favoriterna visar hela adressen och kan inte döpas om. × tar bort direkt utan ångra och ligger nära raden man trycker på för att köra. Senaste kan inte tas bort, och en favorit kan bara sparas från ruttöversikten.
 
-**Förslag.** Ge favoriter ett kort namn och en ikon (Hem, Jobb) med adressen som undertext. Ersätt × med långtryck eller svep och toasten 'Borttagen · Ångra'. Visa avståndet till höger. Lägg en stjärna på sökträffar och senaste.
+**Förslag.** Ge favoriter ett kort namn och en ikon (Hem, Jobb) med adressen som undertext. Ersätt × med långtryck eller svep och toasten 'Borttagen · Ångra'. Visa avståndet till höger. Lägg en stjärna på sökträffar och senaste. Förhämta rutten för favoriterna när positionen är känd, så att översikten öppnas direkt (rest från UI-25).
 
 Bevis: [backlogg/README.md](backlogg/README.md#ui-44)
 
@@ -407,3 +395,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-22 Bryt ut instruction() till en ren, testad modul (instruction() i js/drive/instruction.js med enhetstester; att dela drive i driveSession och driveUi och att ge förhandsvisningen en egen plan är inte gjort, flyttat till UI-33)
 - UI-23 Färre instruktionsvisningar med ett gemensamt språk (svepet Ring, Släppljus, Karta; samma rubrik överallt; resten i UI-48)
 - UI-48 Ring och Block som en visning (Stor), blockets etiketter och rullkurvans axlar
+- UI-25 Ruttöversikten: rita rutten direkt, visa laddningen i steg och stanna kvar vid fel (förhämtning av rutt för favoriter flyttad till UI-44)

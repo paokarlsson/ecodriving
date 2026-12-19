@@ -97,3 +97,27 @@ export function roadDataDoneText(p) {
 export function signalCountText(n) {
   return `${n} trafikljus (räknas som ${n > 1 ? 'gröna' : 'grönt'})`;
 }
+
+/** UI-25: felet när rutten inte kunde hämtas, på vanlig svenska (statuskoden går till loggen). */
+export function routeErrorText(err) {
+  switch (err?.code) {
+    case 'network': return 'Ingen täckning, eller så går rutttjänsten inte att nå. Kontrollera nätet och försök igen.';
+    case 'server': return 'Rutttjänsten fungerar inte just nu. Försök igen om en stund.';
+    case 'route': case 'key': case 'quota': return err.message;
+  }
+  if (err?.message === 'Kunde inte hämta position') return 'Kunde inte hitta din position. Gå gärna utomhus eller vänta en stund och försök igen.';
+  if (err?.message === 'Platsbehörighet nekades') return 'Appen får inte använda din position. Tillåt plats i webbläsarens inställningar och försök igen.';
+  return 'Rutten kunde inte hämtas. Försök igen.';
+}
+
+/** UI-25: checklistan i kartytan medan översikten laddar. stage: 'position' | 'route' | 'roaddata'. */
+export function overviewSteps(stage, progress = null) {
+  const order = ['position', 'route', 'roaddata'];
+  const at = Math.max(0, order.indexOf(stage));
+  const labels = { position: 'Position', route: 'Rutt', roaddata: 'Vägdata' };
+  return order.map((k, i) => ({
+    key: k, label: labels[k],
+    state: i < at ? 'done' : i === at ? 'active' : 'todo',
+    detail: k === 'roaddata' && i === at && progress?.total ? `${progress.n}/${progress.total}` : '',
+  }));
+}

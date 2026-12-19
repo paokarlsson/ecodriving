@@ -185,7 +185,15 @@
   <section class="screen" id="overview" hidden>
     <header class="bar"><button class="round-btn" data-back aria-label="Tillbaka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="ov-title">Rutt</h1></header>
     <div class="content">
-      <canvas id="ov-map" class="map" aria-label="Karta över rutten"></canvas>
+      <div class="ov-mapwrap">
+        <canvas id="ov-map" class="map" aria-label="Karta över rutten"></canvas>
+        <ol class="ov-load" id="ov-load" aria-live="polite" hidden></ol>
+        <div class="ov-err" id="ov-err" role="alert" hidden>
+          <p class="ov-err-title">Rutten kunde inte laddas</p>
+          <p id="ov-err-text"></p>
+          <div class="ov-err-btns"><button class="btn primary" id="ov-retry">Försök igen</button><button class="btn" id="ov-free">Kör utan rutt</button></div>
+        </div>
+      </div>
       <div class="ov-env" id="ov-envwrap" hidden>
         <p class="ov-envlabel"><b>Fart utan broms</b> <span id="ov-envnote"></span></p>
         <canvas id="ov-env" aria-label="Bromsfri fart längs rutten"></canvas>

@@ -19,7 +19,7 @@ import { keysToWipe, WIPE_QUESTION } from './wipe.js';
 import { showTryCard, shortestSimRoute } from './home.js';
 import { popAction, newGen } from './router.js';
 import { newCue, resolveCue, cuePhase, shouldRepeat, cueBadge, cueFresh, CUE } from './releasecue.js';
-import { fmtDist, fmtTimeTo, brakeText, searchMeta, searchErrorText, roadDataDoneText, signalCountText } from './format.js';
+import { fmtDist, fmtTimeTo, brakeText, searchMeta, searchErrorText, roadDataDoneText, signalCountText, routeErrorText, overviewSteps } from './format.js';
 import { CoastLearner, CoastStats, acceptSegment } from './coastlearn.js';
 import { ObdLink, chooseDevice, knownDevice, bleSupported, engineBraking } from './obd.js';
 
@@ -423,7 +423,7 @@ async function prepare(coords, elements = null, onStep = () => {}, onComplete = 
     fetchOsmAlongRoute(route, {
       cache: osmCache,
       onProgress: (n, total) => {
-        if (total && !early) onStep(`Hämtar trafikljus och hastighetsgränser… ${n}/${total}`);
+        if (total && !early) onStep(`Hämtar trafikljus och hastighetsgränser… ${n}/${total}`, { n, total });
         if (early) onBackgroundProgress(route, n, total);
       },
       onReady: onComplete ? part => {
@@ -533,35 +533,76 @@ function renderRecents() {
   }
 }
 
-async function planRoute(dest) {
+let ovSeq = 0, ovPre = null, ovDest = null;   // UI-25: senaste laddning, förhandsritad rutt och mål
+function planRoute(dest) {
   rememberTrip(dest);
+  ovDest = dest;
   show('overview');
+  loadRoute(dest);
+}
+
+/** UI-25: rutten ritas så snart den kommit, laddningen visas i steg och ett fel stannar kvar i översikten. */
+async function loadRoute(dest) {
+  const seq = ++ovSeq;
+  const live = () => seq === ovSeq && !$('overview').hidden;
+  plan = null; ovPre = null; bgProgress = null;
   $('ov-title').textContent = dest.name;
-  const step = text => { $('ov-summary').innerHTML = `<span><span class="spinner"></span>${esc(text)}</span>`; };
-  step('Hämtar din position…');
+  $('ov-summary').innerHTML = '';
   $('ov-counts').innerHTML = '';
   $('ov-warn').hidden = true;
+  $('ov-bg').hidden = true;
+  $('ov-envwrap').hidden = true;
+  $('ov-err').hidden = true;
+  $('ov-start').hidden = false;
   $('ov-start').disabled = true;
+  $('ov-start').textContent = 'Starta';
   $('ov-fav').hidden = true;
   const ctx = $('ov-map').getContext('2d'); ctx.clearRect(0, 0, 9999, 9999);
+  const steps = (stage, prog) => { if (live()) renderLoadSteps(overviewSteps(stage, prog)); };
+  steps('position');
   try {
     const here = await startPosition();
-    step('Hämtar rutt…');
+    if (!live()) return;
+    steps('route');
     const r = await getRoute(here, dest);
-    bgProgress = null;
-    const p = await prepare(r.coords, null, step, full => applyFullPlan(full.route, full));
+    if (!live()) return;
+    ovPre = buildRoute(r.coords);
+    requestAnimationFrame(() => { if (live() && !plan && ovPre) drawOverview($('ov-map'), ovPre, []); });
+    $('ov-summary').innerHTML = `<span><b>${fmtDist(r.distance)}</b></span>` +
+      (r.duration ? `<span><b>${Math.round(r.duration / 60)}</b> min</span>` : '');
+    steps('roaddata');
+    const p = await prepare(r.coords, null, (text, prog) => steps('roaddata', prog),
+      full => applyFullPlan(full.route, full));
+    if (!live()) return;
     plan = { dest, ...p, duration: r.duration,
       apiRoute: { from: { lat: here.lat, lon: here.lon }, to: { lat: dest.lat, lon: dest.lon }, distance: r.distance, duration: r.duration, coords: r.coords } };
+    ovPre = null;
     renderOverview();
   } catch (e) {
-    $('ov-summary').textContent = '';
-    toast(e.message || 'Kunde inte hämta rutten', true, 6000);
-    back();
+    if (e?.name === 'AbortError' || !live()) return;
+    console.warn('Rutt kunde inte hämtas', e?.code || '', e?.message || e);   // statuskoden finns i message
+    ovPre = null;
+    $('ov-load').hidden = true;
+    $('ov-summary').innerHTML = '';
+    ctx.clearRect(0, 0, 9999, 9999);
+    $('ov-err-text').textContent = routeErrorText(e);
+    $('ov-err').hidden = false;
+    $('ov-start').hidden = true;
   }
+}
+
+function renderLoadSteps(list) {
+  const el = $('ov-load');
+  el.hidden = false;
+  el.innerHTML = list.map(s => `<li class="${s.state}"><i aria-hidden="true">${s.state === 'done' ? '✓'
+    : s.state === 'active' ? '<span class="spinner"></span>' : '·'}</i>${esc(s.label)}${s.detail ? ' ' + esc(s.detail) : ''}</li>`).join('');
 }
 
 function renderOverview() {
   const { route, targets, dest, duration, warnings } = plan;
+  $('ov-load').hidden = true;
+  $('ov-err').hidden = true;
+  $('ov-start').hidden = false;
   $('ov-title').textContent = dest.name;
   const n = targets.filter(t => t.kind !== 'end').length;
   $('ov-summary').innerHTML =
@@ -628,6 +669,8 @@ const drive = {
 };
 
 $('ov-start').addEventListener('click', () => startDrive());
+$('ov-retry').addEventListener('click', () => { if (ovDest) loadRoute(ovDest); });
+$('ov-free').addEventListener('click', startFreeDrive);
 
 function startDrive() {
   if (!plan) return;
@@ -898,6 +941,7 @@ async function loadSimRoute(r) {
   let d;
   try { d = await (await fetch(`${SIM_DIR}${r.id}.json`)).json(); }
   catch { toast('Kunde inte hämta rutten', true); return; }
+  ovSeq++; ovPre = null;   // UI-25: en pågående loadRoute får inte rita över eller ersätta simuleringen
   const p = planFromElements(buildRoute(d.coords), d.osm || [], [], null);
   plan = { dest: { name: d.name }, ...p, duration: d.duration, sim: { speed: simSpeed, seed: Math.floor(Math.random() * 1e6) } };
   show('overview');
@@ -2184,6 +2228,7 @@ $('d-stop').addEventListener('contextmenu', e => e.preventDefault());
 $('d-stop').addEventListener('click', e => { if (e.detail === 0) endDrive(); });
 window.addEventListener('resize', () => {
   if (!$('overview').hidden && plan) { drawOverview($('ov-map'), plan.route, plan.targets, plan.curves); renderOverviewEnvelope(); }
+  else if (!$('overview').hidden && ovPre) drawOverview($('ov-map'), ovPre, []);
 });
 // Instruktionen får det som blir över när modulerna fått sitt
 if ('ResizeObserver' in window) new ResizeObserver(() => sizeInstr()).observe($('d-instr'));
