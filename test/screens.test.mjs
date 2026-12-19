@@ -14,6 +14,7 @@ import * as nav from '../js/ui/nav.js';
 import * as editUi from '../js/drive/edit.js';
 import * as customize from '../js/screens/customize.js';
 import * as preview from '../js/drive/preview.js';
+import * as render from '../js/drive/render.js';
 import { DEFAULT_PROFILES, normalizeProfile } from '../js/profiles.js';
 
 test('skärmmodulerna går att importera utan DOM och exporterar init/enter', () => {
@@ -111,6 +112,36 @@ test('drive/edit.js (pennläget) går att importera utan DOM och gör ingenting 
   assert.doesNotThrow(() => editUi.renderThumb(null, {}));
 });
 
+test('drive/render.js går att importera utan DOM och gör ingenting före init', () => {
+  assert.equal(typeof globalThis.document, 'undefined');
+  for (const f of ['init', 'renderDrive', 'sizeInstr', 'renderGMeter', 'drawGField', 'setRing', 'setBrakeBadge',
+    'resetSpeedGraph', 'recordSpeed', 'speedGraphData']) {
+    assert.equal(typeof render[f], 'function');
+  }
+  for (const f of ['renderDrive', 'sizeInstr', 'renderGMeter', 'resetSpeedGraph']) {
+    assert.doesNotThrow(() => render[f]({ mode: 'approach' }));
+  }
+  assert.doesNotThrow(() => render.drawGField(null));
+  assert.doesNotThrow(() => render.recordSpeed({ mode: 'approach', s: 0, v: 1 }, { speed: 1 }));
+  assert.equal(render.speedGraphData({ mode: 'approach' }), null);
+});
+
+test('recordSpeed/resetSpeedGraph: fartens historik med fejkad ctx', () => {
+  const drive = {};
+  render.init({ $: () => ({}), drive, drivePlan: () => null });
+  render.resetSpeedGraph();
+  assert.deepEqual(drive.speedHist, []);
+  render.recordSpeed({ mode: 'approach', s: 100, v: 10 }, { speed: 12 });
+  assert.deepEqual(drive.speedHist, [[100, 12]]);
+  render.recordSpeed({ mode: 'paused', s: 110 }, { speed: 12 });
+  assert.equal(drive.speedHist.length, 1);
+  render.recordSpeed({ mode: 'approach', s: 100.2, v: 13 }, {});
+  assert.deepEqual(drive.speedHist, [[100, 13]]);   // samma punkt: farten skrivs över
+  render.recordSpeed({ mode: 'approach', s: 50 }, { speed: 5 });
+  assert.deepEqual(drive.speedHist, [[50, 5]]);      // hopp bakåt mer än 30 m
+  assert.equal(render.speedGraphData({ mode: 'paused' }), null);
+});
+
 test('nav.js går att importera utan DOM', () => {
   for (const f of ['show', 'back', 'resetTo', 'init', 'depth']) assert.equal(typeof nav[f], 'function');
   assert.equal(nav.depth(), 0);
@@ -200,7 +231,7 @@ test('app.js anropar inga modulfunktioner som saknas i importlistan', async () =
   const declared = new Set([...src.matchAll(/(?:function\s*\*?\s*|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)/g)].map(m => m[1]));
   const missing = [];
   for (const mod of ['upload.js', 'anonid.js', 'format.js', 'screens/logs.js', 'screens/privacy.js',
-    'screens/settings.js', 'screens/home.js', 'screens/summary.js', 'screens/overview.js', 'screens/obd.js', 'drive/edit.js', 'ui/nav.js', 'settingsummary.js', 'wipe.js', 'router.js']) {
+    'screens/settings.js', 'screens/home.js', 'screens/summary.js', 'screens/overview.js', 'screens/obd.js', 'drive/edit.js', 'drive/render.js', 'ui/nav.js', 'settingsummary.js', 'wipe.js', 'router.js']) {
     const msrc = fs.readFileSync(new URL(`../js/${mod}`, import.meta.url), 'utf8');
     for (const [, name] of msrc.matchAll(/export\s+(?:async\s+)?(?:function\*?|const|let)\s+([A-Za-z_$][\w$]*)/g)) {
       if (imported.has(name) || declared.has(name)) continue;

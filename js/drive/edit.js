@@ -1,7 +1,7 @@
 // Pennläget i körvyn (UI-30, UI-04): ramarnas rubrikrad, panelen Delar, väljarna, helskärm,
 // låsningen i fart och svepet mellan visningarna. Inga sidoeffekter vid import (UI-33).
-// Renderingen av körvyn (renderObdDrive, sizeInstr, renderDrive), updateView och switchInstr
-// ligger kvar i app.js och kommer in via ctx.
+// Renderingen av körvyn (sizeInstr, renderDrive) ligger i js/drive/render.js och
+// renderObdDrive, updateView och switchInstr i app.js; allt kommer in via ctx.
 import { EDIT_TARGETS, partName, instrPart, thumbMods } from './parts.js';
 import {
   VIEW_OPTIONS, VIEW_LABELS, FIELDS, FIELD_IDS, normalizeFields, removePart, swapPart, addPart,
