@@ -18,7 +18,7 @@ import { RawRecorder, readRaw, deleteRaw, deleteRawDb, persistStorage } from './
 import { keysToWipe, WIPE_QUESTION } from './wipe.js';
 import { showTryCard, shortestSimRoute } from './home.js';
 import { popAction, newGen } from './router.js';
-import { fmtDist, searchMeta, searchErrorText } from './format.js';
+import { fmtDist, fmtTimeTo, instrText, searchMeta, searchErrorText } from './format.js';
 import { CoastLearner, CoastStats, acceptSegment } from './coastlearn.js';
 import { ObdLink, chooseDevice, knownDevice, bleSupported, engineBraking } from './obd.js';
 
@@ -1616,6 +1616,8 @@ async function reroute(obs) {
 function setRing(mode, main, sub, progress) {
   const wrap = $('d-ringwrap');
   wrap.dataset.mode = mode;
+  // Släpp om och Rullar: siffran först, vad den gäller under (UI-05)
+  wrap.classList.toggle('lead-num', mode === 'approach' || mode === 'coasting');
   $('d-main').textContent = main;
   $('d-sub').textContent = sub;
   const p = Math.max(0, Math.min(1, progress)) * 100;
@@ -1625,10 +1627,15 @@ function setRing(mode, main, sub, progress) {
 
 /** "1,2 km" → ["1,2", "km"], för siffra och enhet i olika storlek. */
 function splitDist(m) {
-  const t = fmtDist(m);
+  return splitLast(fmtDist(m));
+}
+/** "8 s" → ["8", "s"], "→ 22 km/h" → ["→ 22", "km/h"]; "SLÄPP" står ensamt. */
+function splitLast(t) {
   const i = t.lastIndexOf(' ');
   return i < 0 ? [t, ''] : [t.slice(0, i), t.slice(i + 1)];
 }
+/** Målets fart till instruktionen; stopp, trafikljus och mål har ingen. */
+const targetKmh = t => (t && !['traffic_signals', 'stop', 'end'].includes(t.kind)) ? kmh(t.v) : null;
 
 /**
  * Vad instruktionen ska säga, oberoende av hur den visas (ring, block,
@@ -1647,18 +1654,21 @@ function instruction(view) {
       }
       if (plan?.free) ins.note = ins.sub = freeRoadText(view);
       break;
-    case 'approach':
+    case 'approach': {
       ins.head = ins.ringHead = 'Släpp om';
       ins.dist = view.distToRelease;
       ins.eyebrow = describeTarget(view.target);
       ins.note = describeTarget(view.target) + (view.brakeNeeded ? ' · nedförsbacke' : '');
-      ins.progress = 1 - view.distToRelease / approachDist;
+      // B-01: tid till släpp, inte sträcka; bågen krymper mot noll
+      const t = instrText({ mode: 'approach', distToRelease: view.distToRelease, v: view.v });
+      ins.big = t.big; ins.label = t.label; ins.ringNote = ins.note;
+      ins.progress = Math.max(0, Math.min(1, view.distToRelease / approachDist));
       if (view.distToNext != null) ins.sub = `Rullar sedan ${fmtDist(Math.max(0, view.distToNext - view.distToRelease))}`;
       if (view.brakeNeeded) ins.sub += ' · nedförsbacke';
       break;
+    }
     case 'coasting': {
       const fresh = Date.now() < drive.flashUntil;
-      const total = drive.coastStart && drive.coastStart.id === view.target.id ? drive.coastStart.dist : view.distToTarget;
       ins.urgent = fresh;
       ins.head = fresh ? 'Släpp gasen' : 'Rullar';
       ins.ringHead = fresh ? 'Släpp nu' : 'Rullar';
@@ -1666,7 +1676,13 @@ function instruction(view) {
       ins.eyebrow = 'Mot ' + describeTarget(view.target, false);
       ins.note = ins.eyebrow + (view.brakeNeeded ? ' · broms kan behövas' : '');
       ins.sub = view.brakeNeeded ? 'Broms kan behövas' : 'kvar till målet';
-      ins.progress = 1 - view.distToTarget / Math.max(1, total);
+      // UI-05: SLÄPP ensamt, sedan målfarten stor; ringen är fylld hela rullningen
+      const t = instrText({ mode: 'coasting', distToTarget: view.distToTarget, fresh, brakeNeeded: !!view.brakeNeeded,
+        targetKmh: targetKmh(view.target), targetLabel: view.target ? kindLabel(view.target.kind) : '' });
+      ins.big = t.big; ins.label = t.label; ins.ringNote = t.note;
+      // Målfarten står redan i big: upprepa den inte i eyebrow
+      if (!fresh && targetKmh(view.target) != null) ins.eyebrow = 'Rullar';
+      ins.progress = 1;
       break;
     }
     case 'paused':
@@ -1694,8 +1710,9 @@ function renderDrive(view, obs = null) {
   const ins = instruction(view);
   const v = drive.view || profile().view;
   if (v.instr === 'ring') {
-    setRing(view.mode, ins.ringHead, ins.dist != null ? (view.mode === 'coasting' ? `${fmtDist(ins.dist)}` : fmtDist(ins.dist)) : '', ins.progress);
-    $('d-target').textContent = ins.note;
+    if (ins.big != null) setRing(view.mode, ins.label, ins.big, ins.progress);
+    else setRing(view.mode, ins.ringHead, ins.dist != null ? fmtDist(ins.dist) : '', ins.progress);
+    $('d-target').textContent = ins.ringNote ?? ins.note;
   } else if (v.instr === 'block') renderBlock(ins);
   else if (v.instr === 'tidslinje') renderTimeline(view, ins);
   else if (v.instr === 'karta') renderMapCard(ins);
@@ -1735,8 +1752,8 @@ function renderSlappvy(view, ins, kind) {
     const li = Math.min(plan.route.n - 1, Math.max(0, Math.round(s / plan.route.step)));
     if (plan.limits?.[li] != null) limit = plan.limits[li] / 3.6;
   }
-  const sub = view.mode === 'approach' && view.distToRelease != null ? `släpp om ${fmtDist(Math.max(0, view.distToRelease))}`
-    : view.mode === 'coasting' ? `${fmtDist(view.distToTarget)} till ${describeTarget(view.target, false)}`
+  const sub = view.mode === 'approach' && view.distToRelease != null ? `släpp om ${fmtTimeTo(view.distToRelease, view.v)}`
+    : view.mode === 'coasting' ? `${view.target ? kindLabel(view.target.kind) : 'målet'} om ${fmtDist(Math.max(0, view.distToTarget))}`
     : ins.note || ins.sub || '';
   drawSlappvy($('d-cv'), kind, {
     mode: view.mode, s, v: view.paused === 'nogps' ? null : view.v || 0, target: gd?.target ?? null, profile: gd?.profile ?? null,
@@ -1752,8 +1769,11 @@ function renderBlock(ins) {
   el.classList.toggle('urgent', ins.urgent);
   // Kompakt block visar inte sub: skälet till pausen får stå i eyebrow (UI-02)
   $('d-beye').textContent = ins.mode === 'paused' && drive.blockSub === false ? ins.sub : ins.eyebrow;
-  $('d-bhead').textContent = ins.head;
-  if (ins.dist != null) {
+  $('d-bhead').textContent = ins.urgent ? ins.head : (ins.label || ins.head);
+  if (ins.big) {
+    const [n, u] = splitLast(ins.big);
+    $('d-bnum').innerHTML = u ? `${esc(n)}<small> ${esc(u)}</small>` : esc(n);
+  } else if (ins.dist != null) {
     const [n, u] = splitDist(ins.dist);
     $('d-bnum').innerHTML = `${esc(n)}<small> ${esc(u)}</small>`;
   } else $('d-bnum').textContent = '';
@@ -1781,7 +1801,7 @@ function renderTimeline(view, ins) {
   for (const g of groups) {
     const goal = tgt && g.marks.some(m => m.target === tgt);
     const dists = g.marks.map(m => fmtDist(m.dist)).join(' · ');
-    html += `<div class="tl-label${goal ? ' goal' : ''}"><b>${esc(g.text)}</b><span>${esc(dists)}${goal && view.mode === 'approach' ? ' · släpp om ' + esc(fmtDist(view.distToRelease)) : ''}</span></div>`;
+    html += `<div class="tl-label${goal ? ' goal' : ''}"><b>${esc(g.text)}</b><span>${esc(dists)}${goal && view.mode === 'approach' ? ' · släpp om ' + esc(fmtTimeTo(view.distToRelease, view.v)) : ''}</span></div>`;
   }
   const box = $('d-tlmarks');
   box.innerHTML = html;
@@ -1802,9 +1822,9 @@ function renderTimeline(view, ins) {
   if (ins.urgent) {
     $('d-tleye').textContent = 'Nu'; $('d-tlhead').textContent = 'Släpp gasen'; $('d-tlside').textContent = '';
   } else if (ins.mode === 'approach' || ins.mode === 'coasting') {
-    $('d-tleye').textContent = ins.head;
-    $('d-tlhead').textContent = fmtDist(ins.dist);
-    $('d-tlside').textContent = ins.mode === 'approach' ? ins.sub : ins.eyebrow;
+    $('d-tleye').textContent = ins.label || ins.head;
+    $('d-tlhead').textContent = ins.big ?? fmtDist(ins.dist);
+    $('d-tlside').textContent = ins.mode === 'approach' ? ins.sub : (ins.ringNote || '');
   } else {
     $('d-tleye').textContent = ins.head;
     $('d-tlhead').textContent = view.distToNext != null ? fmtDist(view.distToNext) : '–';
@@ -1817,6 +1837,7 @@ function renderMapCard(ins) {
   card.classList.toggle('urgent', ins.urgent);
   $('d-mapeye').textContent = ins.eyebrow || ins.head;
   $('d-maphead').textContent = ins.urgent ? 'Släpp gasen'
+    : ins.big ? `${ins.big} ${ins.label}`
     : ins.dist != null ? `${ins.head} ${ins.mode === 'coasting' ? '· ' : ''}${fmtDist(ins.dist)}` : (ins.sub || ins.head);
 }
 
@@ -1840,7 +1861,7 @@ function renderUpcoming(view) {
     const rows = ups.slice(0, 3);
     $('d-listrows').innerHTML = rows.length ? rows.map(u => {
       const go = view.target && u.target === view.target;
-      const sub = go && view.mode === 'approach' ? `släpp om ${fmtDist(view.distToRelease)}` : go && view.mode === 'coasting' ? 'rullar nu' : '';
+      const sub = go && view.mode === 'approach' ? `släpp om ${fmtTimeTo(view.distToRelease, view.v)}` : go && view.mode === 'coasting' ? 'rullar nu' : '';
       return `<li${go ? ' class="go"' : ''}><b>${esc(fmtDist(u.dist))}</b><span>${esc(describeTarget(u.target))}${sub ? `<small>${esc(sub)}</small>` : ''}</span></li>`;
     }).join('') : `<li><span><small>Inga fartmål inom ${esc(fmtDist(look))}</small></span></li>`;
   }
@@ -2014,6 +2035,10 @@ function renderSigns(view) {
   const cur = (plan.curves || []).find(c => s >= c.s - 300 && s <= c.sEnd + 10);
   const cs = $('d-curve');
   cs.hidden = !cur;
+  // UI-05: kurvskylten döljs när instruktionen redan gäller samma kurva
+  const same = cur && view.target?.kind === 'curve' && (view.mode === 'approach' || view.mode === 'coasting')
+    && view.target.s >= cur.s - 50 && view.target.s <= cur.sEnd + 10;
+  if (same) cs.hidden = true;
   let rec = limit;
   if (cur) {
     const ck = kmh(cur.v);

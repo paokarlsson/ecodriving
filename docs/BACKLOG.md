@@ -30,8 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 13 | [UI-05](#ui-05) Gör kommandot störst vid släppet och låt siffran bara betyda en sak | Körvyn | hög | M | 1,25 M | omtag |
-| 14 | [B-01](#b-01) Tid i stället för sträcka till släppet | Körvyn | hög | M | 0,75 M | förbättring |
 | 15 | [UI-06](#ui-06) Ge 'broms kan behövas' ett eget element och ett skäl | Körvyn | hög | M | 0,75 M | förbättring |
 | 16 | [UI-16](#ui-16) Lägg ett skärmbildsskript och fasta UI-tillstånd i repot | Kod | hög | M | 1 M | teknisk skuld |
 | 17 | [UI-17](#ui-17) Kör UI-röktester och visuell jämförelse i CI | Kod | hög | M | 1 M | teknisk skuld |
@@ -73,30 +71,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 **Summa:** ca 44 M tokens för de 41 punkter som är kvar, med Ultracode: 24,75 M för hög nytta, 15,65 M för medel och 3,65 M för låg.
 
 ## Nytta hög, insats M
-
-<a id="ui-05"></a>
-### 13. UI-05 Gör kommandot störst vid släppet och låt siffran bara betyda en sak
-
-*Körvyn · nytta hög · insats M · ca 1,25 M tokens · omtag*
-
-**Problem.** I ringen är kommandot cirka 27 px och avståndet cirka 60 px. Vid 'Släpp nu' är alltså en sträcka det största på skärmen, och den byter betydelse: i 'Släpp om' gäller den avståndet till släpp-punkten, i 'Släpp nu' och 'Rullar' avståndet till målet. 'Släpp nu 110 m' läses lätt som 'släpp om 110 m'. Målfarten, det föraren ska rulla ner till, står bara i grå text på cirka 16 px, och tre ställen visar tre olika kurvfarter (24, 25, 63). Ringen fylls dessutom två gånger per mål: först i senap fram till släppet, sedan börjar en lerröd båge om från noll.
-
-**Förslag.** Låt läget styra hierarkin. Släpp om: stor siffra med 'till släpp' direkt under, och en båge som krymper mot noll. Släpp nu: bara 'SLÄPP' i siffrans storlek på en helt fylld yta, utan avstånd. Rullar: målfarten stort ('→ 22 km/h') och 'kurvan om 110 m' som undertext. Ringen blir en avvikelsemätare (för fort/rätt), ingen ny förloppsbåge. Skriv alltid vad ett avstånd gäller. Dölj kurvskylten i toppraden när instruktionen gäller samma kurva. Rösten säger farten: 'Släpp gasen, kurva 25'.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-05)
-
-<a id="b-01"></a>
-### 14. B-01 Tid i stället för sträcka till släppet
-
-*Körvyn · nytta hög · insats M · ca 0,75 M tokens · förbättring*
-
-Körvyn visar i dag hur långt det är kvar till släppet, till exempel
-"släpp om 250 m" (`js/app.js`, `distToRelease` i rubrik, tidslinje och
-släppvyernas undertext). Visa i stället hur lång tid det är kvar, till exempel
-"släpp om 8 s", räknat på nuvarande fart. Släppljuset räknar redan i sekunder
-(`tRel` i `js/slappvy.js`), så alla vyer bör säga samma sak.
-
-**Anmärkning.** Gör tillsammans med UI-05, som också ändrar vad siffran i instruktionen betyder. Tänk på vad som visas när bilen står still eller kör mycket sakta (tiden går mot oändligheten).
 
 <a id="ui-06"></a>
 ### 15. UI-06 Ge 'broms kan behövas' ett eget element och ett skäl
@@ -149,7 +123,7 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-18)
 
 **Problem.** Lera betyder nästan allt: för hög fart (fartsiffran), Släpp nu, Rullar, gränsskyltens kant och aktiv prick. Släpp mot rulla har bara 1,30:1. I ljust tema är --danger samma färg som --accent (primärknapparna). I mörkt tema är --accent samma senap som 'snart', så 'Släpp nu' blir senapsgul. Släpp om har senapsgul ring men lerröd rubrik. Varje visning har dessutom eget färgspråk: blocket fylls med accent, tidslinje- och kartkorten är neutrala, och släppvyerna har en egen tabell där 'rulla' är teak. För hög fart signaleras bara med färg.
 
-**Förslag.** Definiera --state-fri, --state-snart, --state-slapp, --state-rulla och --state-over per tema. Krav: ingen av dem är --accent, och varje par skiljer sig i både kulör och ljushet (minst 1,8:1). Låt rulla bli en lugn ton (oliv eller grafit), eftersom rullning är det goda läget, och lera bara gälla 'släpp' eller 'för fort'. En gemensam modeToColor() och data-mode används av alla visningar. Komplettera för hög fart med form ('+9' eller en ram runt farten). Paletten i Stil A kan stå kvar, men rollerna görs om.
+**Förslag.** Definiera --state-fri, --state-snart, --state-slapp, --state-rulla och --state-over per tema. Krav: ingen av dem är --accent, och varje par skiljer sig i både kulör och ljushet (minst 1,8:1). Låt rulla bli en lugn ton (oliv eller grafit), eftersom rullning är det goda läget, och lera bara gälla 'släpp' eller 'för fort'. En gemensam modeToColor() och data-mode används av alla visningar. Komplettera för hög fart med form ('+9' eller en ram runt farten). Paletten i Stil A kan stå kvar, men rollerna görs om. Rest från UI-05: låt ringen i Rullar bli en avvikelsemätare (för fort eller rätt fart mot rullkurvan) i stället för en fylld ring.
 
 Bevis: [backlogg/README.md](backlogg/README.md#ui-19)
 
@@ -539,3 +513,5 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-14 Låt inte sökningen misslyckas tyst och visa när nätet saknas
 - UI-27 Prova en simulerad körning på den tomma hemskärmen
 - UI-03 Bakåtgesten följer webbläsarens historik (utom enter/leave för alla skärmar, som flyttats till UI-33)
+- UI-05 Gör kommandot störst vid släppet och låt siffran bara betyda en sak (utom att ringen blir avvikelsemätare för fort/rätt: ringen är fylld under rullningen, flyttad till UI-19)
+- B-01 Tid i stället för sträcka till släppet

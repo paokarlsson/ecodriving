@@ -320,7 +320,7 @@ export function releaseMessage(ev) {
   let what;
   switch (t.kind) {
     case 'roundabout': what = 'rondell'; break;
-    case 'curve': what = 'kurva'; break;
+    case 'curve': what = `kurva ${Math.round(t.v * 3.6)}`; break; // samma tal som skylten (kmh i app.js)
     case 'limit': what = `sänkt hastighet, ${t.kmh ?? Math.round(t.v * 3.6)}`; break;
     case 'stop': what = 'stopplikt'; break;
     case 'give_way': what = 'väjningsplikt'; break;

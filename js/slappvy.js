@@ -217,7 +217,8 @@ function drawSlappljus(g, w, h, d, f, c, on) {
   g.beginPath(); g.moveTo(w / 2, y + dd / 2 + 5); g.lineTo(w / 2 - 5, y + dd / 2 + 12); g.lineTo(w / 2 + 5, y + dd / 2 + 12); g.closePath(); g.fill();
   let cap = '';
   if (f.fas === 'gas' && f.tRel >= LIGHT_SECS) cap = `lamporna tänds ${LIGHT_SECS} s före släpp`;
-  else if (f.fas === 'gas' || f.fas === 'snart') cap = `släpp om ${Math.ceil(f.tRel)} s`;
+  // Tiden till släpp står i d.sub (samma regel som övriga visningar, B-01)
+  else if ((f.fas === 'gas' || f.fas === 'snart') && !d.sub) cap = `släpp om ${Math.ceil(f.tRel)} s`;
   else if (f.dev != null && f.fas !== 'slapp') cap = f.dev > OVER_KMH - 1 ? `${Math.round(f.dev)} km/h över kurvan` : f.dev < -(UNDER_KMH - 1) ? `${Math.round(-f.dev)} km/h under kurvan` : 'på kurvan';
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   g.font = FONT(500, 13); g.fillText(cap, w / 2, y + dd / 2 + 30);

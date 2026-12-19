@@ -19,3 +19,42 @@ export function searchErrorText(err) {
   if (err?.code === 'key' || err?.code === 'quota') return err.message;
   return 'Ingen kontakt med söktjänsten';
 }
+
+/** Under denna fart (m/s, ca 7 km/h) är tid meningslös: sträckan visas i stället. */
+export const MIN_TIME_V = 2;
+
+/**
+ * Tid till en punkt på nuvarande fart: "8 s". Står bilen nästan still eller
+ * är tiden över 99 s blir det sträckan i stället ("250 m"). Avrundas uppåt
+ * som släppljuset.
+ */
+export function fmtTimeTo(dist, v) {
+  if (dist == null || !Number.isFinite(dist)) return '';
+  const d = Math.max(0, dist);
+  if (!(v >= MIN_TIME_V)) return fmtDist(d);
+  const t = Math.ceil(d / v);
+  return t > 99 ? fmtDist(d) : `${t} s`;
+}
+
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * Texten i instruktionen i lägena Släpp om och Rullar: big är det största,
+ * label vad det gäller och note raden under. Övriga lägen ger null.
+ * In: { mode, distToRelease, distToTarget, v, fresh, targetKmh, targetLabel, brakeNeeded }
+ */
+export function instrText(o) {
+  if (o.mode === 'approach') return { big: fmtTimeTo(o.distToRelease, o.v), label: 'till släpp', note: '' };
+  if (o.mode === 'coasting') {
+    if (o.fresh) {
+      const note = o.targetLabel ? cap(o.targetLabel) + (o.targetKmh != null ? ` ${o.targetKmh}` : '') : '';
+      return { big: 'SLÄPP', label: '', note };
+    }
+    return {
+      big: o.targetKmh != null ? `→ ${o.targetKmh} km/h` : 'Rullar',
+      label: o.targetLabel ? `${o.targetLabel} om ${fmtDist(Math.max(0, o.distToTarget ?? 0))}` : `${fmtDist(o.distToTarget)} kvar`,
+      note: o.brakeNeeded ? 'Broms kan behövas' : '',
+    };
+  }
+  return null;
+}

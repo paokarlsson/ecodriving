@@ -204,6 +204,11 @@ test('körning på demorutten: signaler ges före varje fartmål och följs', ()
   assert.ok(releaseMessage(releases[0].e).startsWith('Släpp'));
 });
 
+test('releaseMessage säger kurvans fart, samma tal som skylten', () => {
+  assert.equal(releaseMessage({ target: { kind: 'curve', v: 25 / 3.6 } }), 'Släpp gasen, kurva 25');
+  assert.equal(releaseMessage({ target: { kind: 'roundabout', v: 20 / 3.6 } }), 'Släpp gasen, rondell');
+});
+
 test('fartmål som kommer under körningen används, och redan signalerade mål upprepas inte', () => {
   const { coords, elements } = demoData();
   const r = buildRoute(coords);
