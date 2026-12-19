@@ -44,6 +44,29 @@ describe('UI-röktester', () => {
     await ctx.close();
   });
 
+  it('UI-41: ruttöversikten liggande har kartan till vänster och siffrorna utan skroll', async () => {
+    for (const [w, h] of [[844, 390], [640, 360]]) {
+      const { ctx, page, errors } = await newPage(browser, { w, h, net: 'mock' });
+      await page.goto(BASE);
+      await waitScreen(page, 'home');
+      await page.fill('#search-input', 'Brunflo');
+      await page.press('#search-input', 'Enter');
+      await page.click('#search-results li button');
+      await waitScreen(page, 'overview');
+      await page.waitForFunction(() => !document.getElementById('ov-start').disabled, null, { timeout: 15000 });
+      const m = await page.evaluate(() => {
+        const r = s => { const b = document.querySelector(s).getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height, right: b.right, bottom: b.bottom }; };
+        return { map: r('#ov-map'), start: r('#ov-start'), sum: r('#ov-summary'), content: r('#overview .content') };
+      });
+      assert.ok(m.map.right <= m.start.x, `${w}×${h}: kartan (höger ${m.map.right}) står till vänster om Starta (${m.start.x})`);
+      assert.ok(m.map.height > h - 90, `${w}×${h}: kartan är ${m.map.height} px hög`);
+      assert.ok(rectInside(m.start, w, h), `${w}×${h}: Starta ligger i vyn`);
+      assert.ok(m.sum.height > 0 && m.sum.bottom <= m.content.bottom + 0.5, `${w}×${h}: rutorna (${m.sum.y}–${m.sum.bottom}) syns utan skroll (innehållet slutar ${m.content.bottom})`);
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+  });
+
   it('Inställningars huvudsida får plats på en skärm (360×780)', async () => {
     const { ctx, page, errors } = await newPage(browser, { w: 360, h: 780 });
     await page.goto(BASE);

@@ -29,7 +29,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 43 | [UI-41](#ui-41) Ruttöversikten i två kolumner i liggande läge | Ruttöversikt | medel | M | 0,75 M | förbättring |
 | 44 | [UI-44](#ui-44) Favoriter och senaste: korta namn, avstånd och ångra | Hem och sök | medel | M | 0,75 M | förbättring |
 | 45 | [B-04](#b-04) Graf: hastighet mot momentan bränsleförbrukning | Statistik | medel | M | 1,25 M | ny funktion |
 | 46 | [UI-37](#ui-37) Ge ruttöversikten en riktig karta med begripliga markörer | Ruttöversikt | medel | L | 2,5 M | omtag |
@@ -39,20 +38,9 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 
-**Summa:** ca 10,9 M tokens för de 9 punkter som är kvar, med Ultracode: 7,25 M för medel nytta, 3,65 M för låg nytta.
+**Summa:** ca 10,15 M tokens för de 8 punkter som är kvar, med Ultracode: 6,5 M för medel nytta, 3,65 M för låg nytta.
 
 ## Nytta medel, insats M
-
-<a id="ui-41"></a>
-### 43. UI-41 Ruttöversikten i två kolumner i liggande läge
-
-*Ruttöversikt · nytta medel · insats M · ca 0,75 M tokens · förbättring*
-
-**Problem.** I liggande läge tar Starta-raden en fjärdedel av höjden. Kartan krymper till cirka 150 px, grafen kapas, och siffrorna syns först efter skroll.
-
-**Förslag.** Med samma media query som UI-24: kartan till vänster i full höjd, och statistik, graf och Starta i en egen kolumn till höger.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-41)
 
 <a id="ui-44"></a>
 ### 44. UI-44 Favoriter och senaste: korta namn, avstånd och ångra
@@ -198,3 +186,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - B-02 OBD-dosan ansluter av sig själv
 - UI-39 Pålitligt ljud och en släpp-signal som inte avbryts
 - B-03 Visa alla repliker som läses upp
+- UI-41 Ruttöversikten i två kolumner i liggande läge
