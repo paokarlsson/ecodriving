@@ -10,7 +10,6 @@ import { FuelModel } from './fuelmodel.js';
 import { CoastSaving } from './fuelsave.js';
 import { ElevationFuser, ElevationMap, ELEV, thinProfile, compareProfile } from './elevation.js';
 import { DEFAULT_MODEL, decel, buildEnvelope } from './physics.js';
-import { describeModel } from './calibration.js';
 import { DriveEngine, releaseMessage, travelHeading, gpsSilence } from './drive.js';
 import { LateralMeter, CurveTracker, isStraightAt } from './lateral.js';
 import { DriveLog, makeLogStore } from './logbook.js';
@@ -34,12 +33,11 @@ import { unlockAudio, sounds, speak } from './audio.js';
 import {
   normalizeProfile, vehicleProfiles, migrateProfiles, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
   resolveTheme, describeVehicle, describeView, truckChip, instrSize, bigLayout, upcoming, nextAfter, timeline, groupMarks, placeLabels, isTruck, isVehicleKind, nextInstr, SWIPE_INSTR,
-  VIEW_OPTIONS, VIEW_LABELS, VEHICLE_KINDS, VEHICLE_NAMES, DEFAULT_PROFILES, THEMES, TRUCK,
+  VIEW_OPTIONS, VIEW_LABELS, VEHICLE_KINDS, VEHICLE_NAMES, DEFAULT_PROFILES, TRUCK,
   FIELDS, FIELD_IDS, MAX_FIELDS, normalizeFields, removePart, swapPart, addPart, setField, addField, removeField,
   partOptions, INSTR_HINTS, editRows,
   driveLocks,
 } from './profiles.js';
-import { curveWord, resetStyle, isStyleDefault } from './settingsummary.js';
 import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
 import { parseDemoParams } from './demohook.js';
@@ -54,6 +52,7 @@ import * as privacyScreen from './screens/privacy.js';
 import * as settingsScreen from './screens/settings.js';
 import * as summaryScreen from './screens/summary.js';
 import * as overviewScreen from './screens/overview.js';
+import * as prefsScreen from './screens/prefs.js';
 import { show, back, resetTo, depth as navDepth, init as initNav } from './ui/nav.js';
 import {
   isIOS, needsMotionPermission, requestMotionPermission, startPosition, locationGranted,
@@ -107,11 +106,11 @@ function finishOnboarding() {
 const screens = {
   home: homeScreen.enter,
   settings: settingsScreen.enter,
-  'settings-vehicle': renderVehicleSettings,
-  'settings-sound': enterSetSound,
-  'settings-style': enterSetStyle,
+  'settings-vehicle': prefsScreen.enterVehicle,
+  'settings-sound': prefsScreen.enterSound,
+  'settings-style': prefsScreen.enterStyle,
   'settings-obd': renderObdCard,
-  'settings-adv': enterSetAdv,
+  'settings-adv': prefsScreen.enterAdv,
   vehicle: enterVehicle,
   customize: enterCustomize,
   privacy: privacyScreen.enter,
@@ -1960,54 +1959,7 @@ if ('ResizeObserver' in window) new ResizeObserver(() => sizeInstr()).observe($(
 // ---------- Sammanfattning (js/screens/summary.js) ----------
 
 // ---------- Inställningar ----------
-// Huvudsidan finns i js/screens/settings.js; undersidorna ligger kvar här.
-function enterSetSound() { $('set-voice').checked = store.settings.voice; }
-function enterSetStyle() {
-  const s = store.settings;
-  bindRange('set-margin', 'marginS', v => `${v.toFixed(1).replace('.', ',')} s`, s);
-  bindGForce(s, 'set-alat', 'aLat');
-  bindRange('set-giveway', 'giveWayKmh', v => `${v} km/h`, s);
-  bindRange('set-rb', 'roundaboutKmh', v => `${v} km/h`, s);
-  $('set-style-reset').disabled = isStyleDefault(s);
-}
-function enterSetAdv() {
-  renderCoastShow();
-  const p = profile();
-  $('set-coast-title').textContent = isTruck(p) ? 'Lastbilens rullning' : p.vehicle.kind === 'ovriga' ? 'Fordonets rullning' : 'Bilens rullning';
-}
-$('set-style-reset').addEventListener('click', () => {
-  const prev = store.settings;
-  store.settings = resetStyle(prev);
-  enterSetStyle();
-  toast('Körstilen är återställd.', false, 5000, { label: 'Ångra', onClick: () => { store.settings = prev; enterSetStyle(); } });
-});
-/** Komfort i kurvor visas i g men sparas som m/s². */
-function bindGForce(s, id, key) {
-  const input = $(id), out = $(id + '-out');
-  const label = g => `${g.toFixed(2).replace('.', ',')} g · ${curveWord(g)}`;
-  const g0 = s[key] / 9.81;
-  input.value = g0.toFixed(2);
-  out.textContent = label(g0);
-  input.oninput = () => {
-    const g = Number(input.value);
-    out.textContent = label(g);
-    store.settings = { ...store.settings, [key]: Math.round(g * 9.81 * 100) / 100 };
-    $('set-style-reset').disabled = false;
-  };
-}
-
-function bindRange(id, key, fmt, s) {
-  const input = $(id), out = $(id + '-out');
-  input.value = s[key];
-  out.textContent = fmt(Number(s[key]));
-  input.oninput = () => {
-    const v = Number(input.value);
-    out.textContent = fmt(v);
-    store.settings = { ...store.settings, [key]: v };
-    $('set-style-reset').disabled = false;
-  };
-}
-$('set-voice').addEventListener('change', e => { store.settings = { ...store.settings, voice: e.target.checked }; });
+// Huvudsidan finns i js/screens/settings.js och undersidorna i js/screens/prefs.js.
 
 // ---------- Loggar (js/screens/logs.js) ----------
 logsScreen.init({ $, esc, toast, store, logStore, copyLog, downloadLog, shareLog, sendToDeveloper });
@@ -2094,31 +2046,6 @@ async function sendToDeveloper(log, gps, btn, { ask = true } = {}) {
 
 const fmtBytes = n => (n >= 1e6 ? `${(n / 1e6).toLocaleString('sv-SE', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1e3))} kB`);
 
-function renderCoastShow() {
-  const m = model(), st = coastStats();
-  const fmt = x => x.toFixed(3).replace('.', ',');
-  const learned = st.segments
-    ? `Inlärt av ${st.segments} rullningar.`
-    : 'Inga inlärda rullningar ännu – typvärden används.';
-  $('set-coast-show').textContent = `${learned} ${describeModel(m)}.`;
-  $('set-coast-show').title = `A = ${fmt(m.A)} m/s², C = ${m.C.toFixed(5).replace('.', ',')} 1/m`;
-}
-$('set-coast-reset').addEventListener('click', e => {
-  const b = e.currentTarget;
-  if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tryck igen för att glömma'; return; }
-  delete b.dataset.sure;
-  b.textContent = 'Glöm inlärda rullningar';
-  const all = { ...(store.coastLearn || {}) };
-  delete all[coastKey()];
-  store.coastLearn = all;
-  renderCoastShow();
-  toast('De inlärda rullningarna är borttagna. Rullprovet gäller.');
-});
-document.querySelectorAll('[data-test-sound]').forEach(b => b.addEventListener('click', () => {
-  unlockAudio();
-  sounds.release();
-  if (store.settings.voice) setTimeout(() => speak('Släpp gasen, rulla mot ljuset'), 550);
-}));
 // ---------- OBD-dosa ----------
 const obd = { last: null, step: null, lostToast: false, state: 'off' };
 const obdLink = new ObdLink({ onState: onObdState, onSample: onObdSample, onStep: step => { obd.step = step; renderObdCard(); } });
@@ -2541,7 +2468,7 @@ function obdSummary() {
 
 /** Stapel per signal: tid till släppt gas, orange om sen eller inte släppt. */
 
-// ---------- Fordon, körvy och tema ----------
+// ---------- Fordon, körvy och tema (undersidorna i js/screens/prefs.js) ----------
 // Varje fordon har en profil (id = fordonet) med sin körvy. Valt fordon
 // sparas i store.vehicle; temat gäller hela appen (store.theme).
 let profCache = null;
@@ -2594,7 +2521,7 @@ function applyTheme() {
 }
 darkMq.addEventListener?.('change', () => {
   applyTheme();
-  if (!$('settings').hidden) renderThemeSettings();
+  if (!$('settings').hidden) prefsScreen.renderThemeSettings();
 });
 
 /** Visar profilens delar i körvyn och flyttar kartan dit den ska. */
@@ -2890,54 +2817,6 @@ function renderThumb(el, view) {
   el.innerHTML = `<i class="t-top"></i><i class="t-main"><i class="${main}"></i></i>${'<i class="t-mod"></i>'.repeat(mods)}<i class="t-foot"></i>`;
 }
 
-/** Inställningar: fordonet byts med ett tryck. Lastbilen har vikt, släp och högsta fart. */
-function renderVehicleSettings() {
-  const p = profile();
-  $('set-vehicle').innerHTML = VEHICLE_KINDS.map(k => `
-    <button class="vrow" role="radio" aria-checked="${k === p.vehicle.kind}" data-v="${k}">
-      <span>${VEHICLE_NAMES[k]}</span>${vehicleArt(k, 'art')}
-      <span class="dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>
-    </button>`).join('');
-  const truck = isTruck(p);
-  $('set-truck').hidden = !truck;
-  if (!truck) return;
-  $('set-weight').value = p.vehicle.weightT;
-  $('set-weight-out').textContent = `${String(p.vehicle.weightT).replace('.', ',')} t`;
-  $('set-trailer').checked = p.vehicle.trailer;
-  pillGroup($('set-maxkmh'), TRUCK.maxKmhChoices.map(k => [k, `${k} km/h`]), p.vehicle.maxKmh,
-    k => { saveProfile({ ...profile(), vehicle: { ...profile().vehicle, maxKmh: k } }); }, renderVehicleSettings);
-}
-$('set-vehicle').addEventListener('click', e => {
-  const b = e.target.closest('[data-v]');
-  if (!b || b.dataset.v === profile().vehicle.kind) return;
-  setVehicle(b.dataset.v);
-  renderVehicleSettings();
-  $('set-vehicle').querySelector(`[data-v="${b.dataset.v}"]`)?.focus();
-});
-$('set-weight').addEventListener('input', e => {
-  $('set-weight-out').textContent = `${String(Number(e.target.value)).replace('.', ',')} t`;
-});
-$('set-weight').addEventListener('change', e => {
-  saveProfile({ ...profile(), vehicle: { ...profile().vehicle, weightT: Number(e.target.value) } });
-});
-$('set-trailer').addEventListener('change', e => {
-  saveProfile({ ...profile(), vehicle: { ...profile().vehicle, trailer: e.target.checked } });
-});
-
-function renderThemeSettings() {
-  const cur = store.theme;
-  $('set-theme').innerHTML = THEMES.map(([id, label]) =>
-    `<button type="button" role="radio" aria-checked="${id === cur}" data-t="${id}">${label}</button>`).join('');
-}
-$('set-theme').addEventListener('click', e => {
-  const b = e.target.closest('[data-t]');
-  if (!b) return;
-  store.theme = b.dataset.t;
-  applyTheme();
-  renderThemeSettings();
-  $('set-theme').querySelector(`[data-t="${b.dataset.t}"]`)?.focus();
-});
-
 // ---------- Körvyn ----------
 // Varje val sparas direkt; edit är kopian som förhandsvisningen utgår från.
 let edit = null;
@@ -3071,8 +2950,11 @@ homeScreen.init({ $, esc, store, show, planRoute, renderInstall, profile, vehicl
 // ---------- Integritet (js/screens/privacy.js) ----------
 privacyScreen.init({ $, store, toast, downloadLog });
 
+// ---------- Inställningar, undersidor (js/screens/prefs.js) ----------
+prefsScreen.init({ $, store, toast, profile, saveProfile, setVehicle, vehicleArt, pillGroup, applyTheme, model, coastStats, coastKey });
+
 // ---------- Inställningar (js/screens/settings.js) ----------
-settingsScreen.init({ $, store, toast, show, obdLink, renderInstall, renderThemeSettings, profile, describeView, VEHICLE_NAMES });
+settingsScreen.init({ $, store, toast, show, obdLink, renderInstall, renderThemeSettings: prefsScreen.renderThemeSettings, profile, describeView, VEHICLE_NAMES });
 
 // ---------- Sammanfattning (js/screens/summary.js) ----------
 summaryScreen.init({ $, esc, store, toast, logStore, drive, getPlan: () => plan, obdSummary, sendToDeveloper, show, resetTo, planRoute });

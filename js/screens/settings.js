@@ -1,5 +1,5 @@
 // Skärmen Inställningar (huvudlistan). Inga sidoeffekter vid import (UI-33).
-// Undersidorna (fordon, ljud, körstil, OBD, avancerat) ligger än så länge i app.js.
+// Undersidorna fordon, ljud, körstil och avancerat ligger i prefs.js; OBD-kortet ligger än så länge i app.js.
 import { vehicleSummary, soundSummary, styleSummary, obdStatusSummary } from '../settingsummary.js';
 import { readShared, deleteShared } from '../upload.js';
 import { keysToWipe, WIPE_QUESTION } from '../wipe.js';

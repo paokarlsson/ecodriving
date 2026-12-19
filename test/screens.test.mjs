@@ -8,6 +8,7 @@ import * as privacy from '../js/screens/privacy.js';
 import * as settings from '../js/screens/settings.js';
 import * as summary from '../js/screens/summary.js';
 import * as overview from '../js/screens/overview.js';
+import * as prefs from '../js/screens/prefs.js';
 import * as nav from '../js/ui/nav.js';
 
 test('skärmmodulerna går att importera utan DOM och exporterar init/enter', () => {
@@ -25,6 +26,10 @@ test('skärmmodulerna går att importera utan DOM och exporterar init/enter', ()
   }
   assert.doesNotThrow(() => overview.redrawMap()); // före init: gör ingenting
   assert.doesNotThrow(() => overview.render()); // före init: gör ingenting
+  for (const f of ['init', 'enterVehicle', 'enterSound', 'enterStyle', 'enterAdv', 'renderThemeSettings']) {
+    assert.equal(typeof prefs[f], 'function');
+    if (f !== 'init') assert.doesNotThrow(() => prefs[f]()); // före init: gör ingenting
+  }
 });
 
 test('overview.legendExtra: lägsta kurvfart och spann för gränser', () => {
