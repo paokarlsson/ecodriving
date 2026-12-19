@@ -397,8 +397,8 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 /* UI-02: ingen ny position på 3 s – instruktionen och alla avstånd runt om tonas
    ner. Pausad (8 s): pauskortet står kvar i full kontrast, men gamla avstånd
    (kurvskylt, Sedan, listan, tidslinjens vägbild, km kvar) tonas ner. */
-#drive.gps-stale :is(.instr, .speed-now, .signs, .mod, .drive-foot),
-#drive.gps-lost :is(.speed-now, .signs, .mod, .drive-foot, .tl-road) { opacity: .35; transition: opacity .3s; }
+#drive.gps-stale :is(.instr, .speed-now, .ring-speed, .signs, .mod, .drive-foot),
+#drive.gps-lost :is(.speed-now, .ring-speed, .signs, .mod, .drive-foot, .tl-road) { opacity: .35; transition: opacity .3s; }
 .gps-note {
   flex: none; align-self: center; margin: -8px 0; max-width: 100%;
   padding: 6px 14px; border-radius: var(--r-pill); background: var(--fg); color: var(--bg);
