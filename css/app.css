@@ -565,6 +565,11 @@ fieldset.opt legend { font: 500 var(--fs-xs) var(--display); letter-spacing: .16
 .cue-receipt[hidden] { display: none; }
 .cue-receipt.late { color: var(--release-ink); }
 .cue-receipt.muted { color: var(--muted); font-weight: 500; }
+.said-line { align-self: center; max-width: 100%; margin: 4px 12px 0; font: 500 var(--fs-sm) var(--display); color: var(--muted); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.said-line[hidden] { display: none; }
+.said-list { list-style: none; margin: 0; padding: 0; }
+.said-list li { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.said-list .said-at { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 3.2em; }
 .brake-badge svg { width: 24px; height: 24px; flex: none; }
 .ring-badge { font: 600 var(--fs-md) var(--display); color: var(--free); }
 /* Släpp om och Rullar: siffran (tid, SLÄPP, målfart) först, vad den gäller under (UI-05) */

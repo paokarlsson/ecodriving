@@ -310,6 +310,8 @@
     <p class="brake-badge" id="d-brake" role="status" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M4.5 5.5a10 10 0 0 0 0 13M19.5 5.5a10 10 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M12 8.5v4.5M12 15.6v.1" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span id="d-braketxt"></span></p>
     <!-- UI-18: kvitto på signalen (✓ Rullar, Gas släppt efter x s, Gasen släpptes inte) i visningarna utan ring -->
     <p class="cue-receipt" id="d-receipt" role="status" hidden></p>
+    <!-- B-03: senaste repliken som lästes upp -->
+    <p class="said-line" id="d-said" aria-live="polite" hidden></p>
     <!-- Byt instruktion under körningen: svep åt sidan på instruktionen eller tryck här -->
     <button type="button" class="instr-dots" id="d-dots" aria-label="Byt visning"></button>
 
@@ -374,6 +376,10 @@
       <div id="sum-signals" hidden>
         <h2 class="section-title">Signalerna</h2>
         <ol class="sig-list" id="sum-signal-list"></ol>
+      </div>
+      <div id="sum-said" hidden>
+        <h2 class="section-title">Det här sades</h2>
+        <ol class="said-list" id="sum-said-list"></ol>
       </div>
       <div class="card" id="sum-share" hidden>
         <span class="eyebrow">Frivilligt</span>

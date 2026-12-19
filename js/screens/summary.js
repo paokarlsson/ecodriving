@@ -4,6 +4,7 @@ import { drawOverview } from '../mapview.js';
 import { signalRows, learnText, compareText, findPrevious, backTarget, statRows, tripWhen } from '../summary.js';
 import { sentLabel } from '../upload.js';
 import { confirmButton } from '../ui/components.js';
+import { spokenRows, spokenFromEvents } from '../speechlog.js';
 
 let ctx = null;
 let sumMap = null; // {route, marks}: minikartan, ritas om vid resize
@@ -46,6 +47,7 @@ export function show(st, arrived = false, logId = null) {
     `<li class="sig-row ${r.outcome}"><span class="sig-dot" aria-hidden="true"></span>` +
     `<span class="sig-what">${esc(r.what)}</span><span class="sig-rt">${esc(r.reaction)}</span>` +
     `<span class="sig-out">${esc(r.text)}</span></li>`).join('');
+  renderSaid(driveSession.spoken);
   const lt = learnText(driveSession.coastUsed ?? 0, !!plan?.sim);
   $('sum-learn').hidden = !lt;
   $('sum-learn').textContent = lt || '';
@@ -72,6 +74,14 @@ export function show(st, arrived = false, logId = null) {
   } else sumMap = null;
 }
 
+/** B-03: listan "Det här sades" med tid efter start. */
+function renderSaid(list) {
+  const { $, esc } = ctx;
+  const rows = spokenRows(list);
+  $('sum-said').hidden = !rows.length;
+  $('sum-said-list').innerHTML = rows.map(r => `<li><span class="said-at">${esc(r.at)}</span><span>${esc(r.text)}</span></li>`).join('');
+}
+
 /**
  * UI-36: sammanfattningen för en sparad körning (från Mina körningar): rutorna,
  * datumet, Skicka till utvecklaren, För utvecklare (JSON) och Radera körningen.
@@ -89,6 +99,7 @@ export function showLog(id) {
   for (const k of ['sum-map', 'sum-map-key', 'sum-learn', 'sum-signals', 'sum-back']) $(k).hidden = true;
   $('sum-compare').hidden = false;
   $('sum-compare').textContent = tripWhen(e.startedAt);
+  renderSaid(spokenFromEvents(log.events));
   const sent = sentLabel(store.shared, id);
   $('sum-share').hidden = false;
   $('sum-share-never').hidden = true;

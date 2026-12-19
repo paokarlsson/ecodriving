@@ -29,7 +29,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 42 | [B-03](#b-03) Visa alla repliker som läses upp | Körvyn | medel | M | 0,75 M | ny funktion |
 | 43 | [UI-41](#ui-41) Ruttöversikten i två kolumner i liggande läge | Ruttöversikt | medel | M | 0,75 M | förbättring |
 | 44 | [UI-44](#ui-44) Favoriter och senaste: korta namn, avstånd och ångra | Hem och sök | medel | M | 0,75 M | förbättring |
 | 45 | [B-04](#b-04) Graf: hastighet mot momentan bränsleförbrukning | Statistik | medel | M | 1,25 M | ny funktion |
@@ -40,21 +39,9 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 
-**Summa:** ca 11,65 M tokens för de 10 punkter som är kvar, med Ultracode: 8 M för medel nytta, 3,65 M för låg nytta.
+**Summa:** ca 10,9 M tokens för de 9 punkter som är kvar, med Ultracode: 7,25 M för medel nytta, 3,65 M för låg nytta.
 
 ## Nytta medel, insats M
-
-<a id="b-03"></a>
-### 42. B-03 Visa alla repliker som läses upp
-
-*Körvyn · nytta medel · insats M · ca 0,75 M tokens · ny funktion*
-
-Allt som appen säger med rösten (`speak` i `js/audio.js`) ska också stå
-utskrivet på skärmen, så att det går att läsa i efterhand. Till exempel en
-textrad i körvyn och en lista över replikerna i sammanfattningen och
-körloggen.
-
-**Anmärkning.** Hör ihop med UI-39 (pålitligt ljud) och UI-42 (aria-live vid lägesbyte): samma textrad kan läsas av skärmläsare.
 
 <a id="ui-41"></a>
 ### 43. UI-41 Ruttöversikten i två kolumner i liggande läge
@@ -210,3 +197,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-36 Mina körningar på hemskärmen och loggexporten som en enkel lista
 - B-02 OBD-dosan ansluter av sig själv
 - UI-39 Pålitligt ljud och en släpp-signal som inte avbryts
+- B-03 Visa alla repliker som läses upp

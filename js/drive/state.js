@@ -11,6 +11,7 @@ export const SESSION_KEYS = Object.freeze([
   'rerouting', 'lastReroute', 'rerouteTries', 'gpsState', 'gpsWall', 'gpsStart',
   'obdOther', 'obdPrevT', 'obdUsed', 'signalLog', 'reactions', 'pedalHist', 'gasHist', 'gasLearnT',
   'accRatios', 'accWarned', 'speedHist', 'graph', 'cue', 'cueClock', 'lastReleaseT', 'badge', 'compass',
+  'spoken', 'spokenT0', 'spokenPending',
 ]);
 
 /** Fält som hör till körvyn: förhandsvisning, pennläge, helskärm, låsningar, senaste vy och ljud av. */

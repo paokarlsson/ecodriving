@@ -377,6 +377,32 @@ describe('UI-röktester', () => {
     assert.deepEqual(errors, []);
     await ctx.close();
   });
+  it('Det här sades: sparad körning visar repliker med m:ss, körvyns rad dold i demo (B-03)', async () => {
+    const { ctx, page, errors } = await newPage(browser);
+    await page.goto(BASE);
+    await waitScreen(page, 'home');
+    await page.evaluate(async () => {
+      const { DriveLog, makeLogStore } = await import('/js/logbook.js');
+      const store = makeLogStore(localStorage);
+      for (const id of store.list().map(e => e.id)) store.remove(id);
+      const log = new DriveLog({ kind: 'drive', dest: { name: 'Hamnen' } }, Date.now() - 3600e3);
+      log.event(1000, 'say', { text: 'Kör försiktigt. Bromsen används alltid vid behov.' });
+      log.event(1075, 'say', { text: 'Släpp gasen' });
+      store.save(log);
+    });
+    await page.reload();
+    await waitScreen(page, 'home');
+    await page.click('#trips .pick >> nth=0');
+    await waitScreen(page, 'summary');
+    assert.equal(await page.isVisible('#sum-said'), true);
+    const said = await page.$$eval('#sum-said-list li', els => els.map(e => e.querySelector('.said-at').textContent));
+    assert.deepEqual(said, ['0:00', '1:15']);
+    await page.goto(BASE + '?demo=drive&mode=approach&instr=ring');
+    await waitScreen(page, 'drive');
+    assert.equal(await page.isVisible('#d-said'), false);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
   it('Mina körningar: Hem → körning → radera två gånger → tillbaka till Hem (UI-36)', async () => {
     const { ctx, page, errors } = await newPage(browser);
     const seed = kinds => page.evaluate(async kinds => {

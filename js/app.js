@@ -36,6 +36,7 @@ import {
 } from './profiles.js';
 import { newAnonId } from './anonid.js';
 import { parseDemoParams } from './demohook.js';
+import { addSpoken, spokenAt, flushPendingSpoken } from './speechlog.js';
 import { choiceGroup, listRow } from './ui/components.js';
 import { targetKmh } from './drive/instruction.js';
 import { instrPart, partVisibility, miniMapOn } from './drive/parts.js';
@@ -488,6 +489,14 @@ function startDrive() {
   driveSession.coastFound = 0;
   driveSession.coastUsed = 0;
   driveSession.signalLog = []; // en post per släpp-signal för sammanfattningen
+  driveSession.spoken = []; // B-03: replikerna som läses upp
+  // Repliken och loggen räknar körningens tid (GPS eller simulerad) från första
+  // positionen; repliker före den väntar i spokenPending (B-03)
+  driveSession.spokenT0 = null;
+  driveSession.spokenPending = [];
+  driveSession.lastObs = null;
+  driveSession.obsWall = null;
+  const saidEl = $('d-said'); saidEl.hidden = true; saidEl.textContent = '';
   driveSession.lastReleaseT = null;
   driveSession.accRatios = [];
   driveSession.accWarned = false;
@@ -520,7 +529,7 @@ function startDrive() {
   driveSession.stops.push(watchGps(onDriveObs, e => toast(e.message, { err: true, sticky: e.message !== 'Ingen GPS-position just nu', ms: 6000 })));
   driveSession.stops.push(watchCompass(h => { driveSession.compass = h; driveSession.raw?.addCompass(Date.now() / 1000, h); }));
   driveSession.stops.push(watchMotion(onDriveMotion));
-  if (store.settings.voice && !driveUi.muted) speak(`Kör försiktigt. Bromsen används alltid vid behov.`);
+  say('Kör försiktigt. Bromsen används alltid vid behov.');
 }
 
 /** Ruttens fartmål och kurvor i loggen. */
@@ -1179,6 +1188,10 @@ function onDriveObs(obs) {
   const prevObs = driveSession.lastObs;
   const prevS = driveSession.engine.s;
   driveSession.lastObs = obs;
+  if (driveSession.spokenT0 == null) {
+    driveSession.spokenT0 = obs.t;
+    flushPendingSpoken(driveSession.log, driveSession.spokenPending, obs.t);
+  }
   if (obs.alt != null && driveSession.altTrail && driveSession.altTrail.length < 20000) driveSession.altTrail.push({ lat: obs.lat, lon: obs.lon, alt: obs.alt });
   driveSession.obsWall = Date.now() / 1000;
   driveSession.raw?.addGps(obs);
@@ -1265,8 +1278,22 @@ function logDrive(view, obs, events) {
 }
 
 function say(text, prio) {
-  if (driveUi.muted) return;
-  if (store.settings.voice) speak(text, prio);
+  if (driveUi.muted || !store.settings.voice) return; // bara det som faktiskt läses upp
+  speak(text, prio);
+  noteSpoken(text);
+}
+
+/** B-03: repliken visas under instruktionen, sparas för sammanfattningen och loggas som 'say'. */
+function noteSpoken(text) {
+  if (!driveSession.spoken) return; // förhandsvisning eller ingen körning
+  // Samma tidsbas som TID och körloggen: senaste observationens tid sedan första positionen
+  const t = driveSession.lastObs?.t;
+  addSpoken(driveSession.spoken, text, spokenAt(driveSession.spokenT0, t));
+  if (t == null || driveSession.spokenT0 == null) driveSession.spokenPending?.push(text); // loggas vid första positionen
+  else driveSession.log?.event(t, 'say', { text });
+  const el = $('d-said');
+  el.textContent = `”${text}”`;
+  el.hidden = false;
 }
 
 function handleDriveEvent(ev, obs) {
