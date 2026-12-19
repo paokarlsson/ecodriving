@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fmtDist } from '../js/format.js';
 import { DEFAULT_SETTINGS } from '../js/store.js';
+import * as home from '../js/screens/home.js';
 import * as logs from '../js/screens/logs.js';
 import * as privacy from '../js/screens/privacy.js';
 import * as settings from '../js/screens/settings.js';
@@ -9,7 +10,7 @@ import * as nav from '../js/ui/nav.js';
 
 test('skärmmodulerna går att importera utan DOM och exporterar init/enter', () => {
   assert.equal(typeof globalThis.document, 'undefined');
-  for (const m of [logs, privacy, settings]) {
+  for (const m of [home, logs, privacy, settings]) {
     assert.equal(typeof m.init, 'function');
     assert.equal(typeof m.enter, 'function');
   }
@@ -86,7 +87,7 @@ test('app.js anropar inga modulfunktioner som saknas i importlistan', async () =
   const declared = new Set([...src.matchAll(/(?:function\s*\*?\s*|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)/g)].map(m => m[1]));
   const missing = [];
   for (const mod of ['upload.js', 'anonid.js', 'format.js', 'screens/logs.js', 'screens/privacy.js',
-    'screens/settings.js', 'ui/nav.js', 'settingsummary.js', 'wipe.js', 'router.js']) {
+    'screens/settings.js', 'screens/home.js', 'ui/nav.js', 'settingsummary.js', 'wipe.js', 'router.js']) {
     const msrc = fs.readFileSync(new URL(`../js/${mod}`, import.meta.url), 'utf8');
     for (const [, name] of msrc.matchAll(/export\s+(?:async\s+)?(?:function\*?|const|let)\s+([A-Za-z_$][\w$]*)/g)) {
       if (imported.has(name) || declared.has(name)) continue;

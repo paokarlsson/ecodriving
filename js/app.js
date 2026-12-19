@@ -1,7 +1,7 @@
 // Bromsfri körning – appens vyer och flöden.
 import { haversine, angleDiff, headingXY } from './geo.js';
 import { store, osmCache, netCache } from './store.js';
-import { getRoute, geocode, elevations, ApiError } from './api.js';
+import { getRoute, elevations, ApiError } from './api.js';
 import { buildRoute, headingAt, xyAt, curveTargets, gradeAt, gradeAvg, elevationAt, matchToRoute, latLonAt } from './route.js';
 import { fetchOsmAlongRoute, fetchOsmNetwork, cellsAround, assignLimits, buildTargets, countKinds, kindLabel, signalsAlong } from './osm.js';
 import { drawSlappvy, canvasFont, slappFas, ringOver } from './slappvy.js';
@@ -15,9 +15,9 @@ import { DriveEngine, releaseMessage, travelHeading, gpsSilence } from './drive.
 import { LateralMeter, CurveTracker, isStraightAt } from './lateral.js';
 import { DriveLog, makeLogStore } from './logbook.js';
 import { RawRecorder, readRaw, deleteRaw, persistStorage } from './rawstore.js';
-import { showTryCard, shortestSimRoute } from './home.js';
+import { shortestSimRoute } from './home.js';
 import { newCue, resolveCue, cuePhase, shouldRepeat, cueBadge, cueFresh, CUE } from './releasecue.js';
-import { fmtDist, fmtTimeTo, brakeText, searchMeta, searchErrorText, roadDataDoneText, signalCountText, routeErrorText, overviewSteps } from './format.js';
+import { fmtDist, fmtTimeTo, brakeText, roadDataDoneText, signalCountText, routeErrorText, overviewSteps } from './format.js';
 import { CoastLearner, CoastStats, acceptSegment } from './coastlearn.js';
 import { ObdLink, chooseDevice, knownDevice, bleSupported, engineBraking } from './obd.js';
 
@@ -49,6 +49,7 @@ import { instrPart, partVisibility, miniMapOn, EDIT_TARGETS, partName, thumbMods
 import { RealCar, seededRandom } from './sim.js';
 import { driveState } from './drivestate.js';
 import { sendLog, keyFor, recordSent } from './upload.js';
+import * as homeScreen from './screens/home.js';
 import * as logsScreen from './screens/logs.js';
 import * as privacyScreen from './screens/privacy.js';
 import * as settingsScreen from './screens/settings.js';
@@ -103,7 +104,7 @@ function finishOnboarding() {
 }
 
 const screens = {
-  home: enterHome,
+  home: homeScreen.enter,
   settings: settingsScreen.enter,
   'settings-vehicle': renderVehicleSettings,
   'settings-sound': enterSetSound,
@@ -243,122 +244,6 @@ $('install-btn').addEventListener('click', doInstall);
 $('set-install-btn').addEventListener('click', doInstall);
 $('install-later').addEventListener('click', () => { store.installDismissed = Date.now(); renderInstall(); });
 
-function enterHome() {
-  locationGranted().then(ok => { if (ok) startPosition().catch(() => {}); });
-  renderHomeVehicle();
-  renderFavorites();
-  renderInstall();
-  renderOnline();
-}
-
-/** Raden under sökfältet när telefonen saknar nät. */
-function renderOnline() {
-  $('search-offline').hidden = navigator.onLine;
-}
-window.addEventListener('offline', renderOnline);
-window.addEventListener('online', () => {
-  renderOnline();
-  // Misslyckades senaste sökningen: sök igen nu när nätet är tillbaka
-  const q = $('search-input').value.trim();
-  if (q.length >= 3 && $('search-results').querySelector('.search-err')) runSearch(q, true);
-});
-
-$('open-settings').addEventListener('click', () => show('settings'));
-
-let lastFocus = null;
-let searchCtrl = null, searchTimer = null, searchSeq = 0, noAutocomplete = false;
-
-/**
- * Sök: medan man skriver (efter 3 tecken och en kort paus) används
- * autocomplete, som klarar början av ord; Sök-knappen gör en vanlig sökning.
- */
-async function runSearch(q, partial) {
-  const seq = ++searchSeq;
-  searchCtrl?.abort();
-  searchCtrl = new AbortController();
-  const ul = $('search-results');
-  if (!partial || !ul.children.length) ul.innerHTML = '<li><span class="pick"><span class="spinner"></span>Söker…</span></li>';
-  try {
-    if (!lastFocus) { try { lastFocus = await startPosition(); } catch { /* sök utan fokus */ } }
-    const signal = searchCtrl.signal;
-    let res;
-    try {
-      res = await geocode(q, lastFocus, { partial: partial && !noAutocomplete, signal });
-    } catch (e) {
-      // Finns inte autocomplete hos tjänsten: sök vanligt även medan man skriver
-      if (!(partial && !noAutocomplete && e.code === 'route')) throw e;
-      noAutocomplete = true;
-      res = await geocode(q, lastFocus, { signal });
-    }
-    if (seq !== searchSeq) return;   // en nyare sökning har startat
-    renderSearchResults(res);
-  } catch (err) {
-    if (err.name === 'AbortError' || seq !== searchSeq) return;
-    ul.innerHTML = `<li class="search-err"><span class="pick">${esc(searchErrorText(err))}</span><button class="btn small" type="button">Försök igen</button></li>`;
-    ul.querySelector('button').addEventListener('click', () => runSearch(q, partial));
-  }
-}
-
-function renderSearchResults(res) {
-  const ul = $('search-results');
-  ul.innerHTML = '';
-  if (!res.length) { ul.innerHTML = '<li><span class="pick">Inga träffar i Sverige.</span></li>'; return; }
-  for (const r of res) {
-    const li = document.createElement('li');
-    const meta = searchMeta(r.kind, r.distance);
-    li.innerHTML = `<button class="pick">${esc(r.name)}${meta ? `<span class="meta">${esc(meta)}</span>` : ''}</button>`;
-    li.querySelector('button').addEventListener('click', () => planRoute(r));
-    ul.appendChild(li);
-  }
-}
-
-$('search-form').addEventListener('submit', e => {
-  e.preventDefault();
-  clearTimeout(searchTimer);
-  const q = $('search-input').value.trim();
-  if (q) runSearch(q, false);
-});
-
-$('search-input').addEventListener('input', () => {
-  clearTimeout(searchTimer);
-  $('search-clear').hidden = !$('search-input').value;
-  const q = $('search-input').value.trim();
-  if (q.length < 3) {
-    searchSeq++; searchCtrl?.abort();
-    if (!q) $('search-results').innerHTML = '';
-    return;
-  }
-  searchTimer = setTimeout(() => runSearch(q, true), 350);
-});
-
-$('search-clear').addEventListener('click', () => {
-  const input = $('search-input');
-  input.value = '';
-  searchSeq++; searchCtrl?.abort();
-  clearTimeout(searchTimer);
-  $('search-results').innerHTML = '';
-  $('search-clear').hidden = true;
-  input.focus();
-});
-
-function renderFavorites() {
-  renderRecents();
-  const favs = store.favorites;
-  $('fav-title').hidden = !favs.length;
-  const ul = $('favorites');
-  ul.innerHTML = '';
-  favs.forEach((f, i) => {
-    const li = document.createElement('li');
-    li.innerHTML = `<button class="pick">${esc(f.name)}</button><button class="del" aria-label="Ta bort favorit">×</button>`;
-    li.querySelector('.pick').addEventListener('click', () => planRoute(f));
-    li.querySelector('.del').addEventListener('click', () => {
-      const l = store.favorites; l.splice(i, 1); store.favorites = l; renderFavorites();
-    });
-    ul.appendChild(li);
-  });
-  $('try-card').hidden = !showTryCard({ favorites: store.favorites, recents: store.recents, drivenOnce: store.drivenOnce });
-}
-
 // ---------- Rutt ----------
 let plan = null; // {dest, route, targets, limits, duration, warnings}
 
@@ -490,20 +375,6 @@ function rememberTrip(dest) {
 function setTripStage(stage) {
   const t = store.lastTrip;
   if (t && t.stage !== stage) store.lastTrip = { ...t, stage, at: Date.now() };
-}
-
-function renderRecents() {
-  const favNames = new Set(store.favorites.map(f => f.name));
-  const list = store.recents.filter(r => !favNames.has(r.name));
-  $('recent-title').hidden = !list.length;
-  const ul = $('recents');
-  ul.innerHTML = '';
-  for (const r of list) {
-    const li = document.createElement('li');
-    li.innerHTML = `<button class="pick">${esc(r.name)}</button>`;
-    li.querySelector('.pick').addEventListener('click', () => planRoute(r));
-    ul.appendChild(li);
-  }
 }
 
 let ovSeq = 0, ovPre = null, ovDest = null;   // UI-25: senaste laddning, förhandsritad rutt och mål
@@ -3244,15 +3115,6 @@ function renderThumb(el, view) {
   el.innerHTML = `<i class="t-top"></i><i class="t-main"><i class="${main}"></i></i>${'<i class="t-mod"></i>'.repeat(mods)}<i class="t-foot"></i>`;
 }
 
-/** Hem: valt fordon som en liten bild; ett tryck öppnar Inställningar → Fordon. */
-function renderHomeVehicle() {
-  const p = profile();
-  const name = VEHICLE_NAMES[p.vehicle.kind];
-  $('home-veh').innerHTML = `${vehicleArt(p.vehicle.kind)}<span>${esc(name)}</span>`;
-  $('home-veh').setAttribute('aria-label', `Fordon: ${name}. Tryck för att byta.`);
-}
-$('home-veh').addEventListener('click', () => show('settings-vehicle'));
-
 /** Inställningar: fordonet byts med ett tryck. Lastbilen har vikt, släp och högsta fart. */
 function renderVehicleSettings() {
   const p = profile();
@@ -3427,6 +3289,9 @@ function endPreview(goBack = true) {
   if (navDepth() > 1) back();
   else resetTo('home');
 }
+
+// ---------- Hem och sök (js/screens/home.js) ----------
+homeScreen.init({ $, esc, store, show, planRoute, renderInstall, profile, vehicleArt });
 
 // ---------- Integritet (js/screens/privacy.js) ----------
 privacyScreen.init({ $, store, toast, downloadLog });
