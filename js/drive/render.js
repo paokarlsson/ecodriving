@@ -243,7 +243,7 @@ export function renderDrive(view, obs = null) {
     const viewMeters = big ? (driveUi.truck ? 1600 : 700) : (driveUi.truck ? 900 : 450);
     // Med kartan som instruktion ligger kortet längst ner: bilen ovanför det
     const carY = big ? Math.max(0.45, 1 - 150 / Math.max(1, $('d-mapwrap').clientHeight)) : 0.8;
-    drawDrive($('d-map'), plan.route, plan.targets, s, hd, { limits: plan.limits, curves: plan.curves, free, viewMeters, carY });
+    drawDrive($('d-map'), plan.route, plan.targets, s, hd, { limits: plan.limits, curves: plan.curves, signals: plan.signals, free, viewMeters, carY });
   }
 }
 

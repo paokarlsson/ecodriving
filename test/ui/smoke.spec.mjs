@@ -67,6 +67,28 @@ describe('UI-röktester', () => {
     }
   });
 
+  it('UI-37: ruttöversikten ritar kurvetiketter och visar Start och Mål i förklaringen', async () => {
+    for (const [w, h] of [[390, 844], [844, 390]]) {
+      const { ctx, page, errors } = await newPage(browser, { w, h, net: 'mock' });
+      await page.goto(BASE);
+      await waitScreen(page, 'home');
+      await page.fill('#search-input', 'Brunflo');
+      await page.press('#search-input', 'Enter');
+      await page.click('#search-results li button');
+      await waitScreen(page, 'overview');
+      await page.waitForFunction(() => !document.getElementById('ov-start').disabled, null, { timeout: 15000 });
+      await page.waitForFunction(() => document.getElementById('ov-map').dataset.labels !== undefined, null, { timeout: 5000 });
+      const r = await page.evaluate(() => ({
+        labels: Number(document.getElementById('ov-map').dataset.labels),
+        legend: [...document.querySelectorAll('#ov-counts li')].slice(0, 2).map(li => li.textContent.trim()),
+      }));
+      assert.ok(r.labels >= 1, `${w}×${h}: ${r.labels} kurvetiketter ritades`);
+      assert.deepEqual(r.legend, ['AStart', 'Mål']);
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+  });
+
   it('Inställningars huvudsida får plats på en skärm (360×780)', async () => {
     const { ctx, page, errors } = await newPage(browser, { w: 360, h: 780 });
     await page.goto(BASE);

@@ -5,6 +5,7 @@ import { buildRoute } from '../route.js';
 import { isFavorite, addFavorite } from '../favorites.js';
 import { countKinds, kindLabel } from '../osm.js';
 import { drawOverview, KIND_VAR } from '../mapview.js';
+import { shapeFor } from '../mapmarks.js';
 import { drawEnvelope } from '../speedgraph.js';
 
 let ctx = null;
@@ -129,8 +130,10 @@ export function render() {
   const ns = (plan.signals || []).length;
   if (ns) c.traffic_signals = ns;
   const order = ['traffic_signals', 'roundabout', 'curve', 'limit', 'give_way', 'stop'];
-  $('ov-counts').innerHTML = order.filter(k => c[k]).map(k =>
-    `<li><i style="background:var(${KIND_VAR[k]})"></i>${k === 'traffic_signals'
+  // UI-37: samma former som på kartan, och Start och Mål först
+  $('ov-counts').innerHTML = '<li><i class="mk mk-start" aria-hidden="true">A</i>Start</li><li><i class="mk mk-flag" aria-hidden="true"></i>Mål</li>'
+    + order.filter(k => c[k]).map(k =>
+    `<li><i class="mk mk-${shapeFor(k)}" style="--c:var(${KIND_VAR[k]})"></i>${k === 'traffic_signals'
       ? esc(signalCountText(ns))
       : `${c[k]} ${esc(c[k] > 1 ? PLURAL[k] : kindLabel(k))}${esc(legendExtra(k, plan))}`}</li>`).join('');
   // UI-26: täckningen visas bara som varning under 60 % (warnings, prepare i app.js), inte som ruta
@@ -141,7 +144,7 @@ export function render() {
   $('ov-start').textContent = plan.sim ? `Starta simulering (${plan.sim.speed}×)` : 'Starta';
   $('ov-fav').hidden = !!plan.sim || !!dest.back || isFavorite(store.favorites, dest);
   ctx.renderBackgroundStatus();
-  requestAnimationFrame(() => { drawOverview($('ov-map'), route, targets, plan.curves); renderEnvelope(); });
+  requestAnimationFrame(() => { drawOverview($('ov-map'), route, targets, plan.curves, null, plan.signals); renderEnvelope(); });
 }
 
 function renderEnvelope() {
@@ -176,7 +179,7 @@ export function redrawMap() {
   const { $ } = ctx;
   if ($('overview').hidden) return false;
   const plan = ctx.getPlan();
-  if (plan) { drawOverview($('ov-map'), plan.route, plan.targets, plan.curves); renderEnvelope(); return true; }
+  if (plan) { drawOverview($('ov-map'), plan.route, plan.targets, plan.curves, null, plan.signals); renderEnvelope(); return true; }
   if (ovPre) { drawOverview($('ov-map'), ovPre, []); return true; }
   return false;
 }

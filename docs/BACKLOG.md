@@ -29,7 +29,7 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 46 | [UI-37](#ui-37) Ge ruttöversikten en riktig karta med begripliga markörer | Ruttöversikt | medel | L | 2,5 M | omtag |
+| 46 | [UI-37](#ui-37) Ge ruttöversikten en bakgrundskarta med zoom och panorering | Ruttöversikt | medel | M | 1,25 M | omtag |
 | 47 | [UI-43](#ui-43) Gör texten skalbar utanför körvyn och testa körvyn med 150–200 % systemtext | Genomgående | medel | L | 2 M | teknisk skuld |
 | 48 | [UI-40](#ui-40) Rätta inaktuella texter om rullprov och visa inlärningen | Inställningar | låg | S | 0,2 M | bugg |
 | 49 | [UI-42](#ui-42) Skärmläsare och rörelse: aria-live vid lägesbyte och reduced-motion i släppljuset | Körvyn | låg | S | 0,25 M | förbättring |
@@ -37,18 +37,20 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 | 52 | [UI-44b](#ui-44b) Förhämta rutten för favoriterna när positionen är känd | Hem | låg | S | 0,2 M | förbättring |
 
-**Summa:** ca 8,35 M tokens för de 7 punkter som är kvar, med Ultracode: 4,5 M för medel nytta, 3,85 M för låg nytta.
+**Summa:** ca 7,1 M tokens för de 7 punkter som är kvar, med Ultracode: 3,25 M för medel nytta, 3,85 M för låg nytta.
 
 ## Nytta medel, insats L
 
 <a id="ui-37"></a>
-### 46. UI-37 Ge ruttöversikten en riktig karta med begripliga markörer
+### 46. UI-37 Ge ruttöversikten en bakgrundskarta med zoom och panorering
 
-*Ruttöversikt · nytta medel · insats L · ca 2,5 M tokens · omtag*
+*Ruttöversikt · nytta medel · insats M · ca 1,25 M tokens · omtag*
+
+**Gjort hittills.** Markörerna är klara: start (A) och mål (flagga), skyltformer per måltyp (js/mapmarks.js), 'kurva NN km/h' för de fyra långsammaste kurvorna som får plats i stället för R-etiketter, och grå trafikljus i översikten och på kartan i körvyn. Förklaringen visar formerna. Kvar är bakgrundskartan med zoom och panorering.
 
 **Problem.** Kartan är en linje på sandbakgrund utan gator, namn eller skala, så föraren kan inte se om rutten går den väg hen tänkt sig. Start och mål saknar förklaring. Etiketterna 'R 15 m' är kurvradier, alltså ingenjörsspråk, och krockar i liggande läge. Måltyperna skiljs bara med färg, och oliv mot gränsbrunt är i praktiken samma färg vid färgblindhet. Gränsprickens färg är identisk med ruttlinjen.
 
-**Förslag.** Lägg en dämpad rasterbakgrund i temats färger under linjen, cachad som vägdatan, med zoom och panorering. Markera start och mål tydligt (A, flagga). Rita målen med de skyltformer som redan finns i mapview.js (triangel, åttahörning, gränsskylt). Visa 'kurva 20 km/h' i stället för R-etiketter, och bara för de 3–5 viktigaste. Rita också trafikljusen (plan.signals, från UI-20) som neutrala grå markörer utan signal, både i översikten och på kartan i körvyn.
+**Förslag (kvar).** Lägg en dämpad bakgrund i temats färger under linjen, med zoom och panorering. Rita den helst ur vägdatan som redan hämtas från OpenStreetMap (gatorna runt rutten, med namn), så att ingen ny kartleverantör får se var föraren är. *Redan gjort:* Markera start och mål tydligt (A, flagga). Rita målen med de skyltformer som redan finns i mapview.js (triangel, åttahörning, gränsskylt). Visa 'kurva 20 km/h' i stället för R-etiketter, och bara för de 3–5 viktigaste. Rita också trafikljusen (plan.signals, från UI-20) som neutrala grå markörer utan signal, både i översikten och på kartan i körvyn.
 
 Bevis: [backlogg/README.md](backlogg/README.md#ui-37)
 

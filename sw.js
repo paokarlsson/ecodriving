@@ -1,11 +1,11 @@
 // Service worker: appens egna filer cachas så att den startar utan täckning.
 // API-anrop (rutt och sökning via utvecklarens server, höjd, Overpass) går alltid mot nätet.
-const VERSION = 'bromsfri-v88';
+const VERSION = 'bromsfri-v89';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
   'js/app.js', 'js/api.js', 'js/audio.js', 'js/speechq.js', 'js/calibration.js', 'js/drive.js',
-  'js/geo.js', 'js/mapview.js', 'js/osm.js', 'js/physics.js', 'js/route.js', 'js/sensors.js',
+  'js/geo.js', 'js/mapmarks.js', 'js/mapview.js', 'js/osm.js', 'js/physics.js', 'js/route.js', 'js/sensors.js',
   'js/store.js', 'js/lateral.js', 'js/logbook.js', 'js/coastlearn.js', 'js/rawstore.js', 'js/speedgraph.js', 'js/fuelcurve.js', 'js/fuelcurvegraph.js', 'js/slappvy.js', 'js/drive/parts.js', 'js/drive/edit.js', 'js/screens/customize.js', 'js/drive/preview.js', 'js/drive/render.js', 'js/drive/state.js', 'js/screens/logs.js', 'js/screens/privacy.js', 'js/screens/settings.js', 'js/screens/home.js', 'js/screens/summary.js', 'js/screens/overview.js', 'js/screens/prefs.js', 'js/screens/obd.js', 'js/ui/nav.js', 'js/ui/toastq.js', 'js/ui/components.js', 'js/drivestate.js', 'js/obd.js', 'js/horizon.js', 'js/fuelmodel.js', 'js/fuelsave.js', 'js/speedcost.js', 'js/elevation.js',
   'js/profiles.js', 'js/anonid.js', 'js/upload.js', 'js/backend.js', 'js/demo.js', 'js/sim.js',
   'js/format.js', 'js/favorites.js', 'js/home.js', 'js/router.js', 'js/summary.js', 'js/settingsummary.js', 'js/wipe.js', 'js/releasecue.js', 'js/demohook.js', 'js/drive/instruction.js', 'js/theme.js', 'js/speechlog.js',
