@@ -5,9 +5,9 @@
 import { BACKEND_URL } from './backend.js';
 
 export const ORS_BASE = `${BACKEND_URL}/ors/bromsfri`;
-const DIRECTIONS = '/openrouteservice/v2/directions/driving-car/geojson';
-const GEOCODE = '/pelias/v1/search';
-const AUTOCOMPLETE = '/pelias/v1/autocomplete';
+export const DIRECTIONS = '/openrouteservice/v2/directions/driving-car/geojson';
+export const GEOCODE = '/pelias/v1/search';
+export const AUTOCOMPLETE = '/pelias/v1/autocomplete';
 import { haversine } from './geo.js';
 
 export class ApiError extends Error {

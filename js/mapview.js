@@ -7,7 +7,7 @@ export const TIGHT_RADIUS = 100;
 // Teak & Terrakotta: lera för ljus och stopp, senap för väjning, teak för
 // rondell, oliv för kurvor och bläckbrunt för gränser.
 export const KIND_COLOR = {
-  traffic_signals: '#C4562F', stop: '#C4562F', give_way: '#D6A029',
+  traffic_signals: '#8A8278', stop: '#C4562F', give_way: '#D6A029',
   roundabout: '#8C5A36', curve: '#4F5D36', limit: '#5B4A38', end: '#CDBB9C',
 };
 
@@ -30,7 +30,11 @@ function setup(canvas) {
 }
 
 /** Hela rutten inpassad i canvasen, norr upp. */
-export function drawOverview(canvas, route, targets, curves = null) {
+/**
+ * marks = [{s, outcome}]: släpp-punkter i sammanfattningen (UI-28), färgade som
+ * listan: följd = rulla, sent släpp = snart, gasen släpptes inte = över, ej avgjord = grå.
+ */
+export function drawOverview(canvas, route, targets, curves = null, marks = null) {
   const { g, w, h } = setup(canvas);
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (let i = 0; i < route.n; i++) {
@@ -53,9 +57,23 @@ export function drawOverview(canvas, route, targets, curves = null) {
     if (box) placed.push(box);
   }
   const [sx, sy] = P(route.X[0], route.Y[0]);
-  dot(g, sx, sy, 7, css('--accent', '#9C3B1B'), css('--bg', '#F4EDE1'));
   const [ex, ey] = P(route.X[route.n - 1], route.Y[route.n - 1]);
-  dot(g, ex, ey, 7, css('--fg', '#241C14'), css('--bg', '#F4EDE1'));
+  if (marks) {
+    // I sammanfattningen får start (ring) och mål (kvadrat) egna former, så att
+    // de inte förväxlas med de runda signalprickarna
+    ring(g, sx, sy, 7, css('--accent', '#9C3B1B'), css('--bg', '#F4EDE1'));
+    square(g, ex, ey, 7, css('--fg', '#241C14'), css('--bg', '#F4EDE1'));
+  } else {
+    dot(g, sx, sy, 7, css('--accent', '#9C3B1B'), css('--bg', '#F4EDE1'));
+    dot(g, ex, ey, 7, css('--fg', '#241C14'), css('--bg', '#F4EDE1'));
+  }
+  if (marks?.length) {
+    const col = { followed: css('--state-rulla', '#2E353B'), late: css('--state-snart', '#8A6410'), missed: css('--state-over', '#C4562F'), open: css('--muted', '#8a8070') };
+    for (const m of marks) {
+      const [x, y] = P(...xyAtIndex(route, m.s));
+      dot(g, x, y, 6, col[m.outcome] || col.open, css('--bg', '#F4EDE1'));
+    }
+  }
 }
 
 /** Körkarta runt bilen, vriden så att färdriktningen pekar uppåt. */
@@ -161,6 +179,17 @@ function drawTargets(g, route, targets, P) {
     const [x, y] = P(route.X[i], route.Y[i]);
     dot(g, x, y, 6, KIND_COLOR[t.kind] || '#666', '#F4EDE1');
   }
+}
+
+function ring(g, x, y, r, col, bg) {
+  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
+  g.fillStyle = bg; g.fill();
+  g.lineWidth = 3.5; g.strokeStyle = col; g.stroke();
+}
+
+function square(g, x, y, r, fill, stroke) {
+  g.fillStyle = fill; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+  g.lineWidth = 2; g.strokeStyle = stroke; g.strokeRect(x - r, y - r, 2 * r, 2 * r);
 }
 
 function dot(g, x, y, r, fill, stroke) {

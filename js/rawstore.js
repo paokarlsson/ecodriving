@@ -34,6 +34,23 @@ function openDb() {
   return dbPromise;
 }
 
+/** Tar bort hela rådatabasen (Radera allt). Löses alltid, även vid fel eller 'blocked'. */
+export function deleteRawDb({ idb = globalThis.indexedDB, timeoutMs = 3000 } = {}) {
+  return new Promise(resolve => {
+    const done = () => resolve();
+    // Stäng den egna anslutningen först, annars blockerar den raderingen
+    Promise.resolve(dbPromise).then(db => db?.close?.()).catch(() => {}).finally(() => {
+      dbPromise = null;
+      if (!idb) return done();
+      try {
+        const req = idb.deleteDatabase(DB_NAME);
+        req.onsuccess = req.onerror = req.onblocked = done;
+      } catch { return done(); }
+      setTimeout(done, timeoutMs).unref?.();
+    });
+  });
+}
+
 /** Standardlagring: IndexedDB. Byts ut i tester. */
 export const idbSink = {
   async put(rec) {

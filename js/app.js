@@ -1,20 +1,25 @@
 // Bromsfri körning – appens vyer och flöden.
 import { haversine, angleDiff, headingXY } from './geo.js';
-import { store, DEFAULT_SETTINGS, osmCache, netCache } from './store.js';
+import { store, osmCache, netCache } from './store.js';
 import { getRoute, geocode, elevations, ApiError } from './api.js';
 import { buildRoute, headingAt, xyAt, curveTargets, gradeAt, gradeAvg, elevationAt, matchToRoute, latLonAt } from './route.js';
-import { fetchOsmAlongRoute, fetchOsmNetwork, cellsAround, assignLimits, buildTargets, countKinds, kindLabel } from './osm.js';
-import { drawSlappvy, SLAPP_KINDS } from './slappvy.js';
+import { fetchOsmAlongRoute, fetchOsmNetwork, cellsAround, assignLimits, buildTargets, countKinds, kindLabel, signalsAlong } from './osm.js';
+import { drawSlappvy, canvasFont, slappFas, ringOver } from './slappvy.js';
 import { buildNetwork, buildHorizon, HORIZON } from './horizon.js';
 import { FuelModel } from './fuelmodel.js';
 import { CoastSaving } from './fuelsave.js';
 import { ElevationFuser, ElevationMap, ELEV, thinProfile, compareProfile } from './elevation.js';
 import { DEFAULT_MODEL, decel, buildEnvelope } from './physics.js';
 import { describeModel } from './calibration.js';
-import { DriveEngine, releaseMessage, travelHeading } from './drive.js';
+import { DriveEngine, releaseMessage, travelHeading, gpsSilence } from './drive.js';
 import { LateralMeter, CurveTracker, isStraightAt } from './lateral.js';
 import { DriveLog, makeLogStore } from './logbook.js';
-import { RawRecorder, readRaw, deleteRaw, persistStorage } from './rawstore.js';
+import { RawRecorder, readRaw, deleteRaw, deleteRawDb, persistStorage } from './rawstore.js';
+import { keysToWipe, WIPE_QUESTION } from './wipe.js';
+import { showTryCard, shortestSimRoute } from './home.js';
+import { popAction, newGen } from './router.js';
+import { newCue, resolveCue, cuePhase, shouldRepeat, cueBadge, cueFresh, CUE } from './releasecue.js';
+import { fmtDist, fmtTimeTo, brakeText, searchMeta, searchErrorText, roadDataDoneText, signalCountText, routeErrorText, overviewSteps } from './format.js';
 import { CoastLearner, CoastStats, acceptSegment } from './coastlearn.js';
 import { ObdLink, chooseDevice, knownDevice, bleSupported, engineBraking } from './obd.js';
 
@@ -26,17 +31,25 @@ const safeStorage = {
 };
 const logStore = makeLogStore(safeStorage, { onRemove: id => deleteRaw(id) });
 import { drawOverview, drawDrive, KIND_COLOR } from './mapview.js';
-import { GRAPH, coastProfile, releaseOnProfile, drawSpeedGraph, drawEnvelope } from './speedgraph.js';
+import { GRAPH, coastProfile, releaseOnProfile, profileAt, drawSpeedGraph, drawEnvelope } from './speedgraph.js';
 import { unlockAudio, sounds, speak } from './audio.js';
 import {
   normalizeProfile, vehicleProfiles, migrateProfiles, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
-  resolveTheme, describeVehicle, describeView, truckChip, instrSize, upcoming, timeline, groupMarks, placeLabels, isTruck, isVehicleKind, nextInstr,
+  resolveTheme, describeVehicle, describeView, truckChip, instrSize, bigLayout, upcoming, nextAfter, timeline, groupMarks, placeLabels, isTruck, isVehicleKind, nextInstr, SWIPE_INSTR,
   VIEW_OPTIONS, VIEW_LABELS, VEHICLE_KINDS, VEHICLE_NAMES, DEFAULT_PROFILES, THEMES, TRUCK,
-  FIELDS, FIELD_IDS, MAX_FIELDS, normalizeFields, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
+  FIELDS, FIELD_IDS, MAX_FIELDS, normalizeFields, removePart, swapPart, addPart, setField, addField, removeField,
+  partOptions, INSTR_HINTS, editRows,
+  driveLocks,
 } from './profiles.js';
+import { vehicleSummary, soundSummary, styleSummary, obdStatusSummary, curveWord, resetStyle, isStyleDefault } from './settingsummary.js';
 import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
+import { parseDemoParams } from './demohook.js';
+import { signalRows, learnText, compareText, findPrevious, backTarget } from './summary.js';
+import { instruction as buildInstruction, instrLine, instrSub, blockText, describeTarget, targetKmh } from './drive/instruction.js';
+import { instrPart, partVisibility, miniMapOn, EDIT_TARGETS, partName, thumbMods } from './drive/parts.js';
 import { RealCar, seededRandom } from './sim.js';
+import { driveState } from './drivestate.js';
 import { sendLog, keyFor, recordSent, sentLabel, readShared, listShared, deleteShared } from './upload.js';
 import {
   isIOS, needsMotionPermission, requestMotionPermission, startPosition, locationGranted,
@@ -45,63 +58,101 @@ import {
 
 const $ = id => document.getElementById(id);
 const kmh = v => Math.round(v * 3.6);
-function fmtDist(m) {
-  if (m == null || !Number.isFinite(m)) return '';
-  if (m >= 1000) return (m / 1000).toFixed(m >= 10000 ? 0 : 1).replace('.', ',') + ' km';
-  if (m >= 100) return Math.round(m / 10) * 10 + ' m';
-  return Math.max(0, Math.round(m / 5) * 5) + ' m';
-}
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 // ---------- Navigering ----------
+// Skärmstacken följer webbläsarens historik (router.js), så att bakåtgesten
+// går en skärm bakåt i stället för att lämna appen.
 const stack = [];
 let onboarding = false;
+let gen = newGen();
+const hstate = () => ({ app: 1, gen, depth: stack.length - 1 });
 
-function show(id, { replace = false } = {}) {
+/** Visar skärmen id (gemensamt för show och bakåt). */
+function render(id) {
   // Tillbaka på hemskärmen = ingen pågående resa att återställa vid omladdning
   if (id === 'home') setTripStage(null);
+  hideActionToast();
   document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== id; });
-  if (replace && stack.length) stack[stack.length - 1] = id;
-  else if (stack[stack.length - 1] !== id) stack.push(id);
-  window.scrollTo(0, 0);
   const enter = screens[id];
   if (enter) enter();
 }
-function back() {
-  if (stack.length > 1) {
-    const leaving = stack.pop();
-    const id = stack[stack.length - 1];
-    if (id === 'home') setTripStage(null);
-    document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== id; });
-    const enter = screens[id];
-    if (enter) enter();
-  }
+function show(id, { replace = false } = {}) {
+  const first = !stack.length;
+  if (replace && stack.length) stack[stack.length - 1] = id;
+  else if (stack[stack.length - 1] !== id) stack.push(id);
+  else replace = true;  // samma skärm: ingen ny historikpost
+  (first || replace ? history.replaceState : history.pushState).call(history, hstate(), '');
+  window.scrollTo(0, 0);
+  render(id);
 }
+/** Nollställ stacken (efter onboarding/körning): gamla historikposter blir inaktuella. */
+function resetTo(id) { gen = newGen(); stack.length = 0; show(id); }
+/** Appens egna tillbaka-knappar går via historiken så att stack och historik följs åt. */
+function back() {
+  if (stack.length <= 1) return;
+  if (history.state?.app === 1 && history.state.gen === gen) history.back();
+  else popTo(stack.length - 2);
+}
+function popTo(depth) {
+  stack.length = Math.max(1, depth + 1);
+  render(stack[stack.length - 1]);
+}
+const guarded = () => !$('drive').hidden && (!!drive.engine || !!drive.preview);
+window.addEventListener('popstate', e => {
+  const a = popAction(e.state, { gen, depth: stack.length - 1, guarded: guarded() });
+  if (a.type === 'skip') history.back();
+  else if (a.type === 'guard') {
+    history.pushState(hstate(), '');
+    toast(drive.preview ? 'Tryck på ✕ för att stänga förhandsvisningen.' : 'Håll in ✕ för att avsluta körningen.');
+  } else if (a.type === 'pop') popTo(a.to);
+});
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', back));
 
 let toastTimer = null;
-function toast(msg, isErr = false, ms = 4000) {
+/** Kort meddelande längst ned; action = { label, onClick } ger en knapp (t.ex. Ångra). */
+function toast(msg, isErr = false, ms = 4000, action = null) {
   const t = $('toast');
-  t.textContent = msg;
+  t.innerHTML = `<span>${esc(msg)}</span>`;
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'toast-act';
+    b.textContent = action.label;
+    b.addEventListener('click', () => { clearTimeout(toastTimer); t.hidden = true; action.onClick(); });
+    t.appendChild(b);
+  }
   t.classList.toggle('err', isErr);
   t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, ms);
 }
 
+/** En toast med knapp (Ångra) gäller skärmen den visades på: dölj den vid byte. */
+function hideActionToast() {
+  const t = $('toast');
+  if (t.hidden || !t.querySelector('.toast-act')) return;
+  clearTimeout(toastTimer);
+  t.hidden = true;
+}
+
 /** Efter säkerhetstexten och fordonsvalet vid första start: till Hem. */
 function finishOnboarding() {
   onboarding = false;
   store.onboarded = true;
-  stack.length = 0;
-  show('home');
+  resetTo('home');
 }
 
 const screens = {
   home: enterHome,
   settings: enterSettings,
+  'settings-vehicle': renderVehicleSettings,
+  'settings-sound': enterSetSound,
+  'settings-style': enterSetStyle,
+  'settings-obd': renderObdCard,
+  'settings-adv': enterSetAdv,
   vehicle: enterVehicle,
   customize: enterCustomize,
   privacy: enterPrivacy,
@@ -180,7 +231,7 @@ function computeTargets(p) {
   const limits = capLimits(p.rawLimits, s.maxKmh);
   const targets = buildTargets(p.route, p.elements, limits, s);
   const curves = curveTargets(p.route, s.aLat, { limits });
-  return { ...p, limits, targets, curves };
+  return { ...p, limits, targets, curves, signals: signalsAlong(p.route, p.elements) };
 }
 
 // ---------- Installera som app ----------
@@ -233,7 +284,20 @@ function enterHome() {
   renderHomeVehicle();
   renderFavorites();
   renderInstall();
+  renderOnline();
 }
+
+/** Raden under sökfältet när telefonen saknar nät. */
+function renderOnline() {
+  $('search-offline').hidden = navigator.onLine;
+}
+window.addEventListener('offline', renderOnline);
+window.addEventListener('online', () => {
+  renderOnline();
+  // Misslyckades senaste sökningen: sök igen nu när nätet är tillbaka
+  const q = $('search-input').value.trim();
+  if (q.length >= 3 && $('search-results').querySelector('.search-err')) runSearch(q, true);
+});
 
 $('open-settings').addEventListener('click', () => show('settings'));
 
@@ -266,9 +330,8 @@ async function runSearch(q, partial) {
     renderSearchResults(res);
   } catch (err) {
     if (err.name === 'AbortError' || seq !== searchSeq) return;
-    ul.innerHTML = '';
-    // Medan man skriver visas bara fel som gäller åtkomst och kvot
-    if (!partial || err.code === 'key' || err.code === 'quota') toast(err.message, true);
+    ul.innerHTML = `<li class="search-err"><span class="pick">${esc(searchErrorText(err))}</span><button class="btn small" type="button">Försök igen</button></li>`;
+    ul.querySelector('button').addEventListener('click', () => runSearch(q, partial));
   }
 }
 
@@ -278,7 +341,7 @@ function renderSearchResults(res) {
   if (!res.length) { ul.innerHTML = '<li><span class="pick">Inga träffar i Sverige.</span></li>'; return; }
   for (const r of res) {
     const li = document.createElement('li');
-    const meta = [r.kind, r.distance != null ? fmtDist(r.distance) : null].filter(Boolean).join(' · ');
+    const meta = searchMeta(r.kind, r.distance);
     li.innerHTML = `<button class="pick">${esc(r.name)}${meta ? `<span class="meta">${esc(meta)}</span>` : ''}</button>`;
     li.querySelector('button').addEventListener('click', () => planRoute(r));
     ul.appendChild(li);
@@ -294,6 +357,7 @@ $('search-form').addEventListener('submit', e => {
 
 $('search-input').addEventListener('input', () => {
   clearTimeout(searchTimer);
+  $('search-clear').hidden = !$('search-input').value;
   const q = $('search-input').value.trim();
   if (q.length < 3) {
     searchSeq++; searchCtrl?.abort();
@@ -301,6 +365,16 @@ $('search-input').addEventListener('input', () => {
     return;
   }
   searchTimer = setTimeout(() => runSearch(q, true), 350);
+});
+
+$('search-clear').addEventListener('click', () => {
+  const input = $('search-input');
+  input.value = '';
+  searchSeq++; searchCtrl?.abort();
+  clearTimeout(searchTimer);
+  $('search-results').innerHTML = '';
+  $('search-clear').hidden = true;
+  input.focus();
 });
 
 function renderFavorites() {
@@ -318,6 +392,7 @@ function renderFavorites() {
     });
     ul.appendChild(li);
   });
+  $('try-card').hidden = !showTryCard({ favorites: store.favorites, recents: store.recents, drivenOnce: store.drivenOnce });
 }
 
 // ---------- Rutt ----------
@@ -356,7 +431,7 @@ async function prepare(coords, elements = null, onStep = () => {}, onComplete = 
     fetchOsmAlongRoute(route, {
       cache: osmCache,
       onProgress: (n, total) => {
-        if (total && !early) onStep(`Hämtar trafikljus och hastighetsgränser… ${n}/${total}`);
+        if (total && !early) onStep(`Hämtar trafikljus och hastighetsgränser… ${n}/${total}`, { n, total });
         if (early) onBackgroundProgress(route, n, total);
       },
       onReady: onComplete ? part => {
@@ -388,7 +463,13 @@ function planFromElements(route, elements, warnings, osmStats) {
       ? 'Ingen hastighetsgräns hittades i OpenStreetMap längs rutten. Fartmål för gränser saknas, övriga fartmål gäller.'
       : `Hastighetsgräns finns i OpenStreetMap för bara ${Math.round(coverage * 100)} % av rutten; resten räknas med närmaste kända gräns.`);
   }
-  return computeTargets({ route, elements, rawLimits, coverage, warnings: w, osmStats, partial });
+  // UI-20: vet appen vad som finns framför? failed = hämtningen misslyckades helt,
+  // readyS = sträckan där bara början är hämtad (resten kommer i bakgrunden).
+  const roadData = {
+    failed: !partial && !elements.length && !!(osmStats?.error || osmStats?.failed),
+    readyS: partial ? (osmStats.readyTimeout ? 0 : (osmStats.readyS ?? 0)) : null,
+  };
+  return computeTargets({ route, elements, rawLimits, coverage, warnings: w, osmStats, partial, roadData });
 }
 
 /** Status för vägdata som hämtas i bakgrunden, i ruttöversikten och körvyn. */
@@ -415,12 +496,17 @@ function renderBackgroundStatus() {
 /** Hela rutans vägdata har kommit: byt in den i planen och i en pågående körning. */
 function applyFullPlan(route, p) {
   if (!plan || plan.route !== route) return;   // ny rutt sedan dess
+  const wasPartial = plan.partial;
   plan = { ...plan, ...p };
   bgProgress = null;
   if (drive.engine && drive.engine.route === route) {
     drive.engine.setTargets(plan.targets);
     drive.tracker?.setCurves(plan.curves, planSettings().aLat);
     drive.log?.event(Date.now() / 1000, 'osm-complete', { route: routeMeta(plan) });
+    if (wasPartial) {   // UI-20; pricken döljs i nästa renderSigns
+      const done = roadDataDoneText(p);
+      toast(done.text, false, done.ok ? 2500 : 3000);
+    }
   }
   if (!$('overview').hidden) renderOverview();
   else renderBackgroundStatus();
@@ -431,7 +517,8 @@ const TRIP_MAX_AGE = 12 * 3600 * 1000;
 
 function rememberTrip(dest) {
   store.lastTrip = { dest: dest ? { name: dest.name, lat: dest.lat, lon: dest.lon } : null, stage: 'overview', at: Date.now() };
-  if (dest) {
+  // UI-49: returresan ("Tillbaka till start") hamnar inte i Senaste, raden vore tvetydig
+  if (dest && !dest.back) {
     store.recents = [{ name: dest.name, lat: dest.lat, lon: dest.lon }, ...store.recents.filter(r => r.name !== dest.name)];
   }
 }
@@ -455,35 +542,77 @@ function renderRecents() {
   }
 }
 
-async function planRoute(dest) {
+let ovSeq = 0, ovPre = null, ovDest = null;   // UI-25: senaste laddning, förhandsritad rutt och mål
+function planRoute(dest) {
   rememberTrip(dest);
+  ovDest = dest;
   show('overview');
+  loadRoute(dest);
+}
+
+/** UI-25: rutten ritas så snart den kommit, laddningen visas i steg och ett fel stannar kvar i översikten. */
+async function loadRoute(dest) {
+  const seq = ++ovSeq;
+  const live = () => seq === ovSeq && !$('overview').hidden;
+  plan = null; ovPre = null; bgProgress = null;
   $('ov-title').textContent = dest.name;
-  const step = text => { $('ov-summary').innerHTML = `<span><span class="spinner"></span>${esc(text)}</span>`; };
-  step('Hämtar din position…');
+  $('ov-summary').innerHTML = '';
   $('ov-counts').innerHTML = '';
   $('ov-warn').hidden = true;
+  $('ov-bg').hidden = true;
+  $('ov-envwrap').hidden = true;
+  $('ov-err').hidden = true;
+  $('ov-start').hidden = false;
   $('ov-start').disabled = true;
+  $('ov-start').textContent = 'Starta';
   $('ov-fav').hidden = true;
   const ctx = $('ov-map').getContext('2d'); ctx.clearRect(0, 0, 9999, 9999);
+  const steps = (stage, prog) => { if (live()) renderLoadSteps(overviewSteps(stage, prog)); };
+  steps('position');
   try {
     const here = await startPosition();
-    step('Hämtar rutt…');
+    if (!live()) return;
+    steps('route');
     const r = await getRoute(here, dest);
-    bgProgress = null;
-    const p = await prepare(r.coords, null, step, full => applyFullPlan(full.route, full));
-    plan = { dest, ...p, duration: r.duration,
+    if (!live()) return;
+    ovPre = buildRoute(r.coords);
+    requestAnimationFrame(() => { if (live() && !plan && ovPre) drawOverview($('ov-map'), ovPre, []); });
+    $('ov-summary').innerHTML = `<span><b>${fmtDist(r.distance)}</b></span>` +
+      (r.duration ? `<span><b>${Math.round(r.duration / 60)}</b> min</span>` : '');
+    steps('roaddata');
+    const p = await prepare(r.coords, null, (text, prog) => steps('roaddata', prog),
+      full => applyFullPlan(full.route, full));
+    if (!live()) return;
+    // origin = körningens startpunkt; ligger kvar när rutten planeras om (UI-49)
+    plan = { dest, ...p, duration: r.duration, origin: { lat: here.lat, lon: here.lon },
       apiRoute: { from: { lat: here.lat, lon: here.lon }, to: { lat: dest.lat, lon: dest.lon }, distance: r.distance, duration: r.duration, coords: r.coords } };
+    ovPre = null;
     renderOverview();
   } catch (e) {
-    $('ov-summary').textContent = '';
-    toast(e.message || 'Kunde inte hämta rutten', true, 6000);
-    back();
+    if (e?.name === 'AbortError' || !live()) return;
+    console.warn('Rutt kunde inte hämtas', e?.code || '', e?.message || e);   // statuskoden finns i message
+    ovPre = null;
+    $('ov-load').hidden = true;
+    $('ov-summary').innerHTML = '';
+    ctx.clearRect(0, 0, 9999, 9999);
+    $('ov-err-text').textContent = routeErrorText(e);
+    $('ov-err').hidden = false;
+    $('ov-start').hidden = true;
   }
+}
+
+function renderLoadSteps(list) {
+  const el = $('ov-load');
+  el.hidden = false;
+  el.innerHTML = list.map(s => `<li class="${s.state}"><i aria-hidden="true">${s.state === 'done' ? '✓'
+    : s.state === 'active' ? '<span class="spinner"></span>' : '·'}</i>${esc(s.label)}${s.detail ? ' ' + esc(s.detail) : ''}</li>`).join('');
 }
 
 function renderOverview() {
   const { route, targets, dest, duration, warnings } = plan;
+  $('ov-load').hidden = true;
+  $('ov-err').hidden = true;
+  $('ov-start').hidden = false;
   $('ov-title').textContent = dest.name;
   const n = targets.filter(t => t.kind !== 'end').length;
   $('ov-summary').innerHTML =
@@ -492,15 +621,20 @@ function renderOverview() {
     `<span><b>${n}</b> fartmål</span>` +
     (plan.coverage != null && !plan.partial ? `<span><b>${Math.round(plan.coverage * 100)}</b> % med gräns</span>` : '');
   const c = countKinds(targets);
+  // UI-20: trafikljus ger inget fartmål men visas ändå, som gröna
+  const ns = (plan.signals || []).length;
+  if (ns) c.traffic_signals = ns;
   const order = ['traffic_signals', 'roundabout', 'curve', 'limit', 'give_way', 'stop'];
   $('ov-counts').innerHTML = order.filter(k => c[k]).map(k =>
-    `<li><i style="background:${KIND_COLOR[k]}"></i>${c[k]} ${esc(c[k] > 1 ? PLURAL[k] : kindLabel(k))}${esc(legendExtra(k))}</li>`).join('');
+    `<li><i style="background:${KIND_COLOR[k]}"></i>${k === 'traffic_signals'
+      ? esc(signalCountText(ns))
+      : `${c[k]} ${esc(c[k] > 1 ? PLURAL[k] : kindLabel(k))}${esc(legendExtra(k))}`}</li>`).join('');
   const w = [...(warnings || [])];
   $('ov-warn').innerHTML = w.map(esc).join('<br>');
   $('ov-warn').hidden = !w.length;
   $('ov-start').disabled = false;
   $('ov-start').textContent = plan.sim ? `Starta simulering (${plan.sim.speed}×)` : 'Starta';
-  $('ov-fav').hidden = !!plan.sim || store.favorites.some(f => f.name === dest.name);
+  $('ov-fav').hidden = !!plan.sim || !!dest.back || store.favorites.some(f => f.name === dest.name);
   renderBackgroundStatus();
   requestAnimationFrame(() => { drawOverview($('ov-map'), route, targets, plan.curves); renderOverviewEnvelope(); });
 }
@@ -541,10 +675,12 @@ $('ov-fav').addEventListener('click', () => {
 // ---------- Körning ----------
 const drive = {
   engine: null, stops: [], muted: false, compass: null,
-  rerouting: false, lastReroute: 0, rerouteTries: 0, trail: [], coastStart: null, flashUntil: 0, lastObs: null,
+  rerouting: false, lastReroute: 0, rerouteTries: 0, trail: [], coastStart: null, cue: null, lastObs: null,
 };
 
 $('ov-start').addEventListener('click', () => startDrive());
+$('ov-retry').addEventListener('click', () => { if (ovDest) loadRoute(ovDest); });
+$('ov-free').addEventListener('click', startFreeDrive);
 
 function startDrive() {
   if (!plan) return;
@@ -567,7 +703,10 @@ function startDrive() {
   drive.altTrail = [];
   drive.gasHist = []; drive.gasLearnT = null;
   resetSpeedGraph();
+  setBrakeBadge('');
   drive.coastStart = null;
+  drive.cue = null;
+  drive.cueClock = null;
   drive.rerouting = false;
   drive.lastReroute = 0;
   drive.rerouteTries = 0;
@@ -585,6 +724,7 @@ function startDrive() {
   drive.coast = plan.sim ? null : new CoastLearner(model());
   drive.coastFound = 0;
   drive.coastUsed = 0;
+  drive.signalLog = []; // en post per släpp-signal för sammanfattningen
   drive.lastReleaseT = null;
   drive.accRatios = [];
   drive.accWarned = false;
@@ -602,9 +742,16 @@ function startDrive() {
   show('drive');
   renderDrive(drive.engine.view('free', { next: plan.targets[0], distToNext: plan.targets[0]?.s }));
   drive.stops.push(keepAwake());
+  startGpsWatch();
   renderObdChip();
   $('d-preview').hidden = !plan.sim;
-  if (plan.sim) { $('d-preview').textContent = `Simulering ${plan.sim.speed}× · håll in ✕ för att avsluta`; startSimFeed(); return; }
+  if (plan.sim) {
+    $('d-preview').textContent = `SIM ${plan.sim.speed}×`;
+    $('d-preview').classList.add('sim-badge');
+    $('d-preview').setAttribute('aria-label', `Simulering ${plan.sim.speed} gånger snabbare. Håll in ✕ för att avsluta.`);
+    startSimFeed();
+    return;
+  }
   autoConnectObd();
   drive.stops.push(watchGps(onDriveObs, e => toast(e.message, true)));
   drive.stops.push(watchCompass(h => { drive.compass = h; drive.raw?.addCompass(Date.now() / 1000, h); }));
@@ -714,6 +861,44 @@ function stopDrive() {
   if (drive.focus) setFocus(false);
   drive.stops.forEach(f => f());
   drive.stops = [];
+  resetDriveLocks();
+  setBrakeBadge('');
+}
+
+// ---------- GPS-vakt (UI-02) ----------
+// Körvyn ritas bara om när en position kommer. Vakten tonar ner instruktionen
+// efter 3 s utan position och pausar efter 8 s, så att en gammal instruktion
+// ('Släpp om 200 m') inte står kvar i en tunnel.
+function startGpsWatch() {
+  drive.gpsWall = null;
+  drive.gpsStart = Date.now() / 1000;
+  drive.gpsState = 'ok';
+  setGpsNote(null);
+  const timer = setInterval(checkGps, 1000);
+  drive.stops.push(() => { clearInterval(timer); drive.gpsState = null; setGpsNote(null); });
+}
+
+function checkGps() {
+  if (!drive.engine || drive.rerouting || drive.preview) return;
+  const now = Date.now() / 1000;
+  const state = gpsSilence(now, drive.gpsWall, drive.gpsStart);
+  if (state === drive.gpsState) return;   // agera bara på byte
+  drive.gpsState = state;
+  if (state === 'lost') {
+    const { view, events } = drive.engine.noGps();
+    drive.log?.event(obsTime(now) ?? now, 'gpsLost', { s: drive.engine.s, kmh: drive.engine.v * 3.6, silentS: Math.round(now - drive.gpsWall) });
+    for (const ev of events) handleDriveEvent(ev, drive.lastObs);   // pausljud och röst
+    setGpsNote(null, true);
+    renderDrive(view);
+  } else setGpsNote(state === 'stale' ? 'Ingen GPS – senaste värde' : state === 'waiting' ? 'Väntar på GPS…' : null);
+}
+
+/** text: skylten över instruktionen. lost: pausad – gamla avstånd runt om tonas ner. */
+function setGpsNote(text, lost = false) {
+  $('drive').classList.toggle('gps-stale', !!text);
+  $('drive').classList.toggle('gps-lost', lost);
+  $('d-gpsnote').hidden = !text;
+  if (text) $('d-gpsnote').textContent = text;
 }
 
 // ---------- Simulerad körning ----------
@@ -732,7 +917,7 @@ async function enterSim() {
   const ul = $('sim-list');
   if (!simIndex) {
     ul.innerHTML = '<li><span class="spinner"></span> Hämtar rutter…</li>';
-    try { simIndex = await (await fetch(SIM_DIR + 'index.json')).json(); }
+    try { await loadSimIndex(); }
     catch { ul.innerHTML = ''; toast('Kunde inte hämta rutterna', true); return; }
   }
   ul.innerHTML = '';
@@ -744,6 +929,21 @@ async function enterSim() {
     ul.appendChild(li);
   }
 }
+async function loadSimIndex() {
+  if (!simIndex) simIndex = await (await fetch(SIM_DIR + 'index.json')).json();
+  return simIndex;
+}
+
+// Hemskärmens kort "Prova en simulerad körning" (UI-27): kortaste testvägen i 4×.
+$('try-sim').addEventListener('click', async () => {
+  let r;
+  try { r = shortestSimRoute(await loadSimIndex()); } catch { /* utan nät */ }
+  if (!r) { toast('Kunde inte hämta testvägen', true); return; }
+  simSpeed = 4;
+  await loadSimRoute(r);           // visar översikten med plan.sim
+  if (plan?.sim) startDrive();     // startar direkt; slutar i sammanfattningen som vanligt
+});
+
 function enterSimSpeeds() {
   pillGroup($('sim-speed'), SIM_SPEEDS.map(k => [k, `${k}×`]), simSpeed, k => { simSpeed = k; }, () => enterSimSpeeds());
 }
@@ -752,6 +952,7 @@ async function loadSimRoute(r) {
   let d;
   try { d = await (await fetch(`${SIM_DIR}${r.id}.json`)).json(); }
   catch { toast('Kunde inte hämta rutten', true); return; }
+  ovSeq++; ovPre = null;   // UI-25: en pågående loadRoute får inte rita över eller ersätta simuleringen
   const p = planFromElements(buildRoute(d.coords), d.osm || [], [], null);
   plan = { dest: { name: d.name }, ...p, duration: d.duration, sim: { speed: simSpeed, seed: Math.floor(Math.random() * 1e6) } };
   show('overview');
@@ -761,15 +962,22 @@ async function loadSimRoute(r) {
 function startSimFeed() {
   const car = new RealCar(plan.route, plan.targets, plan.limits, plan.curves, drive.baseModel, { rand: seededRandom(plan.sim.seed) });
   const t0 = Date.now() / 1000;
-  drive.sim = { car };
-  const timer = setInterval(() => {
+  let timer = null;
+  const tick = () => {
     if (!drive.engine) return;
     const obs = car.step(1);
     obs.t += t0;
     onDriveObs(obs);
     if (car.s >= plan.route.length - 2 && car.v < 0.5) clearInterval(timer);
-  }, 1000 / plan.sim.speed);
-  drive.stops.push(() => { clearInterval(timer); drive.sim = null; $('d-preview').textContent = 'Förhandsvisning på testväg · ✕ stänger'; $('d-preview').hidden = true; });
+  };
+  drive.sim = { car, step: tick };
+  timer = setInterval(tick, 1000 / plan.sim.speed);
+  drive.stops.push(() => { clearInterval(timer); drive.sim = null;
+    $('d-preview').textContent = 'Förhandsvisning på testväg · ✕ stänger';
+    $('d-preview').classList.remove('sim-badge');
+    $('d-preview').removeAttribute('aria-label');
+    $('d-preview').hidden = true;
+  });
 }
 $('set-sim').addEventListener('click', enterSim);
 
@@ -1292,7 +1500,12 @@ function checkGyroAgainstAccel(rec) {
 }
 
 function onDriveObs(obs) {
+  // GPS-vakten (UI-02): egen tidsstämpel, eftersom obsWall inte sätts under omräkning
+  drive.gpsWall = Date.now() / 1000;
+  if (drive.gpsState && drive.gpsState !== 'ok') { drive.gpsState = 'ok'; setGpsNote(null); }
   if (!drive.engine || drive.rerouting) return;
+  // UI-18: signalens klocka följer körningens tid (GPS eller simulerad), inte väggklockan
+  drive.cueClock = obs.t * 1000;
   const prevObs = drive.lastObs;
   const prevS = drive.engine.s;
   drive.lastObs = obs;
@@ -1328,6 +1541,7 @@ function onDriveObs(obs) {
   }
   applyLiveCoast(view);
   for (const ev of events) handleDriveEvent(ev, obs);
+  checkCue();
   if (drive.engine) {
     // Fortfarande utanför rutten: försök igen om förra försöket misslyckades.
     if (drive.engine.paused === 'offroute' && !plan.free) {
@@ -1391,16 +1605,20 @@ function handleDriveEvent(ev, obs) {
       drive.sim?.car.onRelease(ev.target);
       if (!drive.muted) { ev.brakeNeeded ? sounds.warn() : sounds.release(); }
       setTimeout(() => say(releaseMessage(ev)), 550);
-      drive.flashUntil = Date.now() + 2500;
+      // UI-18: 'Släpp nu' står kvar tills släppet märks; en ny signal ersätter den gamla
+      drive.cue = { ...newCue(cueNow(), null, ev.target.id), brake: !!ev.brakeNeeded };
       drive.coastStart = { id: ev.target.id, dist: ev.target.s - drive.engine.s };
       drive.lastReleaseT = obs.t;
       drive.saving?.signal(obs.t, ev.target.kind);
+      drive.signalLog?.push({ id: ev.target.id, label: ev.target.label, kind: ev.target.kind, targetKmh: ev.target.v * 3.6, s: ev.target.s,
+        late: !!ev.late, brakeNeeded: !!ev.brakeNeeded, followed: null, afterS: null });
       break;
     case 'pause':
       drive.saving?.abort();
+      drive.cue = null;
       if (plan?.free && ev.reason === 'offroute') break;
       if (!drive.muted) sounds.pause();
-      say(ev.reason === 'gps' ? 'Pausad, svag GPS' : 'Pausad');
+      say(ev.reason === 'gps' ? 'Pausad, svag GPS' : ev.reason === 'nogps' ? 'Pausad, ingen GPS' : 'Pausad');
       break;
     case 'resume':
       if (!drive.muted) sounds.resume();
@@ -1409,25 +1627,55 @@ function handleDriveEvent(ev, obs) {
       if (plan?.free) updateFree(obs, null, true);
       else reroute(obs);
       break;
-    case 'follow':
-      drive.reactions.push({ afterS: ev.afterS ?? null, followed: ev.followed, byPedal: !!ev.byPedal });
-      if (ev.byPedal) {
-        const late = ev.afterS > 2;
-        drive.badge = { text: `${late ? '' : '✓ '}Gas släppt efter ${ev.afterS.toFixed(1).replace('.', ',')} s`, late, until: Date.now() + 6000 };
-        renderObdDrive();
+    case 'follow': {
+      // Utfallet till sammanfattningens lista; i fri körning kan id upprepas
+      const sg = ev.target && drive.signalLog?.findLast(x => x.id === ev.target.id && x.followed == null);
+      if (sg) { sg.followed = ev.followed; sg.afterS = ev.afterS ?? null; }
+      // Händelser för ett annat mål än den aktuella signalen ändrar inte körvyn
+      if (drive.cue && ev.target && drive.cue.id != null && ev.target.id !== drive.cue.id) {
+        drive.reactions.push({ afterS: ev.afterS ?? null, followed: ev.followed, byPedal: !!ev.byPedal, repeated: false });
+        break;
       }
+      drive.cue = resolveCue(drive.cue, ev.followed, cueNow());
+      drive.reactions.push({ afterS: ev.afterS ?? null, followed: ev.followed, byPedal: !!ev.byPedal, repeated: !!drive.cue?.repeated });
+      showCueBadge(ev.followed ? 'ack' : 'missed', ev);
       break;
+    }
     case 'arrived':
       if (!drive.muted) sounds.done();
       say('Framme');
-      drive.log?.event(obs.t, 'arrived', { s: drive.engine.s });
-      saveDriveLog(ev.stats);
-      stopDrive();
-      showSummary(ev.stats, true);
-      drive.engine = null;
+      showSummary(ev.stats, true, finishDrive(ev.stats, 'arrived', obs.t));
       break;
   }
 }
+
+/** Signalens klocka i ms: körningens tid när den finns, annars väggklockan (testkrok). */
+const cueNow = () => drive.cueClock ?? Date.now();
+
+/** UI-18: kvittot (i ringens bricka eller under instruktionen i övriga visningar) (inget ljud när signalen missades). */
+function showCueBadge(phase, ev) {
+  const b = cueBadge(phase, ev);
+  drive.badge = b && { text: b.text, late: b.cls === 'late', muted: b.cls === 'muted', until: Date.now() + (phase === 'ack' ? CUE.ackMs : CUE.missMs) };
+  renderObdDrive();
+}
+
+/** UI-18: upprepa ljudet en gång efter 3 s utan reaktion; ge upp efter ca 8 s. */
+function checkCue() {
+  const now = cueNow();
+  const cue = drive.cue;
+  if (!cue || cue.frozen || cue.state !== 'waiting') return;
+  if (shouldRepeat(cue, now)) {
+    cue.repeated = true;
+    if (!drive.muted) { cue.brake ? sounds.warn() : sounds.release(); } // samma ljud som signalen
+  }
+  // Säkerhetsventil om motorns follow-händelse aldrig kommer (t.ex. efter omräkning)
+  if (cuePhase(cue, now) === 'missed') {
+    drive.cue = resolveCue(cue, false, cue.t0 + CUE.maxMs);
+    showCueBadge('missed');
+  }
+}
+const releasePhase = () => cuePhase(drive.cue, cueNow());
+const releaseFresh = () => cueFresh(releasePhase());
 
 /** Väntetid (ms) före nästa försök att räkna om rutten: 5, 10, 20, 40, 60 s. */
 function rerouteWait(tries) {
@@ -1471,6 +1719,7 @@ async function reroute(obs) {
     drive.engine = new DriveEngine(plan.route, plan.targets, model(), { marginS: store.settings.marginS });
     resetSpeedGraph();
     drive.engine.stats = stats;
+    drive.cue = null; // ny motor: den gamla signalen följs inte upp
     newCurveTracker(obs.t);
     drive.log?.event(obs.t, 'reroute', { lat: obs.lat, lon: obs.lon, heading, tries: drive.rerouteTries + 1, route: routeMeta(plan) });
     drive.rerouteTries = 0;
@@ -1488,91 +1737,85 @@ async function reroute(obs) {
   }
 }
 
-function setRing(mode, main, sub, progress) {
+/** over = andel 0..1 av ringen i lera: farten över rullkurvan under rullningen (UI-47). */
+function setRing(mode, main, sub, progress, over = 0) {
   const wrap = $('d-ringwrap');
   wrap.dataset.mode = mode;
+  if (mode === 'paused') $('drive').dataset.state = 'paus';   // UI-19: även under ny rutt
+  // Släpp om och Rullar: siffran först, vad den gäller under (UI-05)
+  wrap.classList.toggle('lead-num', mode === 'approach' || mode === 'coasting');
   $('d-main').textContent = main;
   $('d-sub').textContent = sub;
   const p = Math.max(0, Math.min(1, progress)) * 100;
   $('d-ring').setAttribute('stroke-dasharray', `${p} ${100 - p}`);
-  wrap.classList.toggle('flash', mode === 'coasting' && Date.now() < drive.flashUntil);
+  const o = Math.round(Math.max(0, Math.min(1, over)) * 100);
+  $('d-ringover').setAttribute('stroke-dasharray', `${o} ${100 - o}`);
+  wrap.classList.toggle('over', o > 0);
+  wrap.classList.toggle('flash', mode === 'coasting' && releaseFresh());
 }
 
 /** "1,2 km" → ["1,2", "km"], för siffra och enhet i olika storlek. */
 function splitDist(m) {
-  const t = fmtDist(m);
+  return splitLast(fmtDist(m));
+}
+/** "8 s" → ["8", "s"], "→ 22 km/h" → ["→ 22", "km/h"]; "SLÄPP" står ensamt. */
+function splitLast(t) {
   const i = t.lastIndexOf(' ');
   return i < 0 ? [t, ''] : [t.slice(0, i), t.slice(i + 1)];
 }
-
-/**
- * Vad instruktionen ska säga, oberoende av hur den visas (ring, block,
- * tidslinje eller karta). urgent = gasen ska släppas nu.
- */
+/** UI-22: logiken finns i js/drive/instruction.js; här samlas tillståndet från drive och plan. */
 function instruction(view) {
-  const approachDist = drive.engine?.approachDist ?? (drive.truck ? TRUCK.approachDist : 800);
-  const ins = { mode: view.mode, head: '', ringHead: '', dist: null, note: '', eyebrow: '', progress: 0, urgent: false, sub: '' };
-  switch (view.mode) {
-    case 'free':
-      ins.head = ins.ringHead = plan?.free ? 'Utan rutt' : 'Fri väg';
-      ins.eyebrow = ins.head;
-      if (view.next && view.distToNext != null) {
-        ins.note = `${kindLabel(view.next.kind)} om ${fmtDist(view.distToNext)}`;
-        ins.sub = ins.note.charAt(0).toUpperCase() + ins.note.slice(1);
-      }
-      if (plan?.free) ins.note = ins.sub = freeRoadText(view);
-      break;
-    case 'approach':
-      ins.head = ins.ringHead = 'Släpp om';
-      ins.dist = view.distToRelease;
-      ins.eyebrow = describeTarget(view.target);
-      ins.note = describeTarget(view.target) + (view.brakeNeeded ? ' · nedförsbacke' : '');
-      ins.progress = 1 - view.distToRelease / approachDist;
-      if (view.distToNext != null) ins.sub = `Rullar sedan ${fmtDist(Math.max(0, view.distToNext - view.distToRelease))}`;
-      if (view.brakeNeeded) ins.sub += ' · nedförsbacke';
-      break;
-    case 'coasting': {
-      const fresh = Date.now() < drive.flashUntil;
-      const total = drive.coastStart && drive.coastStart.id === view.target.id ? drive.coastStart.dist : view.distToTarget;
-      ins.urgent = fresh;
-      ins.head = fresh ? 'Släpp gasen' : 'Rullar';
-      ins.ringHead = fresh ? 'Släpp nu' : 'Rullar';
-      ins.dist = view.distToTarget;
-      ins.eyebrow = 'Mot ' + describeTarget(view.target, false);
-      ins.note = ins.eyebrow + (view.brakeNeeded ? ' · broms kan behövas' : '');
-      ins.sub = view.brakeNeeded ? 'Broms kan behövas' : 'kvar till målet';
-      ins.progress = 1 - view.distToTarget / Math.max(1, total);
-      break;
-    }
-    case 'paused':
-      ins.head = ins.ringHead = 'Pausad';
-      ins.note = ins.sub = view.paused === 'gps' ? 'Svag GPS' : 'Utanför rutten';
-      break;
-    case 'arrived':
-      ins.head = ins.ringHead = 'Framme';
-      ins.progress = 1;
-      break;
+  return buildInstruction(view, {
+    plan,
+    approachDist: drive.engine?.approachDist ?? (drive.truck ? TRUCK.approachDist : 800),
+    phase: view.mode === 'coasting' ? releasePhase() : null,
+    freeText: plan?.free && view.mode === 'free' ? freeRoadText(view) : '',
+  });
+}
+
+/** Bromsbrickan (UI-06): texten sätts bara när den ändras, så att role=status inte läser upp den hela tiden. */
+function setBrakeBadge(bt) {
+  if (drive.brakeTxt === bt) return;
+  drive.brakeTxt = bt;
+  $('d-braketxt').textContent = bt;
+  $('d-brake').hidden = !bt;
+}
+
+/** Ringen som instruktion: rubrik, avstånd och båge efter läget. */
+function renderRingInstr(view, ins) {
+  const over = ins.urgent ? 0 : ringOver(coastDev(view));   // UI-47; inte under Släpp nu
+  if (ins.big != null) setRing(view.mode, ins.label, ins.big, ins.progress, over);
+  else setRing(view.mode, ins.ringHead, ins.dist != null ? fmtDist(ins.dist) : '', ins.progress, over);
+  $('d-target').textContent = ins.ringNote ?? ins.note;
+}
+
+/** Ritar instruktionen efter registrets render-namn (js/drive/parts.js). */
+function instrRenderer(name) {
+  switch (name) {
+    // UI-48: Stor ritar både ring och block, så att inget står kvar med gammalt innehåll när sizeInstr byter
+    case 'stor': return (view, ins) => { renderRingInstr(view, ins); renderBlock(ins); };
+    case 'timeline': return (view, ins) => renderTimeline(view, ins);
+    case 'map': return (view, ins) => renderMapCard(ins);
+    case 'slapp': return (view, ins, kind) => renderSlappvy(view, ins, kind);
   }
-  return ins;
+  return () => {};
 }
 
 function renderDrive(view, obs = null) {
   drive.lastView = view;
-  $('d-speed').textContent = kmh(view.v || 0);
+  $('d-speed').textContent = view.paused === 'nogps' ? '–' : kmh(view.v || 0);
+  $('d-ringspeed').firstChild.textContent = $('d-speed').textContent;
+  updateDriveLocks(view.paused === 'nogps' ? null : (view.v || 0) * 3.6);
   if (plan?.free) {
     const secs = Math.max(0, Math.round(Date.now() / 1000 - (drive.free?.startWall ?? Date.now() / 1000)));
     const mm = String(Math.floor(secs / 60)).padStart(2, '0'), ss = String(secs % 60).padStart(2, '0');
     $('d-remaining').innerHTML = `<span class="rec-dot small" aria-hidden="true"></span>${mm}:${ss} · ${esc(fmtDist(drive.free?.dist) || '0 m')}`;
   } else $('d-remaining').textContent = view.remaining != null ? fmtDist(view.remaining) + ' kvar' : '';
   const ins = instruction(view);
+  $('drive').dataset.state = driveState(ins);   // UI-19: lägesfärgen för alla visningar
+  setBrakeBadge(brakeText(ins.brake));
   const v = drive.view || profile().view;
-  if (v.instr === 'ring') {
-    setRing(view.mode, ins.ringHead, ins.dist != null ? (view.mode === 'coasting' ? `${fmtDist(ins.dist)}` : fmtDist(ins.dist)) : '', ins.progress);
-    $('d-target').textContent = ins.note;
-  } else if (v.instr === 'block') renderBlock(ins);
-  else if (v.instr === 'tidslinje') renderTimeline(view, ins);
-  else if (v.instr === 'karta') renderMapCard(ins);
-  else if (SLAPP_KINDS.includes(v.instr)) renderSlappvy(view, ins, v.instr);
+  instrRenderer(instrPart(v.instr).render)(view, ins, v.instr);
   renderSigns(view);
   renderObdDrive();
   if (!plan) return;
@@ -1591,7 +1834,7 @@ function renderDrive(view, obs = null) {
     const heading = moving || drive.compass == null ? smoothHeading(plan.route, s) : drive.compass;
     const free = plan.free ? { roads: drive.free.roads, trail: drive.free.trail, horizon: !!plan.horizon } : null;
     const hd = plan.free && drive.lastObs ? (travelHeading(drive.trail, drive.lastObs) ?? heading) : heading;
-    const big = v.instr === 'karta';
+    const big = !!instrPart(v.instr).hostsMap;
     const viewMeters = big ? (drive.truck ? 1600 : 700) : (drive.truck ? 900 : 450);
     // Med kartan som instruktion ligger kortet längst ner: bilen ovanför det
     const carY = big ? Math.max(0.45, 1 - 150 / Math.max(1, $('d-mapwrap').clientHeight)) : 0.8;
@@ -1608,13 +1851,13 @@ function renderSlappvy(view, ins, kind) {
     const li = Math.min(plan.route.n - 1, Math.max(0, Math.round(s / plan.route.step)));
     if (plan.limits?.[li] != null) limit = plan.limits[li] / 3.6;
   }
-  const sub = view.mode === 'approach' && view.distToRelease != null ? `släpp om ${fmtDist(Math.max(0, view.distToRelease))}`
-    : view.mode === 'coasting' ? `${fmtDist(view.distToTarget)} till ${describeTarget(view.target, false)}`
-    : ins.note || ins.sub || '';
+  // UI-23: samma rubrik och avstånd som ringen (instrLine), aldrig "Gasa"
+  const head = instrLine(ins);
+  const sub = instrSub(ins);
   drawSlappvy($('d-cv'), kind, {
-    mode: view.mode, s, v: view.v || 0, target: gd?.target ?? null, profile: gd?.profile ?? null,
+    mode: view.mode, s, v: view.paused === 'nogps' ? null : view.v || 0, target: gd?.target ?? null, profile: gd?.profile ?? null,
     releaseS: gd?.releaseS ?? null, hist: drive.speedHist || [], limit, distToRelease: view.distToRelease,
-    fresh: Date.now() < (drive.flashUntil || 0), brakeNeeded: !!view.brakeNeeded, sub,
+    fresh: releaseFresh(), brakeNeeded: !!view.brakeNeeded, head, sub,
     span: drive.engine?.approachDist ?? (drive.truck ? TRUCK.approachDist : 800),
   });
 }
@@ -1623,13 +1866,19 @@ function renderBlock(ins) {
   const el = $('d-block');
   el.dataset.mode = ins.mode;
   el.classList.toggle('urgent', ins.urgent);
-  $('d-beye').textContent = ins.eyebrow;
-  $('d-bhead').textContent = ins.head;
-  if (ins.dist != null) {
+  // Kompakt block visar inte sub: skälet till pausen får stå i eyebrow (UI-02)
+  $('d-beye').textContent = ins.mode === 'paused' && drive.blockSub === false ? ins.sub : ins.eyebrow;
+  const bt = blockText(ins, { compact: drive.blockSub === false });
+  $('d-bhead').textContent = bt.head;
+  if (ins.big) {
+    const [n, u] = splitLast(ins.big);
+    $('d-bnum').innerHTML = u ? `${esc(n)}<small> ${esc(u)}</small>` : esc(n);
+  } else if (ins.dist != null) {
     const [n, u] = splitDist(ins.dist);
     $('d-bnum').innerHTML = `${esc(n)}<small> ${esc(u)}</small>`;
   } else $('d-bnum').textContent = '';
-  $('d-bsub').textContent = drive.blockSub === false ? '' : ins.sub;
+  $('d-bsub').textContent = drive.blockSub === false ? '' : bt.sub;
+  $('d-bbarlbl').textContent = bt.bar;
   $('d-bbar').style.width = `${Math.round(Math.max(0, Math.min(1, ins.progress)) * 100)}%`;
 }
 
@@ -1653,7 +1902,7 @@ function renderTimeline(view, ins) {
   for (const g of groups) {
     const goal = tgt && g.marks.some(m => m.target === tgt);
     const dists = g.marks.map(m => fmtDist(m.dist)).join(' · ');
-    html += `<div class="tl-label${goal ? ' goal' : ''}"><b>${esc(g.text)}</b><span>${esc(dists)}${goal && view.mode === 'approach' ? ' · släpp om ' + esc(fmtDist(view.distToRelease)) : ''}</span></div>`;
+    html += `<div class="tl-label${goal ? ' goal' : ''}"><b>${esc(g.text)}</b><span>${esc(dists)}${goal && view.mode === 'approach' ? ' · släpp om ' + esc(fmtTimeTo(view.distToRelease, view.v)) : ''}</span></div>`;
   }
   const box = $('d-tlmarks');
   box.innerHTML = html;
@@ -1672,15 +1921,15 @@ function renderTimeline(view, ins) {
   const card = $('d-tlcard');
   card.classList.toggle('urgent', ins.urgent);
   if (ins.urgent) {
-    $('d-tleye').textContent = 'Nu'; $('d-tlhead').textContent = 'Släpp gasen'; $('d-tlside').textContent = '';
+    $('d-tleye').textContent = 'Nu'; $('d-tlhead').textContent = ins.head; $('d-tlside').textContent = '';
   } else if (ins.mode === 'approach' || ins.mode === 'coasting') {
-    $('d-tleye').textContent = ins.head;
-    $('d-tlhead').textContent = fmtDist(ins.dist);
-    $('d-tlside').textContent = ins.mode === 'approach' ? ins.sub : ins.eyebrow;
+    $('d-tleye').textContent = ins.label || ins.head;
+    $('d-tlhead').textContent = ins.big ?? fmtDist(ins.dist);
+    $('d-tlside').textContent = ins.mode === 'approach' ? ins.sub : (ins.ringNote || '');
   } else {
     $('d-tleye').textContent = ins.head;
     $('d-tlhead').textContent = view.distToNext != null ? fmtDist(view.distToNext) : '–';
-    $('d-tlside').textContent = view.next ? describeTarget(view.next) : ins.sub;
+    $('d-tlside').textContent = ins.sub || (view.next ? describeTarget(view.next) : '');
   }
 }
 
@@ -1688,7 +1937,8 @@ function renderMapCard(ins) {
   const card = $('d-mapwrap').querySelector('.map-card');
   card.classList.toggle('urgent', ins.urgent);
   $('d-mapeye').textContent = ins.eyebrow || ins.head;
-  $('d-maphead').textContent = ins.urgent ? 'Släpp gasen'
+  $('d-maphead').textContent = ins.urgent ? ins.head
+    : ins.big ? `${ins.big} ${ins.label}`
     : ins.dist != null ? `${ins.head} ${ins.mode === 'coasting' ? '· ' : ''}${fmtDist(ins.dist)}` : (ins.sub || ins.head);
 }
 
@@ -1701,14 +1951,18 @@ function renderUpcoming(view) {
   if (v.nasta === 'nasta') {
     // Målet efter det som instruktionen visar: i fri väg närmaste målet, annars målet som styr
     const shown = view.mode === 'free' ? view.next : view.target;
-    const after = ups.find(u => !shown || u.target.s > shown.s + 1);
-    $('d-nextt').textContent = after ? describeTarget(after.target) : `Inga fler mål inom ${fmtDist(look)}`;
-    $('d-nextd').textContent = after ? fmtDist(after.dist) : '';
+    // UI-09: kortet visas bara när nästa mål ligger inom ca 1 km från det som visas
+    const after = nextAfter(ups, shown, s);
+    $('d-next').classList.toggle('far', !after);
+    if (after) {
+      $('d-nextt').textContent = describeTarget(after.target);
+      $('d-nextd').textContent = fmtDist(after.dist);
+    }
   } else {
     const rows = ups.slice(0, 3);
     $('d-listrows').innerHTML = rows.length ? rows.map(u => {
       const go = view.target && u.target === view.target;
-      const sub = go && view.mode === 'approach' ? `släpp om ${fmtDist(view.distToRelease)}` : go && view.mode === 'coasting' ? 'rullar nu' : '';
+      const sub = go && view.mode === 'approach' ? `släpp om ${fmtTimeTo(view.distToRelease, view.v)}` : go && view.mode === 'coasting' ? 'rullar nu' : '';
       return `<li${go ? ' class="go"' : ''}><b>${esc(fmtDist(u.dist))}</b><span>${esc(describeTarget(u.target))}${sub ? `<small>${esc(sub)}</small>` : ''}</span></li>`;
     }).join('') : `<li><span><small>Inga fartmål inom ${esc(fmtDist(look))}</small></span></li>`;
   }
@@ -1758,9 +2012,9 @@ function drawGrade(view) {
     const rx = X(s0 + view.distToRelease);
     g.strokeStyle = col('--release'); g.setLineDash([4, 4]); g.lineWidth = 2;
     g.beginPath(); g.moveTo(rx, 4); g.lineTo(rx, h); g.stroke(); g.setLineDash([]);
-    g.fillStyle = col('--accent'); g.font = '600 12px Jost, system-ui, sans-serif'; g.textBaseline = 'top';
-    g.textAlign = rx > w - 50 ? 'right' : 'left';
-    g.fillText('SLÄPP', rx + (rx > w - 50 ? -6 : 6), 2);
+    g.fillStyle = col('--accent'); g.font = canvasFont(600, 14); g.textBaseline = 'top';
+    g.textAlign = rx > w - 60 ? 'right' : 'left';
+    g.fillText('SLÄPP', rx + (rx > w - 60 ? -6 : 6), 2);
   }
 }
 
@@ -1769,27 +2023,41 @@ function sizeInstr() {
   const box = $('d-instr');
   if (!box || $('drive').hidden) return;
   const kind = drive.view?.instr || 'ring';
-  const sz = instrSize(kind, box.clientHeight, { truck: !!drive.truck, width: box.clientWidth });
-  if (kind === 'ring') {
-    box.style.setProperty('--ring-d', `${sz.d}px`);
-    const wrap = $('d-ringwrap');
-    wrap.classList.toggle('compact', sz.compact);
-    wrap.classList.toggle('no-note', !sz.note);
-    if (sz.compact) {
-      wrap.style.setProperty('--ring-dist', `${sz.dist}px`);
-      wrap.style.setProperty('--ring-head', `${sz.head}px`);
-      wrap.style.setProperty('--ring-note', `${sz.sub}px`);
+  const part = instrPart(kind);
+  // UI-30: i pennläget ligger rubrikraden överst i ramen (padding-top)
+  const innerH = box.clientHeight - (parseFloat(getComputedStyle(box).paddingTop) || 0);
+  if (part.size === 'stor') {
+    // UI-48: Stor visar ringen, men blocket när det är lågt eller i liggande helskärm.
+    // Helskärm med ringen: farten står under ringen och tar sin höjd av utrymmet
+    const avail = innerH - (drive.focus ? 54 : 0);
+    const lay = bigLayout(avail, { focus: !!drive.focus, width: box.clientWidth });
+    drive.bigLayout = lay;
+    // Alltid: applyDriveView döljer d-block varje gång vyn används
+    $('d-ringwrap').hidden = lay === 'block';
+    $('d-block').hidden = lay !== 'block';
+    $('drive').classList.toggle('ring-focus', !!drive.focus && lay !== 'block');
+    if (lay === 'ring') {
+      const sz = instrSize('ring', avail, { truck: !!drive.truck, width: box.clientWidth });
+      box.style.setProperty('--ring-d', `${sz.d}px`);
+      const wrap = $('d-ringwrap');
+      wrap.classList.toggle('compact', sz.compact);
+      wrap.classList.toggle('no-note', !sz.note);
+      if (sz.compact) {
+        wrap.style.setProperty('--ring-dist', `${sz.dist}px`);
+        wrap.style.setProperty('--ring-head', `${Math.max(16, sz.head)}px`);
+        wrap.style.setProperty('--ring-note', `${Math.max(16, sz.sub)}px`);
+      }
+    } else {
+      const sz = instrSize('block', innerH, { truck: !!drive.truck, width: box.clientWidth });
+      box.style.setProperty('--blk-num', `${sz.num}px`);
+      box.style.setProperty('--blk-head', `${sz.head}px`);
+      box.style.setProperty('--blk-unit', `${sz.unit}px`);
+      $('d-block').classList.toggle('compact', sz.compact);
+      if (drive.blockSub !== sz.sub) { drive.blockSub = sz.sub; if (drive.lastView) renderDrive(drive.lastView); }
     }
   }
-  if (kind === 'block') {
-    box.style.setProperty('--blk-num', `${sz.num}px`);
-    box.style.setProperty('--blk-head', `${sz.head}px`);
-    box.style.setProperty('--blk-unit', `${sz.unit}px`);
-    $('d-block').classList.toggle('compact', sz.compact);
-    if (drive.blockSub !== sz.sub) { drive.blockSub = sz.sub; if (drive.lastView) renderDrive(drive.lastView); }
-  }
   // Tidslinjens etiketter och kartan räknas i pixlar: rita om vid ny storlek
-  if ((kind === 'tidslinje' || kind === 'karta' || SLAPP_KINDS.includes(kind)) && drive.lastView && drive.instrH !== box.clientHeight) {
+  if (part.size === 'redraw' && drive.lastView && drive.instrH !== box.clientHeight) {
     drive.instrH = box.clientHeight;
     renderDrive(drive.lastView);
   }
@@ -1834,6 +2102,14 @@ function recordSpeed(view, obs) {
   while (h.length && h[0][0] < view.s - GRAPH.histKeep) h.shift();
 }
 
+/** UI-47: km/h över rullkurvan under rullningen, eller null (ingen kurva, ingen GPS). */
+function coastDev(view) {
+  if (view.mode !== 'coasting' || view.paused === 'nogps' || !plan) return null;
+  const gd = speedGraphData(view);
+  if (!gd?.profile) return null;
+  return slappFas({ mode: 'coasting', s: view.s || 0, v: view.v || 0, profile: gd.profile }).dev;
+}
+
 /**
  * Grafens data när den ska visas: ett mål närmar sig (släpp om … eller
  * rullar), inom GRAPH.maxAhead, och föraren har inte valt kartan.
@@ -1873,23 +2149,38 @@ function renderSigns(view) {
   const i = Math.min(plan.route.n - 1, Math.max(0, Math.round(s / plan.route.step)));
   const limit = plan.limits[i];
   const lim = $('d-limit');
-  lim.hidden = limit == null;
-  if (limit != null) lim.textContent = limit;
+  // UI-20: okänd gräns är en grå skylt med '?', inte en dold skylt
+  lim.hidden = false;
+  lim.classList.toggle('unknown', limit == null);
+  lim.textContent = limit == null ? '?' : limit;
+  lim.setAttribute('aria-label', limit == null ? 'Hastighetsgräns okänd' : `Hastighetsgräns ${limit}`);
+  $('d-osmdot').hidden = !plan.partial;
 
   // Kurva vi är i, eller nästa inom 300 m
   const cur = (plan.curves || []).find(c => s >= c.s - 300 && s <= c.sEnd + 10);
   const cs = $('d-curve');
   cs.hidden = !cur;
+  // UI-05: kurvskylten döljs när instruktionen redan gäller samma kurva
+  const same = cur && view.target?.kind === 'curve' && (view.mode === 'approach' || view.mode === 'coasting')
+    && view.target.s >= cur.s - 50 && view.target.s <= cur.sEnd + 10;
+  if (same) cs.hidden = true;
   let rec = limit;
   if (cur) {
     const ck = kmh(cur.v);
     const inside = s >= cur.s;
     cs.querySelector('b').textContent = ck;
     cs.classList.toggle('left', cur.dir === 'left');
-    cs.querySelector('small').textContent = inside ? 'i kurvan' : `om ${fmtDist(cur.s - s)}`;
     if (inside) rec = rec == null ? ck : Math.min(rec, ck);
   }
-  $('d-speed').parentElement.classList.toggle('over', rec != null && vk > rec + 3);
+  const over = view.paused !== 'nogps' && rec != null && vk > rec + 3;
+  $('d-speed').parentElement.classList.toggle('over', over);
+  $('d-ringspeed').classList.toggle('over', over);
+  // UI-19: för fort visas också med form: ram (CSS) och överskottet i km/h
+  const overText = over ? `+${Math.round(vk - rec)}` : '';
+  for (const id of ['d-speedover', 'd-ringspeedover']) {
+    $(id).textContent = overText;
+    $(id).hidden = !over;
+  }
 }
 
 /** Kurs längs rutten över de närmaste ca 50 m – lugnare än enskilda segment. */
@@ -1900,30 +2191,32 @@ function smoothHeading(route, s) {
   return (Math.atan2(x1 - x0, y1 - y0) * 180 / Math.PI + 360) % 360;
 }
 
-function describeTarget(t, capitalize = true) {
-  if (!t) return '';
-  const label = kindLabel(t.kind);
-  const name = capitalize ? label.charAt(0).toUpperCase() + label.slice(1) : label;
-  if (t.kind === 'traffic_signals' || t.kind === 'stop' || t.kind === 'end') return name;
-  return `${name} · ${kmh(t.v)} km/h`;
-}
-
 $('d-sound').addEventListener('click', () => {
   drive.muted = !drive.muted;
   $('d-sound').setAttribute('aria-pressed', String(drive.muted));
   $('d-sound').setAttribute('aria-label', drive.muted ? 'Ljud av' : 'Ljud på');
   if (!drive.muted) unlockAudio();
 });
+/**
+ * Gemensamt slut för "Framme" och Avsluta: sparar loggen, stoppar körningen
+ * och ger loggens id (läst innan loggen stängs) till delningskortet.
+ */
+function finishDrive(stats, event, t = drive.lastObs?.t ?? Date.now() / 1000) {
+  const logId = stats ? drive.log?.id ?? null : null;
+  if (stats) { drive.log?.event(t, event, { s: drive.engine?.s }); saveDriveLog(stats); }
+  if (stats && drive.log) store.drivenOnce = true;  // bara riktiga körningar (inte simulering/förhandsvisning)
+  stopDrive();
+  drive.engine = null;
+  return logId;
+}
+
 /** Avsluta körningen och visa sammanfattningen. */
 function endDrive() {
   if (drive.editing) setEditing(false);
   if (drive.preview) { endPreview(); return; }
   const arrived = drive.lastView?.mode === 'arrived' || (!!drive.engine && !plan?.free && drive.engine.s >= plan.route.length - 50);
   const stats = drive.engine ? { ...drive.engine.stats, endT: drive.lastObs?.t ?? null } : null;
-  const logId = stats ? drive.log?.id ?? null : null;
-  if (stats) { drive.log?.event(drive.lastObs?.t ?? Date.now() / 1000, 'stopped', { s: drive.engine.s }); saveDriveLog(stats); }
-  stopDrive();
-  drive.engine = null;
+  const logId = finishDrive(stats, 'stopped');
   if (stats && (plan?.free || stats.distance > 50 || stats.signals > 0)) showSummary(stats, arrived, logId);
   else back();
 }
@@ -1931,6 +2224,7 @@ function endDrive() {
 // Avsluta kräver att knappen hålls in, så att ett feltryck under färd inte
 // avslutar körningen. Med tangentbord (click utan pekare) räcker ett tryck.
 const STOP_HOLD_MS = 900;
+$('d-stop').style.setProperty('--hold-ms', STOP_HOLD_MS + 'ms');  // samma tid för ringen i CSS
 let stopTimer = null;
 function cancelStopHold() {
   clearTimeout(stopTimer);
@@ -1953,12 +2247,20 @@ $('d-stop').addEventListener('contextmenu', e => e.preventDefault());
 $('d-stop').addEventListener('click', e => { if (e.detail === 0) endDrive(); });
 window.addEventListener('resize', () => {
   if (!$('overview').hidden && plan) { drawOverview($('ov-map'), plan.route, plan.targets, plan.curves); renderOverviewEnvelope(); }
+  else if (!$('overview').hidden && ovPre) drawOverview($('ov-map'), ovPre, []);
+  else if (!$('summary').hidden && sumMap && !$('sum-map').hidden) drawOverview($('sum-map'), sumMap.route, [], null, sumMap.marks);
 });
 // Instruktionen får det som blir över när modulerna fått sitt
 if ('ResizeObserver' in window) new ResizeObserver(() => sizeInstr()).observe($('d-instr'));
 
 // ---------- Sammanfattning ----------
-/** Kort sammanfattning efter körningen. Detaljerna finns i den exporterade loggen. */
+/**
+ * Sammanfattning efter körningen med återkoppling (UI-28): rutorna, en minikarta
+ * med släpp-punkterna, vad appen lärde sig, jämförelse med förra körningen till
+ * samma mål och en rad per signal (js/summary.js). Resten finns i den exporterade loggen.
+ */
+let sumMap = null; // {route, marks}: minikartan, ritas om vid resize
+let sumBack = null; // UI-49: målet för "Kör tillbaka" (startpunkten), eller null
 function showSummary(st, arrived = false, logId = null) {
   const secs = st.endT != null && st.startT != null ? st.endT - st.startT : null;
   const mins = secs != null ? Math.max(0, Math.round(secs / 60)) : null;
@@ -1970,6 +2272,11 @@ function showSummary(st, arrived = false, logId = null) {
   ];
   if (st.signals) rows.push([`${st.followed} av ${st.signals}`, 'släpp-signaler följda']);
   else rows.push(['0', 'släpp-signaler']);
+  // Sena signaler räknas som i listan (följd efter en sen signal), så att rutan och listan stämmer
+  const sigs = signalRows(drive.signalLog);
+  const lateN = drive.signalLog ? sigs.filter(r => r.outcome === 'late').length : st.late;
+  if (lateN > 0) rows.push([String(lateN), lateN === 1 ? 'sen signal' : 'sena signaler']);
+  if (st.brakeWarnings > 0) rows.push([String(st.brakeWarnings), 'bromsvarningar']);
   if (drive.obdUsed) {
     const o = obdSummary();
     if (o.fuelSavedL != null && o.fuelSavedL > 0) rows.push([`${Math.round(o.fuelSavedL * 1000)} ml`, 'bränsle sparat genom att rulla (uppskattat)']);
@@ -1980,12 +2287,47 @@ function showSummary(st, arrived = false, logId = null) {
   $('sum-share').hidden = !logId || !store.askShare;
   $('sum-share-btns').hidden = false;
   $('sum-share-done').hidden = true;
-  stack.length = 0;
-  stack.push('home');
+  // Återkopplingen per signal
+  $('sum-signals').hidden = !sigs.length;
+  $('sum-signal-list').innerHTML = sigs.map(r =>
+    `<li class="sig-row ${r.outcome}"><span class="sig-dot" aria-hidden="true"></span>` +
+    `<span class="sig-what">${esc(r.what)}</span><span class="sig-rt">${esc(r.reaction)}</span>` +
+    `<span class="sig-out">${esc(r.text)}</span></li>`).join('');
+  const lt = learnText(drive.coastUsed ?? 0, !!plan?.sim);
+  $('sum-learn').hidden = !lt;
+  $('sum-learn').textContent = lt || '';
+  // Jämförelse med förra körningen till samma mål (inte fri körning, simulering
+  // eller "Tillbaka till start", vars namn är detsamma för alla startpunkter)
+  const destName = plan?.free || plan?.dest?.back ? null : drive.log?.meta?.dest?.name;
+  const prev = findPrevious(logStore.list(), destName, logId);
+  const ct = compareText(st, prev ? logStore.load(prev.id)?.stats ?? null : null);
+  $('sum-compare').hidden = !ct;
+  $('sum-compare').textContent = ct || '';
+  const showMap = !!plan?.route && !free && sigs.length > 0;
+  $('sum-map').hidden = !showMap;
+  $('sum-map-key').hidden = !showMap;
+  // UI-49: "Kör tillbaka" när körningen hade en rutt och startpunkten är känd
+  const lo = drive.lastObs;
+  sumBack = backTarget(plan, lo ? { lat: lo.lat, lon: lo.lon } : null);
+  $('sum-back').hidden = !sumBack;
+  resetTo('home');
   show('summary');
+  // Kartan ritas när canvasen syns och har fått sin storlek
+  if (showMap) {
+    const m = sumMap = { route: plan.route, marks: sigs.map(r => ({ s: r.s, outcome: r.outcome })) };
+    requestAnimationFrame(() => drawOverview($('sum-map'), m.route, [], null, m.marks));
+  } else sumMap = null;
 }
 
-$('sum-done').addEventListener('click', () => { stack.length = 0; show('home'); });
+$('sum-done').addEventListener('click', () => resetTo('home'));
+// UI-49: planera rutten från nuvarande position till startpunkten och öppna översikten
+$('sum-back').addEventListener('click', () => {
+  const d = sumBack;
+  if (!d) return;
+  sumBack = null;
+  resetTo('home');
+  planRoute(d);
+});
 
 // Frivillig delning av körningen som just slutade. Kortet förklarar vad som
 // skickas, så knappen räcker som svar och ingen extra fråga visas.
@@ -2004,34 +2346,59 @@ for (const [id, gps] of [['sum-send-gps', true], ['sum-send-nogps', false]]) {
 $('sum-share-never').addEventListener('click', () => {
   store.askShare = false;
   $('sum-share').hidden = true;
-  toast('Appen frågar inte längre. Det går att ändra under Inställningar → Integritet.', false, 6000);
+  toast('Appen frågar inte längre. Det går att ändra under Inställningar → Integritet och körningar.', false, 6000);
 });
 
 // ---------- Inställningar ----------
+// Huvudsidan är en kort lista; varje rad öppnar en egen skärm (UI-29).
 function enterSettings() {
   renderInstall();
   $('set-share-link').hidden = true;
-  renderCoastShow();
-  renderObdCard();
+  renderThemeSettings();
+  const p = profile(), s = store.settings;
+  $('set-vehicle-text').textContent = vehicleSummary(p.vehicle, VEHICLE_NAMES);
+  $('set-view-text').textContent = describeView(p.view);
+  $('set-sound-text').textContent = soundSummary(s);
+  $('set-style-text').textContent = styleSummary(s);
+  renderObdRow();
+  $('set-priv-text').textContent = `Fråga efter körningen: ${store.askShare ? 'på' : 'av'} · ID ${store.anonId || '–'}`;
+}
+/** OBD-radens status på huvudsidan. */
+function renderObdRow() {
+  const el = $('set-obd-text');
+  if (el) el.textContent = obdStatusSummary({ saved: store.obd, state: obdLink.state, name: obdLink.device?.name });
+}
+function enterSetSound() { $('set-voice').checked = store.settings.voice; }
+function enterSetStyle() {
   const s = store.settings;
   bindRange('set-margin', 'marginS', v => `${v.toFixed(1).replace('.', ',')} s`, s);
   bindGForce(s, 'set-alat', 'aLat');
   bindRange('set-giveway', 'giveWayKmh', v => `${v} km/h`, s);
   bindRange('set-rb', 'roundaboutKmh', v => `${v} km/h`, s);
-  $('set-voice').checked = s.voice;
+  $('set-style-reset').disabled = isStyleDefault(s);
+}
+function enterSetAdv() {
+  renderCoastShow();
   const p = profile();
-  renderVehicleSettings();
-  renderThemeSettings();
-  $('set-view-text').textContent = describeView(p.view);
-  $('set-priv-text').textContent = `Fråga efter körningen: ${store.askShare ? 'på' : 'av'} · ID ${store.anonId || '–'}`;
   $('set-coast-title').textContent = isTruck(p) ? 'Lastbilens rullning' : p.vehicle.kind === 'ovriga' ? 'Fordonets rullning' : 'Bilens rullning';
 }
-$('set-view').addEventListener('click', () => openCustomize(profile()));
+$('set-go-vehicle').addEventListener('click', () => show('settings-vehicle'));
+$('set-go-sound').addEventListener('click', () => show('settings-sound'));
+$('set-go-style').addEventListener('click', () => show('settings-style'));
+$('set-go-obd').addEventListener('click', () => show('settings-obd'));
+$('set-go-adv').addEventListener('click', () => show('settings-adv'));
+$('set-view').addEventListener('click', () => show('customize'));
 $('set-privacy').addEventListener('click', () => show('privacy'));
+$('set-style-reset').addEventListener('click', () => {
+  const prev = store.settings;
+  store.settings = resetStyle(prev);
+  enterSetStyle();
+  toast('Körstilen är återställd.', false, 5000, { label: 'Ångra', onClick: () => { store.settings = prev; enterSetStyle(); } });
+});
 /** Komfort i kurvor visas i g men sparas som m/s². */
 function bindGForce(s, id, key) {
   const input = $(id), out = $(id + '-out');
-  const label = g => `${g.toFixed(2).replace('.', ',')} g · ${g < 0.2 ? 'mjukt' : g <= 0.28 ? 'lagom' : 'sportigt'}`;
+  const label = g => `${g.toFixed(2).replace('.', ',')} g · ${curveWord(g)}`;
   const g0 = s[key] / 9.81;
   input.value = g0.toFixed(2);
   out.textContent = label(g0);
@@ -2039,6 +2406,7 @@ function bindGForce(s, id, key) {
     const g = Number(input.value);
     out.textContent = label(g);
     store.settings = { ...store.settings, [key]: Math.round(g * 9.81 * 100) / 100 };
+    $('set-style-reset').disabled = false;
   };
 }
 
@@ -2050,6 +2418,7 @@ function bindRange(id, key, fmt, s) {
     const v = Number(input.value);
     out.textContent = fmt(v);
     store.settings = { ...store.settings, [key]: v };
+    $('set-style-reset').disabled = false;
   };
 }
 $('set-voice').addEventListener('change', e => { store.settings = { ...store.settings, voice: e.target.checked }; });
@@ -2141,10 +2510,10 @@ async function shareLog(log) {
 const SEND_CONFIRM = {
   gps: 'Skicka hela körloggen till utvecklaren, med GPS-spåret?\n\n'
     + 'Med följer var du har kört (även start och resmål), tider, fart, sensordata och OBD-värden.\n\n'
-    + 'Loggen används bara för att kalibrera appen. Du kan ta bort allt du skickat under Inställningar → Integritet.',
+    + 'Loggen används bara för att kalibrera appen. Du kan ta bort allt du skickat under Inställningar → Integritet och körningar.',
   nogps: 'Skicka körloggen till utvecklaren, utan position?\n\n'
     + 'Koordinater, färdriktning, resmål, vägnamn och kartdata tas bort. Fart, höjd, tider, sensordata och OBD-värden följer med.\n\n'
-    + 'Loggen används bara för att kalibrera appen. Du kan ta bort allt du skickat under Inställningar → Integritet.',
+    + 'Loggen används bara för att kalibrera appen. Du kan ta bort allt du skickat under Inställningar → Integritet och körningar.',
 };
 
 /** Skickar en logg med rådata till utvecklaren, efter en fråga om ask. Returnerar true när den är skickad. */
@@ -2226,16 +2595,22 @@ $('set-coast-reset').addEventListener('click', e => {
   renderCoastShow();
   toast('De inlärda rullningarna är borttagna. Rullprovet gäller.');
 });
-$('set-test-sound').addEventListener('click', () => {
+document.querySelectorAll('[data-test-sound]').forEach(b => b.addEventListener('click', () => {
   unlockAudio();
   sounds.release();
   if (store.settings.voice) setTimeout(() => speak('Släpp gasen, rulla mot ljuset'), 550);
-});
+}));
 $('set-safety').addEventListener('click', () => show('welcome'));
-$('set-reset').addEventListener('click', () => {
-  if (!confirm('Radera nyckel, kalibrering, favoriter och inställningar från telefonen?')) return;
-  try { Object.keys(localStorage).filter(k => k.startsWith('bromsfri.')).forEach(k => localStorage.removeItem(k)); } catch { /* blockerad lagring */ }
-  store.settings = { ...DEFAULT_SETTINGS };
+$('set-reset').addEventListener('click', async () => {
+  const s = readShared(store.shared);
+  let keepShared = s.ids.length > 0;
+  if (keepShared && confirm('Du har skickat körloggar till utvecklaren. Vill du ta bort dem från servern först? (Avbryt = behåll dem på servern; nycklarna för att ta bort dem senare sparas kvar i telefonen.)')) {
+    try { await deleteShared(store.shared); store.shared = null; keepShared = false; }
+    catch (e) { toast(e.message || 'Det gick inte att ta bort från servern. Inget är raderat.', true, 6000); return; }
+  }
+  if (!confirm(WIPE_QUESTION + (keepShared ? ' Nycklarna för det du har delat sparas, så att du kan ta bort det under Inställningar → Integritet och körningar.' : ''))) return;
+  try { keysToWipe(Object.keys(localStorage), { keepShared }).forEach(k => localStorage.removeItem(k)); } catch { /* blockerad lagring */ }
+  await deleteRawDb();
   location.reload();
 });
 
@@ -2288,7 +2663,7 @@ function fuelNow(prev, s, dt) {
 
 function onObdSample(s) {
   obd.last = s;
-  if (!$('settings').hidden) renderObdLive();
+  if (!$('settings-obd').hidden) renderObdLive();
   if (!drive.engine) return;
   drive.obdUsed = true;
   drive.raw?.addObd(s);
@@ -2470,7 +2845,10 @@ function renderObdDrive() {
   const arc = $('d-pedalarc');
   arc.toggleAttribute('hidden', !live || mode === 'av');
   const row = $('d-obdrow');
+  const wasHidden = row.hidden;
   row.hidden = !on;
+  // UI-30: rubrikraden (namn, ⇄, ×) följer ramens synlighet i redigeringsläget
+  if (drive.editing && wasHidden !== row.hidden) renderEditUi();
   row.classList.toggle('all', mode === 'allt');
   if (live) {
     arc.classList.toggle('released', !!s.released);
@@ -2514,7 +2892,12 @@ function renderObdDrive() {
   const b = drive.badge;
   const badge = $('d-badge');
   badge.hidden = !b || Date.now() > b.until;
-  if (b && !badge.hidden) { badge.textContent = b.text; badge.className = 'ring-badge' + (b.late ? ' late' : ''); }
+  if (b && !badge.hidden) { badge.textContent = b.text; badge.className = 'ring-badge' + (b.late ? ' late' : '') + (b.muted ? ' muted' : ''); }
+  // UI-18: utanför ringen visas samma kvitto under instruktionen, i alla andra visningar
+  const rc = $('d-receipt');
+  const showRc = !badge.hidden && !(instrPart(drive.view?.instr).size === 'stor' && drive.bigLayout !== 'block');
+  rc.hidden = !showRc;
+  if (showRc) { rc.textContent = b.text; rc.className = 'cue-receipt' + (b.late ? ' late' : '') + (b.muted ? ' muted' : ''); }
 }
 
 const PROTOCOLS = {
@@ -2524,8 +2907,9 @@ const PROTOCOLS = {
 const protocolName = p => (p ? PROTOCOLS[p.replace(/^A(?=.)/, '').toUpperCase()] || p : '–');
 const PEDAL_NAME = { 0x5a: 'gaspedal (relativ)', 0x49: 'gaspedal', 0x45: 'gasspjäll (relativt)', 0x11: 'gasspjäll' };
 
-/** OBD-kortet under Inställningar. */
+/** OBD-kortet under Inställningar → OBD-dosa (och statusraden på huvudsidan). */
 function renderObdCard() {
+  renderObdRow();
   if (!$('obd-card')) return;
   const saved = store.obd;
   const st = obdLink.state;
@@ -2691,8 +3075,12 @@ function vehicleArt(kind, cls = '') {
 
 /** Temat på hela appen: valt, eller telefonens läge med "Matcha system". */
 const darkMq = matchMedia('(prefers-color-scheme: dark)');
+/** Testkrok för skärmbilder (se README, "Skärmbilder och testkrok"). */
+const demoHook = parseDemoParams(location.search);
 function applyTheme() {
-  const t = resolveTheme(store.theme, darkMq.matches);
+  // Testkrokens tema gäller bara i minnet och sparas aldrig
+  const hookTema = demoHook?.theme && (demoHook.theme === 'dark' ? 'morkt' : 'ljust');
+  const t = resolveTheme(hookTema || store.theme, darkMq.matches);
   if (document.documentElement.dataset.theme !== t) {
     document.documentElement.dataset.theme = t;
     document.querySelector('meta[name="theme-color"]').content = t === 'dark' ? '#241C14' : '#F4EDE1';
@@ -2714,20 +3102,13 @@ function applyDriveView(p) {
   $('drive').classList.toggle('small-speed', v.fart === 'liten');
   $('d-truck').hidden = !drive.truck;
   $('d-truck').textContent = truckChip(p);
-  $('d-ringwrap').hidden = v.instr !== 'ring';
-  $('d-block').hidden = v.instr !== 'block';
-  $('d-tl').hidden = v.instr !== 'tidslinje';
-  $('d-mapwrap').hidden = v.instr !== 'karta';
-  $('d-cvwrap').hidden = !SLAPP_KINDS.includes(v.instr);
-  $('d-next').hidden = v.nasta !== 'nasta';
-  $('d-list').hidden = v.nasta !== 'lista';
-  $('d-gradewrap').hidden = v.hojd !== 'pa';
-  const mini = v.minikarta === 'pa' && v.instr !== 'karta';
-  $('d-miniwrap').hidden = !mini;
-  (v.instr === 'karta' ? $('d-mapwrap') : $('d-miniwrap')).prepend($('d-map'));
-  drive.showMap = v.instr === 'karta' || mini;
-  $('d-curvewrap').hidden = v.matdata !== 'fartkurva';
-  $('d-gmod').hidden = v.matdata !== 'gplatta';
+  // Delarna läses ur registret (js/drive/parts.js); d-obdrow sköts av renderObdDrive
+  for (const [id, on] of Object.entries(partVisibility(v))) $(id).hidden = !on;
+  const part = instrPart(v.instr);
+  $('drive').classList.toggle('ring-focus', !!drive.focus && part.size === 'stor' && drive.bigLayout !== 'block');
+  const mini = miniMapOn(v);
+  (part.hostsMap ? $('d-mapwrap') : $('d-miniwrap')).prepend($('d-map'));
+  drive.showMap = !!part.hostsMap || mini;
   drive.gfieldKey = null;
   drive.instrH = null;
   $('d-dest').textContent = plan?.free ? 'Körning utan rutt' : (plan?.dest?.name || '');
@@ -2737,7 +3118,8 @@ function applyDriveView(p) {
 
 /** Prickarna under instruktionen: vilken av visningarna som visas. */
 function renderInstrDots(cur) {
-  const list = VIEW_OPTIONS.instr;
+  // UI-23: bara visningarna i svepet; är en annan vald (från Anpassa) lyser ingen prick
+  const list = SWIPE_INSTR;
   if ($('d-dots').children.length !== list.length) $('d-dots').innerHTML = '<i></i>'.repeat(list.length);
   $('d-dots').querySelectorAll('i').forEach((el, i) => el.classList.toggle('on', list[i] === cur));
   const next = VIEW_LABELS.instr[nextInstr(cur, 1)];
@@ -2745,12 +3127,14 @@ function renderInstrDots(cur) {
 }
 
 /**
- * Byter instruktion (Ring, Block, Tidslinje, Karta) mitt i körningen.
+ * Byter instruktion mitt i körningen, runt om bland Ring, Släppljus och Karta
+ * (SWIPE_INSTR, UI-23); övriga visningar väljs under Anpassa.
  * Valet sparas i fordonets körvy, så att nästa körning börjar med det.
  * Under förhandsvisningen ändras bara det som förhandsvisas.
  */
 function switchInstr(dir) {
   if ($('drive').hidden) return;
+  if (drive.locks?.swipe && !drive.preview) { toast('Stanna för att ändra körvyn', false, 2000); return; }
   const instr = nextInstr(drive.view?.instr || profile().view.instr, dir);
   updateView(v => ({ ...v, instr }), { instr });
   const box = $('d-instr');
@@ -2772,7 +3156,8 @@ function updateView(fn, logData = null) {
   const p = normalizeProfile({ ...cur, view });
   if (drive.preview) {
     drive.previewProfile = p;
-    if (edit) edit.view = { ...p.view };
+    // Startad från Körvyn: ändringen sparas direkt, som där
+    if (edit) { edit.view = { ...p.view }; saveEditView(); }
   } else {
     saveProfile(p);
     if (drive.engine) drive.log?.event(drive.lastObs?.t ?? Date.now() / 1000, 'view', logData || { view: p.view });
@@ -2788,11 +3173,7 @@ function updateView(fn, logData = null) {
 // ---------- Redigera körvyn (pennan) ----------
 // Varje del får knappar för att byta och ta bort, rutorna kan bytas,
 // tas bort och läggas till, och under delarna listas det som går att lägga till.
-const EDIT_TARGETS = [
-  ['d-instr', 'instr'], ['d-next', 'nasta'], ['d-list', 'nasta'], ['d-gradewrap', 'hojd'],
-  ['d-obdrow', 'bilvarden'], ['d-miniwrap', 'minikarta'], ['d-curvewrap', 'matdata'], ['d-gmod', 'matdata'],
-];
-const PART_NAMES = { instr: 'instruktionen', nasta: 'nästa mål', hojd: 'höjdprofilen', bilvarden: 'värdena', minikarta: 'kartan', matdata: 'mätdatan' };
+// Delarna och deras namn står i registret (EDIT_TARGETS, partName i js/drive/parts.js).
 
 function setEditing(on) {
   drive.editing = !!on;
@@ -2801,15 +3182,16 @@ function setEditing(on) {
   b.setAttribute('aria-pressed', String(drive.editing));
   b.setAttribute('aria-label', drive.editing ? 'Klar med körvyn' : 'Redigera körvyn');
   if (!drive.editing) closeFieldSheet();
-  renderEditUi();
+  // Värden (#d-obdrow) visas först av renderObdDrive; rubrikraden ska följa ramens synlighet.
   renderObdDrive();
+  renderEditUi();
   requestAnimationFrame(() => {
     sizeInstr();
     if (drive.lastView) renderDrive(drive.lastView);
   });
 }
 
-/** Knapparna på delarna och listan Lägg till, efter körvyn som visas. */
+/** UI-30: rubrikraden i varje dels ram (namn, Byt, ×) och panelen Delar, efter körvyn som visas. */
 function renderEditUi() {
   document.querySelectorAll('#drive .ed-tools').forEach(el => el.remove());
   const v = drive.view;
@@ -2818,21 +3200,41 @@ function renderEditUi() {
   for (const [id, key] of EDIT_TARGETS) {
     const el = $(id);
     if (el.hidden) continue;
-    const swap = VIEW_OPTIONS[key].filter(o => o !== 'av').length > 1;
-    const name = PART_NAMES[key];
+    const swap = partOptions(key).length > 1;
+    const name = partName(key);
     const tools = document.createElement('div');
     tools.className = 'ed-tools';
-    tools.innerHTML = (swap ? `<button type="button" data-swap="${key}" aria-label="Byt ${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg></button>` : '')
+    tools.innerHTML = `<span class="ed-name">${esc(VIEW_LABELS[key]?.title || name)}</span>`
+      + (swap ? `<button type="button" data-part="${key}" aria-label="Byt ${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg></button>` : '')
       + (key !== 'instr' ? `<button type="button" data-remove="${key}" aria-label="Ta bort ${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>` : '');
     el.appendChild(tools);
   }
-  const parts = addableParts(v);
-  $('d-edchips').innerHTML = parts.length
-    ? parts.map(p => `<button type="button" class="pill" data-add="${p.key}" data-val="${p.value}">+ ${esc(p.label)}</button>`).join('')
-    : '<span class="ed-none">Allt är redan med.</span>';
+  $('d-edchips').innerHTML = editRows(v).map(r => {
+    if (r.toggle) {
+      return `<label class="ed-row"><span>${esc(r.title)}</span>`
+        + (r.disabled ? `<b>${esc(r.label)}</b>` : `<input type="checkbox" role="switch" data-toggle="${r.key}"${r.on ? ' checked' : ''}>`)
+        + '</label>';
+    }
+    return `<button type="button" class="ed-row" data-part="${r.key}"><span>${esc(r.title)}</span><b>${esc(r.label)}</b><span aria-hidden="true">›</span></button>`;
+  }).join('');
 }
 
-$('d-edit').addEventListener('click', () => setEditing(!drive.editing));
+/** UI-04: dölj penna och helskärm i fart och stäng pennläget om bilen börjar rulla. */
+function updateDriveLocks(vKmh) {
+  drive.locks = driveLocks(vKmh, { preview: !!drive.preview, prev: drive.locks });
+  $('drive').classList.toggle('moving', drive.locks.edit);
+  if (drive.locks.edit && drive.editing) { setEditing(false); toast('Stanna för att ändra körvyn', false, 2500); }
+}
+/** Låsningen följer inte med till nästa körning eller förhandsvisning. */
+function resetDriveLocks() {
+  drive.locks = null;
+  $('drive').classList.remove('moving');
+}
+
+$('d-edit').addEventListener('click', () => {
+  if (drive.locks?.edit && !drive.editing && !drive.preview) { toast('Stanna för att ändra körvyn'); return; }
+  setEditing(!drive.editing);
+});
 
 /**
  * Helskärm: bara farten och instruktionen syns (övriga delar döljs, men
@@ -2841,6 +3243,7 @@ $('d-edit').addEventListener('click', () => setEditing(!drive.editing));
 function setFocus(on) {
   drive.focus = !!on;
   $('drive').classList.toggle('focus', drive.focus);
+  $('drive').classList.toggle('ring-focus', drive.focus && (drive.view?.instr || 'ring') === 'ring');
   $('d-full').setAttribute('aria-pressed', String(drive.focus));
   $('d-full').setAttribute('aria-label', drive.focus ? 'Lämna helskärm' : 'Helskärm');
   const el = document.documentElement;
@@ -2854,6 +3257,7 @@ function setFocus(on) {
   });
 }
 $('d-full').addEventListener('click', () => {
+  if (!drive.focus && drive.locks?.edit && !drive.preview) { toast('Stanna för att ändra körvyn'); return; }
   if (drive.editing) setEditing(false);
   setFocus(!drive.focus);
 });
@@ -2864,20 +3268,57 @@ $('drive').addEventListener('click', e => {
   if (!drive.editing) return;
   // Farten: ett tryck byter mellan stor och liten
   if (e.target.closest('.speed-now')) { updateView(v => swapPart(v, 'fart')); return; }
-  const t = e.target.closest('[data-swap], [data-remove], [data-add], [data-slot]');
+  const t = e.target.closest('[data-part], [data-remove], [data-slot]');
   if (!t) return;
   e.stopPropagation();
-  if (t.dataset.swap === 'instr') switchInstr(1);
-  else if (t.dataset.swap) updateView(v => swapPart(v, t.dataset.swap));
-  else if (t.dataset.remove) updateView(v => removePart(v, t.dataset.remove));
-  else if (t.dataset.add) updateView(v => addPart(v, t.dataset.add, t.dataset.val));
-  else if (t.dataset.slot != null) openFieldSheet(t.dataset.slot === 'add' ? 'add' : Number(t.dataset.slot));
+  if (t.dataset.part) openPartSheet(t.dataset.part);
+  else if (t.dataset.remove) {
+    // × tar bort delen; Ångra lägger tillbaka samma val om pennläget är kvar
+    const key = t.dataset.remove, prev = drive.view?.[key];
+    updateView(v => removePart(v, key));
+    toast(`${VIEW_LABELS[key]?.title || partName(key)} är borttagen.`, false, 6000, { label: 'Ångra', onClick: () => {
+      if ($('drive').hidden || !drive.editing) return;
+      updateView(v => addPart(v, key, prev));
+    } });
+  } else if (t.dataset.slot != null) openFieldSheet(t.dataset.slot === 'add' ? 'add' : Number(t.dataset.slot));
 });
+
+// Brytarna i panelen Delar (Höjdprofil, Liten karta)
+$('d-edchips').addEventListener('change', e => {
+  const key = e.target.dataset?.toggle;
+  if (!key) return;
+  updateView(v => ({ ...v, [key]: e.target.checked ? partOptions(key)[0] : 'av' }));
+});
+
+/** UI-30: väljaren för en del. Instruktionen väljs i en karusell med miniatyrer, Av står sist. */
+function openPartSheet(key) {
+  const v = drive.view;
+  if (!v || !VIEW_OPTIONS[key]) return;
+  const sheet = $('d-edsheet');
+  sheet.dataset.part = key;
+  delete sheet.dataset.slot;
+  $('d-edsheet-t').textContent = VIEW_LABELS[key].title;
+  const box = $('d-edfields');
+  box.classList.toggle('carousel', key === 'instr');
+  box.innerHTML = partOptions(key).map(o => (key === 'instr'
+    ? `<button type="button" class="ed-card" role="radio" aria-checked="${o === v.instr}" data-opt="${o}">`
+      + `<span class="prof-thumb" data-thumb="${o}" aria-hidden="true"></span>`
+      + `<b>${esc(VIEW_LABELS.instr[o])}</b><small>${esc(INSTR_HINTS[o])}</small></button>`
+    : `<button type="button" class="pill" role="radio" aria-checked="${o === v[key]}" data-opt="${o}">${esc(VIEW_LABELS[key][o])}</button>`)).join('');
+  box.querySelectorAll('[data-thumb]').forEach(el => renderThumb(el, { ...v, instr: el.dataset.thumb }));
+  $('d-edsheet-rm').hidden = true;
+  sheet.hidden = false;
+  const cur = box.querySelector('[aria-checked="true"]');
+  cur?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  cur?.focus({ preventScroll: true });
+}
 
 /** Väljaren för en ruta: vilket fält den visar (slot = index eller 'add'). */
 function openFieldSheet(slot) {
   const falt = normalizeFields(drive.view?.falt);
   const cur = slot === 'add' ? null : falt[slot];
+  delete $('d-edsheet').dataset.part;
+  $('d-edfields').classList.remove('carousel');
   $('d-edsheet').dataset.slot = String(slot);
   $('d-edsheet-t').textContent = slot === 'add' ? 'Lägg till ruta' : `Byt ${FIELDS[cur].label.toLowerCase()} mot`;
   $('d-edfields').innerHTML = FIELD_IDS
@@ -2889,6 +3330,15 @@ function openFieldSheet(slot) {
 }
 function closeFieldSheet() { $('d-edsheet').hidden = true; }
 $('d-edfields').addEventListener('click', e => {
+  const o = e.target.closest('[data-opt]');
+  if (o) {
+    e.stopPropagation();
+    const part = $('d-edsheet').dataset.part, opt = o.dataset.opt;
+    closeFieldSheet();
+    if (part === 'instr') updateView(v => (v.instr === opt ? v : { ...v, instr: opt }), { instr: opt });
+    else if (part) updateView(v => (v[part] === opt ? v : { ...v, [part]: opt }));
+    return;
+  }
   const b = e.target.closest('[data-field]');
   if (!b) return;
   e.stopPropagation();
@@ -2930,19 +3380,19 @@ document.addEventListener('keydown', e => {
 /** Liten skiss av körvyn i appens tema. */
 function renderThumb(el, view) {
   el.classList.toggle('dark', document.documentElement.dataset.theme === 'dark');
-  const main = { ring: 't-ring', block: 't-block', tidslinje: 't-tl', karta: 't-map' }[view.instr];
-  const mods = [view.nasta !== 'av', view.hojd === 'pa', view.bilvarden !== 'av', view.minikarta === 'pa' && view.instr !== 'karta', view.matdata !== 'av'].filter(Boolean).length;
+  const main = instrPart(view.instr).thumb;
+  const mods = thumbMods(view);
   el.innerHTML = `<i class="t-top"></i><i class="t-main"><i class="${main}"></i></i>${'<i class="t-mod"></i>'.repeat(mods)}<i class="t-foot"></i>`;
 }
 
-/** Hem: valt fordon som en liten bild; ett tryck öppnar Inställningar. */
+/** Hem: valt fordon som en liten bild; ett tryck öppnar Inställningar → Fordon. */
 function renderHomeVehicle() {
   const p = profile();
   const name = VEHICLE_NAMES[p.vehicle.kind];
   $('home-veh').innerHTML = `${vehicleArt(p.vehicle.kind)}<span>${esc(name)}</span>`;
-  $('home-veh').setAttribute('aria-label', `Fordon: ${name}. Byt under Inställningar.`);
+  $('home-veh').setAttribute('aria-label', `Fordon: ${name}. Tryck för att byta.`);
 }
-$('home-veh').addEventListener('click', () => show('settings'));
+$('home-veh').addEventListener('click', () => show('settings-vehicle'));
 
 /** Inställningar: fordonet byts med ett tryck. Lastbilen har vikt, släp och högsta fart. */
 function renderVehicleSettings() {
@@ -2965,7 +3415,7 @@ $('set-vehicle').addEventListener('click', e => {
   const b = e.target.closest('[data-v]');
   if (!b || b.dataset.v === profile().vehicle.kind) return;
   setVehicle(b.dataset.v);
-  enterSettings();
+  renderVehicleSettings();
   $('set-vehicle').querySelector(`[data-v="${b.dataset.v}"]`)?.focus();
 });
 $('set-weight').addEventListener('input', e => {
@@ -2993,14 +3443,16 @@ $('set-theme').addEventListener('click', e => {
 });
 
 // ---------- Körvyn ----------
+// Varje val sparas direkt; edit är kopian som förhandsvisningen utgår från.
 let edit = null;
-function openCustomize(p) {
-  edit = normalizeProfile(JSON.parse(JSON.stringify(p)));
-  show('customize');
-}
 function enterCustomize() {
-  if (!edit) edit = normalizeProfile(profile());
+  edit = normalizeProfile(JSON.parse(JSON.stringify(profile())));
   renderCustomize();
+}
+/** Spara bara körvyn: fordonets värden kan ha ändrats under Inställningar. */
+function saveEditView() {
+  if (!edit) return;
+  saveProfile({ ...profile(), view: { ...edit.view } });
 }
 
 /** Grupp med valbara piller (radioknappar). */
@@ -3019,46 +3471,48 @@ function pillGroup(box, options, current, onPick, rerender = renderCustomize) {
   }
 }
 
-const VIEW_ORDER = ['instr', 'fart', 'nasta', 'hojd', 'bilvarden', 'minikarta', 'matdata'];
+/** Körvyn: miniatyr och sammanfattning; delarna väljs i pennläget (UI-30). */
 function renderCustomize() {
   const p = edit;
   renderThumb($('cu-thumb'), p.view);
   $('cu-vehicle').textContent = describeVehicle(p);
   $('cu-parts').textContent = describeView(p.view);
-  const box = $('cu-view');
-  box.innerHTML = '';
-  for (const key of VIEW_ORDER) {
-    const fs = document.createElement('fieldset');
-    fs.className = 'opt';
-    fs.innerHTML = `<legend>${esc(VIEW_LABELS[key].title)}</legend><div class="pills"></div>`;
-    pillGroup(fs.querySelector('.pills'), VIEW_OPTIONS[key].map(o => [o, VIEW_LABELS[key][o]]), p.view[key], val => { p.view[key] = val; });
-    box.appendChild(fs);
-  }
 }
 $('cu-reset').addEventListener('click', () => {
   const base = DEFAULT_PROFILES.find(x => x.id === edit.vehicle.kind) || DEFAULT_PROFILES[0];
+  const prev = { ...edit.view };
+  const std = normalizeProfile({ ...edit, view: { ...base.view } }).view;
+  if (JSON.stringify(std) === JSON.stringify(normalizeProfile(edit).view)) { toast('Körvyn är redan standard.'); return; }
   edit.view = { ...base.view };
+  saveEditView();
   renderCustomize();
-  toast('Körvyn är återställd. Tryck Spara körvyn för att behålla den.');
+  // Ångra bara om föraren är kvar på Körvyn för samma fordon: annars skulle
+  // den gamla vyn skrivas in i ett annat fordons profil.
+  const id = profile().id;
+  toast('Körvyn är återställd.', false, 6000, {
+    label: 'Ångra',
+    onClick: () => {
+      if (!edit || $('customize').hidden || profile().id !== id) return;
+      edit.view = prev; saveEditView(); renderCustomize();
+    },
+  });
 });
-$('cu-save').addEventListener('click', () => {
-  // Bara körvyn sparas: fordonets värden kan ha ändrats under Inställningar under tiden
-  saveProfile({ ...profile(), view: { ...edit.view } });
-  edit = null;
-  toast('Körvyn är sparad.');
-  back();
-});
-$('cu-preview').addEventListener('click', () => previewDrive(normalizeProfile(edit)));
+// Redigera körvyn: förhandsvisningen öppnas direkt i pennläget; varje ändring sparas (updateView)
+$('cu-preview').addEventListener('click', () => { previewDrive(normalizeProfile(edit)); if (drive.preview) setEditing(true); });
 
 // ---------- Förhandsvisning av körvyn ----------
 // Körvyn med profilens delar på en testväg, utan GPS. Riktig rendering, så
 // att det man ser är det man får.
 let previewSaved = null;
-function previewDrive(p) {
+function previewDrive(p, mode = 'approach') {
   if (drive.engine) return;
   previewSaved = { plan };
   drive.preview = true;
   drive.previewProfile = p;
+  resetDriveLocks();
+  $('d-preview').textContent = 'Förhandsvisning på testväg · ✕ stänger';
+  $('d-preview').classList.remove('sim-badge');
+  $('d-preview').removeAttribute('aria-label');
   const d = demoData();
   plan = { ...planFromElements(buildRoute(d.coords), d.elements, [], null), dest: { name: 'Testväg (förhandsvisning)' }, free: false };
   applyDriveView(p);
@@ -3066,11 +3520,28 @@ function previewDrive(p) {
   show('drive');
   const s = 380, v = Math.min(70, planSettings().maxKmh || 70) / 3.6;
   const target = plan.targets.find(t => t.s > s + 200) || plan.targets[0];
-  const view = {
-    mode: 'approach', s, v, target, next: target, distToNext: target ? target.s - s : null,
+  // Fasta lägen för testkroken (?demo=drive&mode=…); 'release' är "Släpp nu", 'late' "Sent – släpp nu"
+  const base = { s, v, target, next: target, remaining: plan.route.length - s };
+  drive.cue = mode === 'release' || mode === 'late' ? newCue(Date.now(), mode) : null;
+  const view = mode === 'approach' ? {
+    ...base, mode, distToNext: target ? target.s - s : null,
     distToRelease: target ? Math.max(60, Math.round((target.s - s) * 0.45)) : 240, brakeNeeded: false,
-    remaining: plan.route.length - s,
-  };
+  } : mode === 'release' || mode === 'late' || mode === 'coasting' || mode === 'over' ? { ...base, mode: 'coasting', distToTarget: target ? target.s - s : 300 }
+    : mode === 'paused' ? { ...base, mode: 'paused', paused: 'offroute' }
+    : { ...base, mode: 'arrived', s: plan.route.length, v: 0, remaining: 0 };
+  if (mode === 'over') {   // UI-47: 9 km/h över rullkurvan, bågen blir halv
+    // Läget flyttas närmare målet, där farten (kurvan + 9) ligger klart under
+    // hastighetsgränsen, så att bilden bara visar avvikelsen mot rullkurvan.
+    const gd = speedGraphData(view);
+    if (gd?.profile && target) {
+      const lim = gd.limit != null ? gd.limit * 3.6 : 70;
+      let s2 = s;
+      while (s2 < target.s - 50 && profileAt(gd.profile, s2) * 3.6 + 9 > lim - 6) s2 += 10;
+      const pv = profileAt(gd.profile, s2);
+      Object.assign(view, { s: s2, distToTarget: target.s - s2, remaining: plan.route.length - s2 });
+      if (pv != null) { view.v = pv + 9 / 3.6; view.brake = { reason: 'forFort', overKmh: 9 }; }
+    }
+  }
   requestAnimationFrame(() => {
     sizeInstr();
     renderDrive(view);
@@ -3089,9 +3560,13 @@ function endPreview(goBack = true) {
   drive.previewProfile = null;
   plan = previewSaved?.plan ?? null;
   previewSaved = null;
+  drive.cue = null;
+  resetDriveLocks();
   $('d-preview').hidden = true;
   applyTheme();
-  if (goBack) back();
+  if (!goBack) return;
+  if (stack.length > 1) back();
+  else resetTo('home');
 }
 
 // ---------- Integritet ----------
@@ -3176,7 +3651,17 @@ if (!store.safetyAck) {
   }
 }
 
-// Gör det lättare att felsöka i konsolen.
-window.__bromsfri = { store, plan: () => plan, ApiError };
+// Testkroken: körvyn i ett fast läge, bara när välkomst och fordonsval är klara
+if (demoHook && store.safetyAck && store.vehicle) {
+  const p = profile();
+  previewDrive(normalizeProfile(demoHook.instr ? { ...p, view: { ...p.view, instr: demoHook.instr } } : p), demoHook.mode);
+  $('d-preview').hidden = true; // ren bild utan förhandsvisningsbricka
+  plan.dest = { name: 'Testväg' }; // och utan ordet förhandsvisning i sidfoten
+  $('d-dest').textContent = plan.dest.name;
+}
+
+// Gör det lättare att felsöka i konsolen. simStep(n) stegar en simulerad körning n sekunder.
+window.__bromsfri = { store, plan: () => plan, ApiError, show,
+  simStep: (n = 1) => { for (let i = 0; i < n && drive.sim; i++) drive.sim.step(); return drive.lastView?.mode ?? null; } };
 
 

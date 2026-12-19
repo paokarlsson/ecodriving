@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_PROFILES, DEFAULT_VIEW, normalizeProfile, loadProfiles, activeProfile, vehicleSettings,
   capLimits, vehicleModel, coastKeyFor, resolveTheme, describeVehicle, describeView, truckChip,
-  instrSize, upcoming, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS, nextInstr,
+  instrSize, bigLayout, normalizeInstr, upcoming, nextAfter, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS, nextInstr, SWIPE_INSTR, VIEW_OPTIONS,
   normalizeFields, FIELD_IDS, MAX_FIELDS, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
 } from '../js/profiles.js';
 import { DEFAULT_MODEL, coastDistance } from '../js/physics.js';
@@ -13,7 +13,7 @@ test('standardprofiler: en per fordon', () => {
   const list = loadProfiles(null);
   assert.deepEqual(list.map(p => p.id), ['bil', 'lastbil', 'ovriga']);
   assert.deepEqual(list.map(p => p.vehicle.kind), ['bil', 'lastbil', 'ovriga']);
-  assert.equal(list[1].view.instr, 'tidslinje');
+  assert.equal(list[1].view.instr, 'ring');   // UI-48: lastbilen börjar i Stor
   assert.equal(list[1].view.hojd, 'pa');
   assert.equal(list[0].view.tema, undefined);
 });
@@ -28,7 +28,7 @@ test('vehicleProfiles: exakt en profil per fordon', () => {
   const list = vehicleProfiles(saved);
   assert.deepEqual(list.map(p => p.vehicle.kind), ['bil', 'lastbil', 'ovriga']);
   assert.equal(list[1].vehicle.weightT, 60);
-  assert.equal(list[1].view.instr, 'block');
+  assert.equal(list[1].view.instr, 'ring');   // UI-48: Block blir Stor
   assert.equal(list[0].view.instr, 'ring');
 });
 
@@ -42,7 +42,7 @@ test('äldre profiler flyttas till fordon', () => {
   const m = migrateProfiles(old, 'kvall');
   assert.equal(m.vehicle, 'bil');
   assert.deepEqual(m.profiles.map(p => p.id), ['bil', 'lastbil', 'ovriga']);
-  assert.equal(m.profiles[0].view.instr, 'block');      // den valda profilens körvy
+  assert.equal(m.profiles[0].view.instr, 'ring');       // den valda profilens körvy, Block blir Stor (UI-48)
   assert.equal(m.profiles[0].view.bilvarden, 'allt');
   assert.equal(m.profiles[1].vehicle.weightT, 44);
   assert.equal(m.profiles[2].vehicle.kind, 'ovriga');
@@ -126,13 +126,17 @@ test('beskrivningar', () => {
   assert.equal(describeVehicle(truck), 'Lastbil · 38 t · släp · max 80 km/h');
   assert.equal(truckChip(truck), '38 t · släp');
   assert.equal(truckChip(car), '');
-  assert.equal(describeView(car.view), 'Ring · nästa mål');
-  assert.equal(describeView(truck.view), 'Tidslinje · höjdprofil');
+  assert.equal(describeView(car.view), 'Stor · nästa mål');
+  assert.equal(describeView(truck.view), 'Stor · höjdprofil');
   assert.equal(describeVehicle(loadProfiles(null)[2]), 'Övrigt fordon');
 });
 
 test('instruktionen anpassar sig till utrymmet', () => {
-  assert.equal(instrSize('ring', 600).d, 300);
+  assert.equal(instrSize('ring', 600).d, 342);
+  // Inget tak: ringen blir så stor som bredden och höjden tillåter
+  assert.equal(instrSize('ring', 600, { width: 500 }).d, 500);
+  assert.equal(instrSize('ring', 330, { width: 342 }).d, 322);
+  assert.equal(instrSize('ring', 600, { width: 120 }).d, 140);
   assert.equal(instrSize('ring', 220).d, 212);
   assert.equal(instrSize('ring', 170).compact, false);
   // Lite plats kvar: liten ring med texten bredvid
@@ -150,6 +154,16 @@ test('instruktionen anpassar sig till utrymmet', () => {
   assert.equal(instrSize('block', 150).compact, true);
   assert.equal(instrSize('block', 150).num, 36);
   assert.equal(instrSize('block', 84).num, 28);
+});
+
+test('UI-24: ringen i liggande vänsterkolumn blir cirka 340 px', () => {
+  // 844x390: kolumnen ca 386 px bred och ca 358 px hög
+  const sz = instrSize('ring', 358, { width: 386 });
+  assert.equal(sz.compact, false);
+  assert.equal(sz.d, 350);
+  assert.equal(bigLayout(358, { focus: false, width: 386 }), 'ring');
+  // smal liggande (640x360): bredden styr
+  assert.equal(instrSize('ring', 328, { width: 290 }).d, 290);
 });
 
 test('mål framåt och tidslinje', () => {
@@ -196,14 +210,15 @@ test('lastbilens framförhållning: mål 6 km bort syns bara med längre lookahe
   assert.equal(run({ lookahead: 8000, approachDist: 1500 }).target?.id, 0);
 });
 
-test('nextInstr: byter instruktion runt om', () => {
-  assert.equal(nextInstr('ring'), 'block');
-  assert.equal(nextInstr('block', 1), 'tidslinje');
-  assert.equal(nextInstr('karta', 1), 'matare');
-  assert.equal(nextInstr('slappljus', 1), 'ring');
-  assert.equal(nextInstr('ring', -1), 'slappljus');
-  assert.equal(nextInstr('tidslinje', -1), 'block');
-  assert.equal(nextInstr('okänd', 1), 'block');
+test('nextInstr (UI-23): svepet går runt Ring, Släppljus och Karta', () => {
+  assert.equal(nextInstr('ring'), 'slappljus');
+  assert.equal(nextInstr('slappljus'), 'karta');
+  assert.equal(nextInstr('karta'), 'ring');
+  assert.equal(nextInstr('ring', -1), 'karta');
+  assert.equal(nextInstr('tidslinje', 1), 'ring');
+  assert.equal(nextInstr('tidslinje', -1), 'karta');
+  assert.equal(nextInstr('okänd'), 'ring');
+  assert.ok(SWIPE_INSTR.every(i => VIEW_OPTIONS.instr.includes(i)));
 });
 
 test('tidslinjens etiketter: lika mål i rad slås ihop', async () => {
@@ -270,4 +285,87 @@ test('redigera körvyn: byt, lägg till och ta bort rutor', () => {
   assert.deepEqual(empty.falt, ['gas', 'bransle', 'varvtal']);
   // Sparas och läses tillbaka
   assert.deepEqual(normalizeProfile({ view: setField(v, 2, 'kylvatska') }).view.falt, ['gas', 'bransle', 'kylvatska']);
+});
+
+test('nextAfter: Sedan-kortet bara när nästa mål ligger inom ca 1 km (UI-09)', () => {
+  const t0 = { s: 1000, v: 10 }, near = { s: 1800, v: 8 }, far = { s: 2500, v: 8 };
+  const ups = (...ts) => upcoming(ts, 500, { n: 4, within: 5000 });
+  assert.equal(nextAfter(ups(t0, near), t0, 500).target, near);       // 800 m efter det som visas
+  assert.equal(nextAfter(ups(t0, far), t0, 500), null);               // 1500 m: dolt
+  assert.equal(nextAfter(ups(t0), t0, 500), null);                    // inget mål efter
+  assert.equal(nextAfter([], null, 500), null);
+  // Fri väg (shown = null): avståndet räknas från bilen
+  assert.equal(nextAfter(ups(t0), null, 500).target, t0);
+  assert.equal(nextAfter(ups(far), null, 500), null);
+});
+
+test('UI-48: Block blir Stor (ring) i sparade profiler', () => {
+  assert.equal(normalizeInstr('block'), 'ring');
+  assert.equal(normalizeInstr('karta'), 'karta');
+  assert.ok(!VIEW_OPTIONS.instr.includes('block'));
+  assert.equal(normalizeProfile({ view: { instr: 'block' } }).view.instr, 'ring');
+  assert.equal(normalizeProfile({ view: { instr: 'tidslinje' } }).view.instr, 'tidslinje');
+});
+
+test('UI-48: bigLayout väljer ring eller block efter utrymmet', () => {
+  assert.equal(bigLayout(300), 'ring');
+  assert.equal(bigLayout(170), 'ring');
+  assert.equal(bigLayout(169), 'block');
+  assert.equal(bigLayout(300, { focus: true, width: 800 }), 'block');
+  assert.equal(bigLayout(500, { focus: true, width: 390 }), 'ring');
+  assert.equal(bigLayout(300, { width: 800 }), 'ring');
+});
+
+// ---------- UI-30: redigeraren i förhandsvisningen ----------
+import {
+  PART_ORDER, partOptions, isTogglePart, INSTR_HINTS, editRows,
+  VIEW_OPTIONS as VO30, DEFAULT_VIEW as DV30, EDIT_PARTS as EP30, addPart as add30, removePart as rm30,
+} from '../js/profiles.js';
+
+test('UI-30 partOptions: samma val som VIEW_OPTIONS, Av sist, standard oförändrad', () => {
+  for (const [k, l] of Object.entries(VO30)) {
+    const o = partOptions(k);
+    assert.deepEqual([...o].sort(), [...l].sort(), k);
+    if (l.includes('av')) assert.equal(o[o.length - 1], 'av', k);
+  }
+  assert.deepEqual(partOptions('hojd'), ['pa', 'av']);
+  assert.deepEqual(partOptions('nasta'), ['nasta', 'lista', 'av']);
+  assert.equal(VO30.hojd[0], 'av');
+  assert.deepEqual(partOptions('okand'), []);
+});
+
+test('UI-30 isTogglePart: bara Höjdprofil och Liten karta', () => {
+  assert.deepEqual(Object.keys(VO30).filter(isTogglePart).sort(), ['hojd', 'minikarta']);
+});
+
+test('UI-30 INSTR_HINTS: en förklaring per visning, inga extra', () => {
+  assert.deepEqual(Object.keys(INSTR_HINTS).sort(), [...VO30.instr].sort());
+  for (const k of VO30.instr) assert.ok(typeof INSTR_HINTS[k] === 'string' && INSTR_HINTS[k].length > 0, k);
+});
+
+test('UI-30 editRows: en rad per del i skärmordning, Liten karta ingår i Karta', () => {
+  const rows = editRows(DV30);
+  assert.deepEqual(rows.map(r => r.key), [...PART_ORDER]);
+  assert.equal(rows.length, 7);
+  for (const r of rows) {
+    assert.ok(r.title && r.label, r.key);
+    assert.equal(r.toggle, isTogglePart(r.key));
+    assert.equal(r.on, DV30[r.key] !== 'av');
+  }
+  assert.equal(rows.find(r => r.key === 'instr').label, 'Stor');
+  assert.equal(rows.find(r => r.key === 'minikarta').disabled, false);
+  const m = editRows({ ...DV30, instr: 'karta', minikarta: 'pa' }).find(r => r.key === 'minikarta');
+  assert.equal(m.disabled, true);
+  assert.equal(m.label, 'Ingår i kartan');
+});
+
+test('UI-30 Ångra efter ×: addPart med förra värdet ger samma vy', () => {
+  const views = [DV30, { ...DV30, nasta: 'lista', hojd: 'pa', bilvarden: 'allt', minikarta: 'pa', matdata: 'gplatta' }];
+  for (const v of views) {
+    for (const k of EP30) {
+      if (v[k] === 'av') continue;
+      assert.deepEqual(add30(rm30(v, k), k, v[k]), v, k);
+    }
+    for (const k of EP30) assert.equal(add30(v, k, 'av'), v);
+  }
 });

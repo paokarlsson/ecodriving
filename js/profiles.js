@@ -3,10 +3,12 @@
 // som används väljs första gången och byts under Inställningar.
 // Ren logik utan DOM, så att den går att testa i Node.
 import { G } from './physics.js';
+// Cirkulär med drive/parts.js men säker: båda använder bara varandras exporter i funktioner.
+import { instrPart } from './drive/parts.js';
 
 /** Valen i körvyn. Första värdet är standard. */
 export const VIEW_OPTIONS = Object.freeze({
-  instr: ['ring', 'block', 'tidslinje', 'karta', 'matare', 'zonkurva', 'slappljus'],
+  instr: ['ring', 'tidslinje', 'karta', 'matare', 'zonkurva', 'slappljus'],
   fart: ['stor', 'liten'],
   nasta: ['nasta', 'lista', 'av'],
   hojd: ['av', 'pa'],
@@ -17,7 +19,7 @@ export const VIEW_OPTIONS = Object.freeze({
 
 /** Texter för valen, i den ordning de visas i Anpassa. */
 export const VIEW_LABELS = Object.freeze({
-  instr: { title: 'Instruktion', ring: 'Ring', block: 'Block', tidslinje: 'Tidslinje', karta: 'Karta', matare: 'Fartmätare', zonkurva: 'Rullkurva', slappljus: 'Släppljus' },
+  instr: { title: 'Instruktion', ring: 'Stor', tidslinje: 'Tidslinje', karta: 'Karta', matare: 'Fartmätare', zonkurva: 'Rullkurva', slappljus: 'Släppljus' },
   fart: { title: 'Fart och gräns', stor: 'Stor', liten: 'Liten' },
   nasta: { title: 'Nästa mål', nasta: 'Bara nästa', lista: 'Lista', av: 'Av' },
   hojd: { title: 'Höjdprofil', av: 'Av', pa: 'På' },
@@ -26,13 +28,17 @@ export const VIEW_LABELS = Object.freeze({
   matdata: { title: 'Mätdata', av: 'Av', fartkurva: 'Fartkurva', gplatta: 'G-platta' },
 });
 
+/** UI-23: visningarna i svepet och prickarna; övriga väljs i Anpassa. */
+export const SWIPE_INSTR = Object.freeze(['ring', 'slappljus', 'karta']);
+
 /**
- * Instruktionen före eller efter cur (dir = 1 eller -1), runt om. Används
- * när föraren byter instruktion under körningen.
+ * Visningen i svepet före eller efter cur (dir = 1 eller -1), runt om. Används
+ * när föraren byter instruktion under körningen. Är cur inte med i svepet
+ * (t.ex. tidslinje eller rullkurva) börjar svepet om.
  */
 export function nextInstr(cur, dir = 1) {
-  const list = VIEW_OPTIONS.instr;
-  const i = Math.max(0, list.indexOf(cur));
+  const list = SWIPE_INSTR, i = list.indexOf(cur);
+  if (i < 0) return dir < 0 ? list[list.length - 1] : list[0];
   return list[(i + (dir < 0 ? list.length - 1 : 1)) % list.length];
 }
 
@@ -100,12 +106,15 @@ export const DEFAULT_PROFILES = Object.freeze([
   { id: 'bil', name: 'Personbil', vehicle: { ...VEHICLE_DEFAULTS.bil, name: 'Personbil' },
     view: { ...DEFAULT_VIEW, falt: [...DEFAULT_FIELDS] } },
   { id: 'lastbil', name: 'Lastbil', vehicle: { ...VEHICLE_DEFAULTS.lastbil, name: 'Lastbil' },
-    view: { ...DEFAULT_VIEW, instr: 'tidslinje', fart: 'liten', nasta: 'av', hojd: 'pa', falt: [...DEFAULT_FIELDS] } },
+    view: { ...DEFAULT_VIEW, instr: 'ring', fart: 'liten', nasta: 'av', hojd: 'pa', falt: [...DEFAULT_FIELDS] } },
   { id: 'ovriga', name: 'Övriga', vehicle: { ...VEHICLE_DEFAULTS.ovriga, name: 'Övrigt fordon' },
     view: { ...DEFAULT_VIEW, falt: [...DEFAULT_FIELDS] } },
 ]);
 
 export const isVehicleKind = k => VEHICLE_KINDS.includes(k);
+
+/** UI-48: Block är en del av Stor (nyckeln ring); gamla sparade värden flyttas dit. */
+export const normalizeInstr = v => (v === 'block' ? 'ring' : v);
 
 const pick = (v, list) => (list.includes(v) ? v : list[0]);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -125,7 +134,8 @@ export function normalizeProfile(p = {}) {
   }
   v.name = String(v.name || '').slice(0, 40);
   const view = {};
-  for (const [k, list] of Object.entries(VIEW_OPTIONS)) view[k] = pick(p.view?.[k], list);
+  const src = { ...(p.view || {}), instr: normalizeInstr(p.view?.instr) };
+  for (const [k, list] of Object.entries(VIEW_OPTIONS)) view[k] = pick(src[k], list);
   view.falt = normalizeFields(p.view?.falt);
   const name = String(p.name || '').trim().slice(0, 40) || VEHICLE_NAMES[kind];
   return { id: String(p.id || newId()), name, vehicle: v, view };
@@ -253,6 +263,13 @@ export function truckChip(profile) {
   return profile.vehicle.trailer ? `${w} t · släp` : `${w} t`;
 }
 
+/** UI-48: Stor visar ringen, men blocket när höjden är liten (under 170 px, där ringen annars blir kompakt) eller i liggande helskärm. */
+export function bigLayout(avail, { focus = false, width = 342 } = {}) {
+  if (avail < 170) return 'block';
+  if (focus && width > avail * 1.6) return 'block';
+  return 'ring';
+}
+
 /**
  * Storlek på instruktionen efter det utrymme som blir över när modulerna
  * fått sitt (px). Ringen är kvadratisk, blocket väljer sifferstorlek.
@@ -266,7 +283,7 @@ export function instrSize(kind, avail, { truck = false, width = 342 } = {}) {
       const d = Math.round(clamp(a - 8, 48, 160));
       return { d, dist: a >= 130 ? 40 : a >= 100 ? 32 : 26, head: 15, sub: 13, note: a >= 80, compact: true };
     }
-    const d = Math.round(clamp(Math.min(a - 8, width), 140, 300));
+    const d = Math.round(Math.max(140, Math.min(a - 8, width)));
     return { d, dist: Math.round(d * 0.2), head: Math.round(d * 0.09), sub: Math.max(14, Math.round(d * 0.055)), note: true, compact: false };
   }
   if (kind === 'block') {
@@ -295,6 +312,14 @@ export function upcoming(targets, s, { n = 3, within = 8000 } = {}) {
     out.push({ target: t, dist: t.s - s });
   }
   return out;
+}
+
+/** Målet efter det som visas, om det ligger högst gap m efter det (annars null). shown = null: räknat från s. */
+export function nextAfter(ups, shown, s, gap = 1000) {
+  const after = (ups || []).find(u => !shown || u.target.s > shown.s + 1);
+  if (!after) return null;
+  const from = shown ? Math.max(shown.s, s) : s;
+  return after.target.s - from <= gap ? after : null;
 }
 
 /**
@@ -388,9 +413,47 @@ export function addableParts(view) {
   if (view.nasta === 'av') { add('nasta', 'nasta', 'Nästa mål'); add('nasta', 'lista', 'Vägen framåt'); }
   if (view.hojd === 'av') add('hojd', 'pa', 'Höjdprofil');
   if (view.bilvarden === 'av') { add('bilvarden', 'allt', 'Värden i rutor'); add('bilvarden', 'gas', 'Gas och varvtal'); }
-  if (view.minikarta === 'av' && view.instr !== 'karta') add('minikarta', 'pa', 'Liten karta');
+  if (view.minikarta === 'av' && !instrPart(view.instr).hostsMap) add('minikarta', 'pa', 'Liten karta');
   if (view.matdata === 'av') { add('matdata', 'fartkurva', 'Fartkurva'); add('matdata', 'gplatta', 'G-platta'); }
   return out;
+}
+
+// ---------- UI-30: redigeraren i förhandsvisningen ----------
+
+/** Delarna i redigeraren, i skärmordning. */
+export const PART_ORDER = Object.freeze(['instr', 'fart', 'nasta', 'hojd', 'bilvarden', 'minikarta', 'matdata']);
+
+/** Valen för en del i väljaren: samma som VIEW_OPTIONS men med Av sist (standard är oförändrad). */
+export function partOptions(key) {
+  const l = VIEW_OPTIONS[key] || [];
+  return [...l.filter(o => o !== 'av'), ...(l.includes('av') ? ['av'] : [])];
+}
+
+/** På/av-del (bara Av och ett val): visas som brytare. */
+export const isTogglePart = key => { const l = VIEW_OPTIONS[key] || []; return l.length === 2 && l.includes('av'); };
+
+/** En rad förklaring per visning i karusellen. */
+export const INSTR_HINTS = Object.freeze({
+  ring: 'Stor siffra med meter kvar till där du släpper gasen.',
+  tidslinje: 'Målen framåt på en linje, med var du ska släppa.',
+  karta: 'Kartan med vägen framåt och nästa mål.',
+  matare: 'Fartmätare som visar när farten är rätt för målet.',
+  zonkurva: 'Kurva över farten när bilen rullar fram till målet.',
+  slappljus: 'Ljus som går från grönt till "släpp nu".',
+});
+
+/** Raderna i redigerarens panel Delar: [{key, title, value, label, toggle, on, disabled}]. */
+export function editRows(view) {
+  return PART_ORDER.map(key => {
+    const value = view[key];
+    // Liten karta: kartan är redan instruktionen
+    const disabled = key === 'minikarta' && !!instrPart(view.instr).hostsMap;
+    return {
+      key, title: VIEW_LABELS[key].title, value,
+      label: disabled ? 'Ingår i kartan' : VIEW_LABELS[key][value],
+      toggle: isTogglePart(key), on: value !== 'av', disabled,
+    };
+  });
 }
 
 /** Fältet i ruta i byts till id. Finns id redan i en annan ruta byter de två plats. */
@@ -415,4 +478,20 @@ export function removeField(view, i) {
   const falt = normalizeFields(view.falt).filter((_, k) => k !== i);
   if (!falt.length) return { ...view, falt: [...DEFAULT_FIELDS], bilvarden: 'av' };
   return { ...view, falt };
+}
+
+/** UI-04: över denna fart döljs penna och helskärm (km/h). */
+export const EDIT_LOCK_KMH = 5;
+/** UI-04: över denna fart byter svep, prickar och pilar inte visning (km/h). */
+export const SWIPE_LOCK_KMH = 10;
+/**
+ * Vad som är låst under färd. vKmh = aktuell fart (null = okänd).
+ * prev = förra resultatet: hysteres på 2 km/h, så att GPS-brus kring gränsen
+ * inte får knapparna att blinka. Förhandsvisningen låses aldrig.
+ */
+export function driveLocks(vKmh, { preview = false, prev = null } = {}) {
+  if (preview) return { edit: false, swipe: false };
+  if (vKmh == null || !Number.isFinite(vKmh)) return prev ?? { edit: false, swipe: false };
+  const lock = (limit, was) => (was ? vKmh > limit - 2 : vKmh > limit);
+  return { edit: lock(EDIT_LOCK_KMH, prev?.edit), swipe: lock(SWIPE_LOCK_KMH, prev?.swipe) };
 }

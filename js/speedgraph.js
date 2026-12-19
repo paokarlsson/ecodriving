@@ -5,6 +5,10 @@
 // (fart som måste bromsas bort), grön = under (släppte för tidigt).
 import { decel, envelopeAt } from './physics.js';
 
+/** Canvastypsnitt: minst 14 px, skalat efter telefonens textstorlek (som canvasFont i slappvy.js, UI-09). */
+const rootScale = () => { try { return (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16; } catch { return 1; } };
+const canvasFont = (w, px) => `${w} ${Math.round(Math.max(14, px) * rootScale())}px Jost, system-ui, sans-serif`;
+
 export const GRAPH = {
   behind: 150,     // m bakom bilen som syns
   after: 50,       // m efter målet
@@ -80,7 +84,7 @@ export function drawSpeedGraph(canvas, d) {
 
   const fg = css('--fg', '#141a16'), muted = css('--muted', '#5b665f'), grid = css('--line', '#dfe3df');
   const blue = css('--release', '#0b6bcb'), red = css('--danger', '#c53030'), green = css('--zone-green', '#1f9d5c');
-  const font = '500 11px Jost, system-ui, sans-serif';
+  const font = canvasFont(500, 11);
 
   const { s, v, hist, target, profile, releaseS } = d;
   const x0 = Math.min(s - GRAPH.behind, target.s + GRAPH.after - 300);
@@ -142,7 +146,7 @@ export function drawSpeedGraph(canvas, d) {
     g.strokeStyle = blue; g.lineWidth = 1.5; g.setLineDash([4, 3]);
     g.beginPath(); g.moveTo(X(releaseS), Y(rv) - 10); g.lineTo(X(releaseS), h - B); g.stroke();
     g.setLineDash([]);
-    g.fillStyle = blue; g.textAlign = 'left'; g.font = '600 11px Jost, system-ui, sans-serif';
+    g.fillStyle = blue; g.textAlign = 'left'; g.font = canvasFont(600, 11);
     g.fillText('släpp', Math.min(X(releaseS) + 4, w - R - 30), Math.max(T + 9, Y(rv) - 12));
     g.font = font;
   }
@@ -236,7 +240,7 @@ export function drawEnvelope(canvas, env, length) {
   const X = c => L + c;
   const Y = ms => T + (1 - Math.min(yMaxK, Math.max(0, ms * 3.6)) / yMaxK) * (h - T - B);
 
-  g.font = '500 11px Jost, system-ui, sans-serif';
+  g.font = canvasFont(500, 11);
   g.fillStyle = muted; g.textAlign = 'right'; g.textBaseline = 'middle';
   g.lineWidth = 1;
   for (let k = 0; k <= yMaxK; k += yMaxK > 100 ? 50 : 25) {

@@ -2,10 +2,20 @@
 // Ren logik utan DOM: matas med GPS-observationer, ger tillstånd och händelser.
 import { matchToRoute, gradeAt, headingAt } from './route.js';
 import { angleDiff, headingXY, makeProjector, haversine } from './geo.js';
-import { releasePoint } from './physics.js';
+import { releasePoint, coastCurveSpeed } from './physics.js';
+import { brakeText } from './format.js';
+
+/** Skäl till att broms kan behövas, eller null. Ordning: backe > forFort > sen. */
+export function brakeInfo({ hill = false, late = false, overKmh = null } = {}) {
+  if (hill) return { reason: 'backe' };
+  if (overKmh != null && overKmh > 0) return { reason: 'forFort', overKmh };
+  if (late) return { reason: 'sen' };
+  return null;
+}
 
 export const DRIVE = {
   maxAccuracy: 30,     // m; sämre GPS → pausa
+  lateHold: 4,         // s; 'Sent – broms kan behövas' visas så länge efter ett sent släpp
   offRouteDist: 40,    // m från rutten räknas som avvikelse (vid sämre GPS)
   offRouteMin: 25,     // m: lägsta gräns vid god GPS (gränsen är 15 m + 2 × noggrannheten)
   offRouteHold: 4,     // s innan avvikelse bekräftas
@@ -14,12 +24,27 @@ export const DRIVE = {
   headingMaxAcc: 15,   // m: och bara vid god GPS
   lookahead: 5000,     // m framåt som fartmål beaktas
   approachDist: 800,   // m kvar till signal då nedräkning visas
-  followWindow: 4,     // s efter signal+marginal då släppt gas ska synas
+  followWindow: 6.5,   // s efter signal+marginal då släppt gas ska synas (1,5 + 6,5 ≈ 8 s, samma tak som släppsignalen, UI-18)
   followDrop: 0.4,     // m/s fartminskning som räknas som släppt gas
   arriveDist: 25,      // m kvar till målet
   brakeSlack: 1.1,     // m/s över rullkurvan som tolereras under rullning
   pedalFresh: 3,       // s: så länge efter senaste pedalvärdet gäller pedalen i stället för GPS-farten
+  gpsStale: 3,         // s utan position: instruktionen tonas ner ('Ingen GPS – senaste värde')
+  gpsLost: 8,          // s utan position: pausa ('Ingen GPS')
 };
+
+/** Text per pausskäl (motorns paused). */
+export const PAUSE_TEXT = { gps: 'Svag GPS', nogps: 'Ingen GPS', offroute: 'Utanför rutten' };
+
+/**
+ * GPS-vaktens läge: 'ok' | 'waiting' (ingen position ännu) | 'stale' | 'lost'.
+ * now, lastWall, startWall i s (väggklocka). lastWall null = ingen position ännu.
+ */
+export function gpsSilence(now, lastWall, startWall) {
+  if (lastWall == null) return now - startWall >= DRIVE.gpsStale ? 'waiting' : 'ok';
+  const age = now - lastWall;
+  return age >= DRIVE.gpsLost ? 'lost' : age >= DRIVE.gpsStale ? 'stale' : 'ok';
+}
 
 export class DriveEngine {
   /**
@@ -42,7 +67,7 @@ export class DriveEngine {
     this.lastS = null;
     this.v = 0;
     this.offSince = null;
-    this.paused = null;      // null | 'gps' | 'offroute'
+    this.paused = null;      // null | 'gps' | 'nogps' | 'offroute'
     this.fired = new Set();
     this.coast = null;       // {target, t0, minV, vRelease}
     this.pending = [];       // uppföljning av signaler
@@ -122,8 +147,9 @@ export class DriveEngine {
         // Föraren gav gas igen – sluta visa "rullar".
         this.coast = null;
       } else {
-        const brakeNeeded = c.brakeNeeded || this.overCoastCurve(c.target, v, s);
-        return { view: this.view('coasting', { target: c.target, distToTarget: c.target.s - s, brakeNeeded }), events };
+        const brake = this.coastBrake(c.target, v, s, c.brake, t - c.t0 < DRIVE.lateHold);
+        const brakeNeeded = !!brake;
+        return { view: this.view('coasting', { target: c.target, distToTarget: c.target.s - s, brakeNeeded, brake }), events };
       }
     }
 
@@ -150,15 +176,17 @@ export class DriveEngine {
       this.stats.signals++;
       if (late) this.stats.late++;
       if (best.rp.brakeNeeded) this.stats.brakeWarnings++;
-      events.push({ type: 'release', target: best.target, late, brakeNeeded: best.rp.brakeNeeded });
+      const brake = brakeInfo({ hill: best.rp.brakeNeeded, late });
+      events.push({ type: 'release', target: best.target, late, brakeNeeded: best.rp.brakeNeeded, brake });
       this.pending.push({ t0: t, v0: v, minV: v, done: false, target: best.target });
-      this.coast = { target: best.target, t0: t, minV: v, brakeNeeded: best.rp.brakeNeeded, released: this.released === true };
-      return { view: this.view('coasting', { target: best.target, distToTarget: best.target.s - s, brakeNeeded: best.rp.brakeNeeded, justReleased: true }), events };
+      this.coast = { target: best.target, t0: t, minV: v, brakeNeeded: best.rp.brakeNeeded, brake, released: this.released === true };
+      return { view: this.view('coasting', { target: best.target, distToTarget: best.target.s - s, brakeNeeded: best.rp.brakeNeeded, brake, justReleased: true }), events };
     }
     if (dist <= 0) {
       // Redan signalerat för detta mål men föraren gav gas igen.
-      const brakeNeeded = best.rp.brakeNeeded || this.overCoastCurve(best.target, v, s);
-      return { view: this.view('coasting', { target: best.target, distToTarget: best.target.s - s, brakeNeeded }), events };
+      const brake = this.coastBrake(best.target, v, s, brakeInfo({ hill: best.rp.brakeNeeded }));
+      const brakeNeeded = !!brake;
+      return { view: this.view('coasting', { target: best.target, distToTarget: best.target.s - s, brakeNeeded, brake }), events };
     }
     const mode = dist <= this.approachDist ? 'approach' : 'free';
     // Långt till släppet (fri väg): visa närmaste mål framför bilen. Det som
@@ -166,7 +194,7 @@ export class DriveEngine {
     // målet i slutet av rutten) och finns kvar som target.
     const next = mode === 'free' ? (this.targets.find(tg => tg.s > s + 2) || best.target) : best.target;
     return {
-      view: this.view(mode, { target: best.target, distToRelease: dist, brakeNeeded: best.rp.brakeNeeded, next, distToNext: next.s - s }),
+      view: this.view(mode, { target: best.target, distToRelease: dist, brakeNeeded: best.rp.brakeNeeded, brake: brakeInfo({ hill: best.rp.brakeNeeded }), next, distToNext: next.s - s }),
       events,
     };
   }
@@ -236,6 +264,24 @@ export class DriveEngine {
   }
 
   /**
+   * Skälet till broms under rullningen. En nedförsbacke mellan bil och mål
+   * (rullkurvan slår i noll, eller base säger backe) ger 'backe'; ligger
+   * farten över rullkurvan på plan väg ges hur mycket för fort. 'sen' från
+   * släppet behålls bara medan keepLate (de första sekunderna efter släppet),
+   * så att en rullning som hamnat under kurvan inte varnar ända fram.
+   */
+  coastBrake(target, v, s, base, keepLate = false) {
+    const rp = releasePoint(target, Math.max(0, v - DRIVE.brakeSlack), s, this.gradeAt, this.model);
+    let overKmh = null, hill = base?.reason === 'backe' || !!rp.brakeNeeded;
+    if (!hill && rp.late) {
+      const curve = coastCurveSpeed(target, s, this.gradeAt, this.model);
+      if (curve <= 0) hill = true;
+      else overKmh = Math.max(1, Math.round((v - curve) * 3.6));
+    }
+    return brakeInfo({ hill, late: keepLate && base?.reason === 'sen', overKmh });
+  }
+
+  /**
    * Räcker rullningen fram till målet med nuvarande modell (som kan ha
    * justerats under rullningen)? Mer än ca 4 km/h över rullkurvan betyder
    * att broms kan behövas.
@@ -257,6 +303,14 @@ export class DriveEngine {
     const h = obs.heading, v = obs.speed;
     if (h == null || !Number.isFinite(h) || v == null || v < DRIVE.headingMinV || acc > DRIVE.headingMaxAcc) return false;
     return angleDiff(h, headingAt(this.route, m.s)) > DRIVE.headingOff;
+  }
+
+  /** Ingen position på DRIVE.gpsLost s (tunnel, indragen behörighet, strypt telefon): pausa. */
+  noGps() {
+    const events = [];
+    if (this.arrived) return { view: this.view('arrived'), events };
+    this.setPaused('nogps', events);
+    return { view: this.view('paused'), events };
   }
 
   setPaused(reason, events) {
@@ -297,7 +351,7 @@ export function releaseMessage(ev) {
   let what;
   switch (t.kind) {
     case 'roundabout': what = 'rondell'; break;
-    case 'curve': what = 'kurva'; break;
+    case 'curve': what = `kurva ${Math.round(t.v * 3.6)}`; break; // samma tal som skylten (kmh i app.js)
     case 'limit': what = `sänkt hastighet, ${t.kmh ?? Math.round(t.v * 3.6)}`; break;
     case 'stop': what = 'stopplikt'; break;
     case 'give_way': what = 'väjningsplikt'; break;
@@ -306,7 +360,7 @@ export function releaseMessage(ev) {
   }
   let msg = ev.late ? 'Släpp nu' : 'Släpp gasen';
   if (what) msg += ', ' + what;
-  if (ev.brakeNeeded) msg += '. Nedförsbacke, broms kan behövas';
-  else if (ev.late) msg += '. Broms kan behövas';
+  const b = ev.brake ?? brakeInfo({ hill: ev.brakeNeeded, late: ev.late });
+  if (b) msg += '. ' + brakeText(b).replace(' – ', ', ');
   return msg;
 }
