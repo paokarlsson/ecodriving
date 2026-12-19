@@ -14,10 +14,8 @@ import { describeModel } from './calibration.js';
 import { DriveEngine, releaseMessage, travelHeading, gpsSilence } from './drive.js';
 import { LateralMeter, CurveTracker, isStraightAt } from './lateral.js';
 import { DriveLog, makeLogStore } from './logbook.js';
-import { RawRecorder, readRaw, deleteRaw, deleteRawDb, persistStorage } from './rawstore.js';
-import { keysToWipe, WIPE_QUESTION } from './wipe.js';
+import { RawRecorder, readRaw, deleteRaw, persistStorage } from './rawstore.js';
 import { showTryCard, shortestSimRoute } from './home.js';
-import { popAction, newGen } from './router.js';
 import { newCue, resolveCue, cuePhase, shouldRepeat, cueBadge, cueFresh, CUE } from './releasecue.js';
 import { fmtDist, fmtTimeTo, brakeText, searchMeta, searchErrorText, roadDataDoneText, signalCountText, routeErrorText, overviewSteps } from './format.js';
 import { CoastLearner, CoastStats, acceptSegment } from './coastlearn.js';
@@ -41,7 +39,7 @@ import {
   partOptions, INSTR_HINTS, editRows,
   driveLocks,
 } from './profiles.js';
-import { vehicleSummary, soundSummary, styleSummary, obdStatusSummary, curveWord, resetStyle, isStyleDefault } from './settingsummary.js';
+import { curveWord, resetStyle, isStyleDefault } from './settingsummary.js';
 import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
 import { parseDemoParams } from './demohook.js';
@@ -50,9 +48,11 @@ import { instruction as buildInstruction, instrLine, instrSub, blockText, descri
 import { instrPart, partVisibility, miniMapOn, EDIT_TARGETS, partName, thumbMods } from './drive/parts.js';
 import { RealCar, seededRandom } from './sim.js';
 import { driveState } from './drivestate.js';
-import { sendLog, keyFor, recordSent, readShared, deleteShared } from './upload.js';
+import { sendLog, keyFor, recordSent } from './upload.js';
 import * as logsScreen from './screens/logs.js';
 import * as privacyScreen from './screens/privacy.js';
+import * as settingsScreen from './screens/settings.js';
+import { show, back, resetTo, depth as navDepth, init as initNav } from './ui/nav.js';
 import {
   isIOS, needsMotionPermission, requestMotionPermission, startPosition, locationGranted,
   watchGps, watchMotion, watchCompass, keepAwake,
@@ -64,54 +64,9 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-// ---------- Navigering ----------
-// Skärmstacken följer webbläsarens historik (router.js), så att bakåtgesten
-// går en skärm bakåt i stället för att lämna appen.
-const stack = [];
+// ---------- Navigering (js/ui/nav.js) ----------
 let onboarding = false;
-let gen = newGen();
-const hstate = () => ({ app: 1, gen, depth: stack.length - 1 });
-
-/** Visar skärmen id (gemensamt för show och bakåt). */
-function render(id) {
-  // Tillbaka på hemskärmen = ingen pågående resa att återställa vid omladdning
-  if (id === 'home') setTripStage(null);
-  hideActionToast();
-  document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== id; });
-  const enter = screens[id];
-  if (enter) enter();
-}
-function show(id, { replace = false } = {}) {
-  const first = !stack.length;
-  if (replace && stack.length) stack[stack.length - 1] = id;
-  else if (stack[stack.length - 1] !== id) stack.push(id);
-  else replace = true;  // samma skärm: ingen ny historikpost
-  (first || replace ? history.replaceState : history.pushState).call(history, hstate(), '');
-  window.scrollTo(0, 0);
-  render(id);
-}
-/** Nollställ stacken (efter onboarding/körning): gamla historikposter blir inaktuella. */
-function resetTo(id) { gen = newGen(); stack.length = 0; show(id); }
-/** Appens egna tillbaka-knappar går via historiken så att stack och historik följs åt. */
-function back() {
-  if (stack.length <= 1) return;
-  if (history.state?.app === 1 && history.state.gen === gen) history.back();
-  else popTo(stack.length - 2);
-}
-function popTo(depth) {
-  stack.length = Math.max(1, depth + 1);
-  render(stack[stack.length - 1]);
-}
 const guarded = () => !$('drive').hidden && (!!drive.engine || !!drive.preview);
-window.addEventListener('popstate', e => {
-  const a = popAction(e.state, { gen, depth: stack.length - 1, guarded: guarded() });
-  if (a.type === 'skip') history.back();
-  else if (a.type === 'guard') {
-    history.pushState(hstate(), '');
-    toast(drive.preview ? 'Tryck på ✕ för att stänga förhandsvisningen.' : 'Håll in ✕ för att avsluta körningen.');
-  } else if (a.type === 'pop') popTo(a.to);
-});
-document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', back));
 
 let toastTimer = null;
 /** Kort meddelande längst ned; action = { label, onClick } ger en knapp (t.ex. Ångra). */
@@ -149,7 +104,7 @@ function finishOnboarding() {
 
 const screens = {
   home: enterHome,
-  settings: enterSettings,
+  settings: settingsScreen.enter,
   'settings-vehicle': renderVehicleSettings,
   'settings-sound': enterSetSound,
   'settings-style': enterSetStyle,
@@ -159,6 +114,13 @@ const screens = {
   customize: enterCustomize,
   privacy: privacyScreen.enter,
 };
+initNav({
+  screens,
+  // Tillbaka på hemskärmen = ingen pågående resa att återställa vid omladdning
+  beforeRender: id => { if (id === 'home') setTripStage(null); hideActionToast(); },
+  guarded,
+  onGuard: () => toast(drive.preview ? 'Tryck på ✕ för att stänga förhandsvisningen.' : 'Håll in ✕ för att avsluta körningen.'),
+});
 
 // ---------- Välkommen ----------
 $('welcome-ok').addEventListener('click', () => {
@@ -2352,24 +2314,7 @@ $('sum-share-never').addEventListener('click', () => {
 });
 
 // ---------- Inställningar ----------
-// Huvudsidan är en kort lista; varje rad öppnar en egen skärm (UI-29).
-function enterSettings() {
-  renderInstall();
-  $('set-share-link').hidden = true;
-  renderThemeSettings();
-  const p = profile(), s = store.settings;
-  $('set-vehicle-text').textContent = vehicleSummary(p.vehicle, VEHICLE_NAMES);
-  $('set-view-text').textContent = describeView(p.view);
-  $('set-sound-text').textContent = soundSummary(s);
-  $('set-style-text').textContent = styleSummary(s);
-  renderObdRow();
-  $('set-priv-text').textContent = `Fråga efter körningen: ${store.askShare ? 'på' : 'av'} · ID ${store.anonId || '–'}`;
-}
-/** OBD-radens status på huvudsidan. */
-function renderObdRow() {
-  const el = $('set-obd-text');
-  if (el) el.textContent = obdStatusSummary({ saved: store.obd, state: obdLink.state, name: obdLink.device?.name });
-}
+// Huvudsidan finns i js/screens/settings.js; undersidorna ligger kvar här.
 function enterSetSound() { $('set-voice').checked = store.settings.voice; }
 function enterSetStyle() {
   const s = store.settings;
@@ -2384,13 +2329,6 @@ function enterSetAdv() {
   const p = profile();
   $('set-coast-title').textContent = isTruck(p) ? 'Lastbilens rullning' : p.vehicle.kind === 'ovriga' ? 'Fordonets rullning' : 'Bilens rullning';
 }
-$('set-go-vehicle').addEventListener('click', () => show('settings-vehicle'));
-$('set-go-sound').addEventListener('click', () => show('settings-sound'));
-$('set-go-style').addEventListener('click', () => show('settings-style'));
-$('set-go-obd').addEventListener('click', () => show('settings-obd'));
-$('set-go-adv').addEventListener('click', () => show('settings-adv'));
-$('set-view').addEventListener('click', () => show('customize'));
-$('set-privacy').addEventListener('click', () => show('privacy'));
 $('set-style-reset').addEventListener('click', () => {
   const prev = store.settings;
   store.settings = resetStyle(prev);
@@ -2424,8 +2362,6 @@ function bindRange(id, key, fmt, s) {
   };
 }
 $('set-voice').addEventListener('change', e => { store.settings = { ...store.settings, voice: e.target.checked }; });
-
-$('set-logs').addEventListener('click', () => show('logs'));
 
 // ---------- Loggar (js/screens/logs.js) ----------
 logsScreen.init({ $, esc, toast, store, logStore, copyLog, downloadLog, shareLog, sendToDeveloper });
@@ -2512,34 +2448,6 @@ async function sendToDeveloper(log, gps, btn, { ask = true } = {}) {
 
 const fmtBytes = n => (n >= 1e6 ? `${(n / 1e6).toLocaleString('sv-SE', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1e3))} kB`);
 
-/** Länk till appen, utan frågor och fragment. */
-function shareLink() {
-  const url = new URL(location.href);
-  url.hash = '';
-  url.search = '';
-  return url.toString();
-}
-$('set-app-share').addEventListener('click', async () => {
-  const link = shareLink();
-  const field = $('set-share-link');
-  field.value = link;
-  field.hidden = false;
-  try {
-    if (navigator.share) {
-      await navigator.share({ title: 'Bromsfri körning', text: 'Appen som säger när du ska släppa gasen:', url: link });
-      return;
-    }
-    await navigator.clipboard.writeText(link);
-    toast('Länken är kopierad.');
-  } catch (e) {
-    if (e && e.name === 'AbortError') return;
-    field.focus();
-    field.select();
-    toast('Markera länken och kopiera den.');
-  }
-});
-
-
 function renderCoastShow() {
   const m = model(), st = coastStats();
   const fmt = x => x.toFixed(3).replace('.', ',');
@@ -2565,20 +2473,6 @@ document.querySelectorAll('[data-test-sound]').forEach(b => b.addEventListener('
   sounds.release();
   if (store.settings.voice) setTimeout(() => speak('Släpp gasen, rulla mot ljuset'), 550);
 }));
-$('set-safety').addEventListener('click', () => show('welcome'));
-$('set-reset').addEventListener('click', async () => {
-  const s = readShared(store.shared);
-  let keepShared = s.ids.length > 0;
-  if (keepShared && confirm('Du har skickat körloggar till utvecklaren. Vill du ta bort dem från servern först? (Avbryt = behåll dem på servern; nycklarna för att ta bort dem senare sparas kvar i telefonen.)')) {
-    try { await deleteShared(store.shared); store.shared = null; keepShared = false; }
-    catch (e) { toast(e.message || 'Det gick inte att ta bort från servern. Inget är raderat.', true, 6000); return; }
-  }
-  if (!confirm(WIPE_QUESTION + (keepShared ? ' Nycklarna för det du har delat sparas, så att du kan ta bort det under Inställningar → Integritet och körningar.' : ''))) return;
-  try { keysToWipe(Object.keys(localStorage), { keepShared }).forEach(k => localStorage.removeItem(k)); } catch { /* blockerad lagring */ }
-  await deleteRawDb();
-  location.reload();
-});
-
 // ---------- OBD-dosa ----------
 const obd = { last: null, step: null, lostToast: false, state: 'off' };
 const obdLink = new ObdLink({ onState: onObdState, onSample: onObdSample, onStep: step => { obd.step = step; renderObdCard(); } });
@@ -2874,7 +2768,7 @@ const PEDAL_NAME = { 0x5a: 'gaspedal (relativ)', 0x49: 'gaspedal', 0x45: 'gasspj
 
 /** OBD-kortet under Inställningar → OBD-dosa (och statusraden på huvudsidan). */
 function renderObdCard() {
-  renderObdRow();
+  settingsScreen.renderObdRow();
   if (!$('obd-card')) return;
   const saved = store.obd;
   const st = obdLink.state;
@@ -3530,12 +3424,15 @@ function endPreview(goBack = true) {
   $('d-preview').hidden = true;
   applyTheme();
   if (!goBack) return;
-  if (stack.length > 1) back();
+  if (navDepth() > 1) back();
   else resetTo('home');
 }
 
 // ---------- Integritet (js/screens/privacy.js) ----------
 privacyScreen.init({ $, store, toast, downloadLog });
+
+// ---------- Inställningar (js/screens/settings.js) ----------
+settingsScreen.init({ $, store, toast, show, obdLink, renderInstall, renderThemeSettings, profile, describeView, VEHICLE_NAMES });
 
 // ---------- Start ----------
 /**

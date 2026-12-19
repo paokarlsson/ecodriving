@@ -285,6 +285,8 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/app.js` | Vyer och flöden; skärmarna flyttas stegvis ut till js/screens/ (UI-33) |
 | `js/screens/logs.js` | Skärmen Körloggar: listan och knapparna per logg; init(ctx) och enter(), inga sidoeffekter vid import |
 | `js/screens/privacy.js` | Skärmen Integritet och körningar: fråga efter körning, anonymt ID, export och radering av skickat |
+| `js/screens/settings.js` | Huvudsidan Inställningar: sammanfattningsraderna, navigering till undersidorna, Dela appen och Radera allt; init(ctx), enter(), renderObdRow() |
+| `js/ui/nav.js` | Navigering: skärmstacken, show/back/resetTo och bakåtgesten via historiken (router.js); init(ctx) |
 | `js/home.js` | Startsidan: när kortet *Prova en simulerad körning* visas och vilken testväg det startar |
 | `js/router.js` | Skärmarna i webbläsarens historik: vad bakåtgesten ska göra |
 | `js/rawstore.js` | Rådata (GPS, gyro, accelerometer, kompass, API-svar) i IndexedDB |

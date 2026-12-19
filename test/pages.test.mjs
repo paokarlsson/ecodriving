@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 
 const root = new URL('../', import.meta.url);
 const read = p => readFileSync(new URL(p, root), 'utf8');
@@ -20,6 +20,16 @@ test('allt som service workern cachar publiceras och finns', () => {
     assert.ok(existsSync(new URL(p, root)), `${p} finns`);
     assert.ok(covered(p, list), `${p} publiceras`);
   }
+});
+
+test('varje modul i js/ finns i service workerns SHELL (annars saknas den offline)', () => {
+  const shell = new Set([...read('sw.js').match(/const SHELL = \[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]));
+  const files = readdirSync(new URL('js/', root), { recursive: true })
+    .map(f => String(f).replaceAll('\\', '/')).filter(f => f.endsWith('.js')).map(f => 'js/' + f);
+  assert.ok(files.length > 30, 'hittade modulerna');
+  // Används bara av test/ och tools/, inte av appen
+  const notInApp = new Set(['js/contrast.js', 'js/simrun.js']);
+  for (const f of files) if (!notInApp.has(f)) assert.ok(shell.has(f), `${f} finns i SHELL i sw.js`);
 });
 
 test('filer som appen hämtar själv publiceras (rutterna för simulering)', () => {

@@ -1,16 +1,48 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fmtDist } from '../js/format.js';
+import { DEFAULT_SETTINGS } from '../js/store.js';
 import * as logs from '../js/screens/logs.js';
 import * as privacy from '../js/screens/privacy.js';
+import * as settings from '../js/screens/settings.js';
+import * as nav from '../js/ui/nav.js';
 
 test('skärmmodulerna går att importera utan DOM och exporterar init/enter', () => {
   assert.equal(typeof globalThis.document, 'undefined');
-  for (const m of [logs, privacy]) {
+  for (const m of [logs, privacy, settings]) {
     assert.equal(typeof m.init, 'function');
     assert.equal(typeof m.enter, 'function');
   }
   assert.doesNotThrow(() => logs.refresh()); // före init: gör ingenting
+  assert.doesNotThrow(() => settings.renderObdRow()); // före init: gör ingenting
+});
+
+test('nav.js går att importera utan DOM', () => {
+  for (const f of ['show', 'back', 'resetTo', 'init', 'depth']) assert.equal(typeof nav[f], 'function');
+  assert.equal(nav.depth(), 0);
+});
+
+test('settings: privacySummary och shareLink', () => {
+  assert.equal(settings.privacySummary({ askShare: true, anonId: null }), 'Fråga efter körningen: på · ID –');
+  assert.equal(settings.privacySummary({ askShare: false, anonId: 'x1' }), 'Fråga efter körningen: av · ID x1');
+  assert.equal(settings.shareLink('https://a.se/app/?demo=drive&x=1#key=k'), 'https://a.se/app/');
+});
+
+test('settings.enter fyller i integritets- och OBD-raden (fejkad $)', () => {
+  const el = new Proxy({}, { get: (o, k) => (o[k] ||= { textContent: '', hidden: false, addEventListener() {} }) });
+  const store = { askShare: false, anonId: 'id9', settings: { ...DEFAULT_SETTINGS }, obd: null };
+  let installed = 0, themed = 0;
+  settings.init({
+    $: id => el[id], store, toast() {}, show() {}, obdLink: { state: 'off', device: null },
+    renderInstall: () => installed++, renderThemeSettings: () => themed++,
+    profile: () => ({ vehicle: { kind: 'bil' }, view: {} }), describeView: () => 'vy', VEHICLE_NAMES: { bil: 'Bil' },
+  });
+  settings.enter();
+  assert.equal(el['set-priv-text'].textContent, 'Fråga efter körningen: av · ID id9');
+  assert.equal(typeof el['set-obd-text'].textContent, 'string');
+  assert.equal(el['set-view-text'].textContent, 'vy');
+  assert.equal(el['set-share-link'].hidden, true);
+  assert.deepEqual([installed, themed], [1, 1]);
 });
 
 test('logMeta: avstånd, rådata och skickad', () => {
@@ -53,7 +85,8 @@ test('app.js anropar inga modulfunktioner som saknas i importlistan', async () =
   }
   const declared = new Set([...src.matchAll(/(?:function\s*\*?\s*|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)/g)].map(m => m[1]));
   const missing = [];
-  for (const mod of ['upload.js', 'anonid.js', 'format.js', 'screens/logs.js', 'screens/privacy.js']) {
+  for (const mod of ['upload.js', 'anonid.js', 'format.js', 'screens/logs.js', 'screens/privacy.js',
+    'screens/settings.js', 'ui/nav.js', 'settingsummary.js', 'wipe.js', 'router.js']) {
     const msrc = fs.readFileSync(new URL(`../js/${mod}`, import.meta.url), 'utf8');
     for (const [, name] of msrc.matchAll(/export\s+(?:async\s+)?(?:function\*?|const|let)\s+([A-Za-z_$][\w$]*)/g)) {
       if (imported.has(name) || declared.has(name)) continue;
