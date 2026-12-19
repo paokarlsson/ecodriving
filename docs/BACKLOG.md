@@ -29,7 +29,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 35 | [B-05](#b-05) Vad sparas om man kör 10 km/h långsammare (eller snabbare)? | Statistik | medel | S | 0,4 M | ny funktion |
 | 36 | [UI-15](#ui-15) Flytta toasten från knapparna och ge fel en åtgärd | Genomgående | medel | M | 0,75 M | omtag |
 | 37 | [UI-34](#ui-34) Gemensamma UI-komponenter för listrader, tomlägen och val | Kod | medel | M | 1,25 M | teknisk skuld |
 | 38 | [UI-35](#ui-35) Samla färger, textstorlekar och mått i tokens, även i canvas | Kod | medel | M | 1 M | teknisk skuld |
@@ -47,21 +46,7 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 
-**Summa:** ca 18,05 M tokens för de 17 punkter som är kvar, med Ultracode: 14,4 M för medel nytta, 3,65 M för låg nytta.
-
-## Nytta medel, insats S
-
-<a id="b-05"></a>
-### 35. B-05 Vad sparas om man kör 10 km/h långsammare (eller snabbare)?
-
-*Statistik · nytta medel · insats S · ca 0,4 M tokens · ny funktion*
-
-Räkna ut hur mycket bränsle (och pengar) föraren sparar på att sänka farten
-med 10 km/h vid högre hastigheter, till exempel från 110 till 100 km/h, och
-hur mycket det kostar att höja den lika mycket. Bygger på samma kurva som
-punkt 4 och kan visas bredvid grafen.
-
-**Anmärkning.** Görs efter B-04, som ger kurvan.
+**Summa:** ca 17,65 M tokens för de 16 punkter som är kvar, med Ultracode: 14 M för medel nytta, 3,65 M för låg nytta.
 
 ## Nytta medel, insats M
 
@@ -293,3 +278,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-31 Förhandsvisningen visar Värden som de blir utan OBD-dosa
 - UI-32 OBD-kortet utan Bluetooth: neutral ram och Kräver Chrome på Android, Diagnostik hopfälld
 - UI-38 Tryckytor på minst 44 px i körvyn och i reglagen
+- B-05 Vad sparas om man kör 10 km/h långsammare (eller snabbare)?

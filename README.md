@@ -263,6 +263,10 @@ En rullning börjar när gasen släpps över 20 km/h och slutar när gasen tryck
 - Sammanfattningen visar det sparade totalt (uppskattat); loggen har också hur mycket av det som kom efter signaler (`stats.obd.fuelSavedL`, `fuelSavedSignalL`, `savedCoasts`); loggen har händelsen `saved` per rullning (`distM`, `v0Kmh`, `usedL`, `altL`, `savedL`, `signal`, `reason`).
 - I en verklig körning (11 km, 0,77 l) gav sex rullningar ca 80 ml, ungefär 10 %.
 
+## Vad kostar farten? (Inställningar → Fordon)
+
+Under Fordon visas vad det sparar att köra 10 km/h långsammare och vad det kostar att köra 10 km/h fortare, för en vald fart (70–120 km/h, förvalt 110; lastbil högst sin högsta fart, och raden för högre fart utelämnas vid den). Bränslet per 100 km är flödet som håller farten på plan väg ur bränslemodellen (`js/fuelmodel.js`, inlärt med OBD-dosa, annars typvärden), delat med farten. Kronor räknas med 18 kr/l, och tiden som minuter per 100 km. Med typvärden sparar 110 → 100 km/h ca 0,4 l/100 km (8 kr) och tar ca 5 min längre per 100 km; 110 → 120 km/h kostar ca 0,5 l/100 km (9 kr). En skillnad under 0,05 l/100 km visas som *ingen tydlig skillnad*. Typvärdena gäller en bensinbil, så för lastbil och övriga visas inga siffror förrän appen lärt sig fordonet med OBD-dosan; i stället står att typvärden bara finns för personbil. Beräkningen finns i `js/speedcost.js`. Grafen i B-04 ska använda samma kurva.
+
 ## Utveckling
 
 Ingen byggprocess – rena ES-moduler. Önskemål som väntar finns i [docs/BACKLOG.md](docs/BACKLOG.md).
@@ -312,6 +316,7 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/horizon.js` | Vägen framåt utan rutt ur OSM:s vägnät |
 | `js/fuelmodel.js` | Bränslemodellen och backen ur OBD |
 | `js/fuelsave.js` | Bränsle sparat genom rullning |
+| `js/speedcost.js` | Vad det sparar eller kostar att köra 10 km/h långsammare eller fortare (B-05) |
 | `js/elevation.js` | Höjdprofil ur OBD-backen och GPS-höjden, sparad per kartruta |
 
 ### Skärmbilder och testkrok

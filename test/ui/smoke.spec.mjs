@@ -322,4 +322,33 @@ describe('UI-röktester', () => {
     assert.deepEqual(errors, []);
     await ctx.close();
   });
+  it('B-05: Vad kostar farten? fylls i, följer vald fart och visar inga bilsiffror för lastbil', async () => {
+    const { ctx, page, errors } = await newPage(browser);
+    await page.goto(BASE);
+    await waitScreen(page, 'home');
+    await page.click('#open-settings');
+    await waitScreen(page, 'settings');
+    await page.click('#set-go-vehicle');
+    await waitScreen(page, 'settings-vehicle');
+    const rows = () => page.$$eval('#set-speedcost li', ls => ls.map(l => l.textContent));
+    let r = await rows();
+    assert.equal(r.length, 2);
+    assert.ok(r.every(t => t.includes('110 → ')), JSON.stringify(r));
+    await page.click('#set-speedcost-kmh [aria-checked]:has-text("90 km/h")');
+    r = await rows();
+    assert.ok(r.every(t => t.startsWith('90 → ')), JSON.stringify(r));
+    await page.click('#set-vehicle [data-v=lastbil]');
+    await page.waitForFunction(() => !document.getElementById('set-truck').hidden);
+    const st = await page.evaluate(() => ({
+      rows: document.querySelectorAll('#set-speedcost li').length,
+      pills: !document.getElementById('set-speedcost-kmh').hidden,
+      src: document.getElementById('set-speedcost-src').textContent,
+    }));
+    assert.equal(st.rows, 0);
+    assert.equal(st.pills, false);
+    assert.doesNotMatch(st.src, /bensinbil/);
+    assert.match(st.src, /lastbilen/);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
 });

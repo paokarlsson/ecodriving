@@ -288,6 +288,8 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 }
 .pill[aria-checked="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
 .truck-box { margin-top: 16px; padding: 8px 16px 16px; border-radius: var(--r-md); background: var(--surface); }
+.speedcost { margin: 8px 0 0; padding-left: 1.1em; }
+.speedcost li { margin: 6px 0; line-height: 1.4; overflow-wrap: anywhere; }
 
 /* Fordon och tema i inställningar */
 .section-title.first { margin-top: 8px; }

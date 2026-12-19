@@ -3,8 +3,12 @@ import { curveWord, resetStyle, isStyleDefault } from '../settingsummary.js';
 import { describeModel } from '../calibration.js';
 import { unlockAudio, sounds, speak } from '../audio.js';
 import { isTruck, VEHICLE_KINDS, VEHICLE_NAMES, THEMES, TRUCK } from '../profiles.js';
+import { FuelModel } from '../fuelmodel.js';
+import { SPEED_COST, speedCost, speedCostText, speedCostSource, speedCostShown } from '../speedcost.js';
 
 let ctx = null;
+/** Vald fart i "Vad kostar farten?" (B-05). */
+let costKmh = SPEED_COST.defaultKmh;
 
 /** Ljud. Gör ingenting före init. */
 export function enterSound() {
@@ -83,12 +87,35 @@ export function enterVehicle() {
     </button>`).join('');
   const truck = isTruck(p);
   $('set-truck').hidden = !truck;
+  renderSpeedCost();
   if (!truck) return;
   $('set-weight').value = p.vehicle.weightT;
   $('set-weight-out').textContent = `${String(p.vehicle.weightT).replace('.', ',')} t`;
   $('set-trailer').checked = p.vehicle.trailer;
   pillGroup($('set-maxkmh'), TRUCK.maxKmhChoices.map(k => [k, `${k} km/h`]), p.vehicle.maxKmh,
     k => { saveProfile({ ...profile(), vehicle: { ...profile().vehicle, maxKmh: k } }); }, enterVehicle);
+}
+
+/** B-05: vad det sparar att köra 10 km/h långsammare och kostar att köra 10 km/h fortare. */
+function renderSpeedCost() {
+  const { $, store, model, profile, pillGroup } = ctx;
+  const p = profile();
+  const max = isTruck(p) ? p.vehicle.maxKmh : null;
+  const choices = SPEED_COST.choices.filter(k => max == null || k <= max);
+  if (!choices.includes(costKmh)) costKmh = choices[choices.length - 1];
+  pillGroup($('set-speedcost-kmh'), choices.map(k => [k, `${k} km/h`]), costKmh, k => { costKmh = k; }, renderSpeedCost);
+  const r = speedCost(new FuelModel(store.fuelModel, model()), costKmh, { maxKmh: max });
+  const shown = speedCostShown(r.learned, p.vehicle.kind);
+  $('set-speedcost-kmh').hidden = !shown;
+  const ul = $('set-speedcost');
+  ul.textContent = '';
+  ul.hidden = !shown;
+  for (const t of shown ? speedCostText(r) : []) {
+    const li = document.createElement('li');
+    li.textContent = t;
+    ul.append(li);
+  }
+  $('set-speedcost-src').textContent = speedCostSource(r.learned, p.vehicle.kind);
 }
 
 /** Temaväljaren (även på huvudsidan och när systemets tema ändras). Gör ingenting före init. */
