@@ -4,7 +4,7 @@ import { store, osmCache, netCache } from './store.js';
 import { getRoute, geocode, elevations, ApiError } from './api.js';
 import { buildRoute, headingAt, xyAt, curveTargets, gradeAt, gradeAvg, elevationAt, matchToRoute, latLonAt } from './route.js';
 import { fetchOsmAlongRoute, fetchOsmNetwork, cellsAround, assignLimits, buildTargets, countKinds, kindLabel, signalsAlong, nextSignalDist } from './osm.js';
-import { drawSlappvy, SLAPP_KINDS, canvasFont, slappFas, ringOver } from './slappvy.js';
+import { drawSlappvy, canvasFont, slappFas, ringOver } from './slappvy.js';
 import { buildNetwork, buildHorizon, HORIZON } from './horizon.js';
 import { FuelModel } from './fuelmodel.js';
 import { CoastSaving } from './fuelsave.js';
@@ -43,6 +43,7 @@ import {
 import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
 import { parseDemoParams } from './demohook.js';
+import { instrPart, partVisibility, miniMapOn, EDIT_TARGETS, partName, thumbMods } from './drive/parts.js';
 import { RealCar, seededRandom } from './sim.js';
 import { driveState } from './drivestate.js';
 import { sendLog, keyFor, recordSent, sentLabel, readShared, listShared, deleteShared } from './upload.js';
@@ -1780,6 +1781,26 @@ function setBrakeBadge(bt) {
   $('d-brake').hidden = !bt;
 }
 
+/** Ringen som instruktion: rubrik, avstånd och båge efter läget. */
+function renderRingInstr(view, ins) {
+  const over = ins.urgent ? 0 : ringOver(coastDev(view));   // UI-47; inte under Släpp nu
+  if (ins.big != null) setRing(view.mode, ins.label, ins.big, ins.progress, over);
+  else setRing(view.mode, ins.ringHead, ins.dist != null ? fmtDist(ins.dist) : '', ins.progress, over);
+  $('d-target').textContent = ins.ringNote ?? ins.note;
+}
+
+/** Ritar instruktionen efter registrets render-namn (js/drive/parts.js). */
+function instrRenderer(name) {
+  switch (name) {
+    case 'ring': return (view, ins) => renderRingInstr(view, ins);
+    case 'block': return (view, ins) => renderBlock(ins);
+    case 'timeline': return (view, ins) => renderTimeline(view, ins);
+    case 'map': return (view, ins) => renderMapCard(ins);
+    case 'slapp': return (view, ins, kind) => renderSlappvy(view, ins, kind);
+  }
+  return () => {};
+}
+
 function renderDrive(view, obs = null) {
   drive.lastView = view;
   $('d-speed').textContent = view.paused === 'nogps' ? '–' : kmh(view.v || 0);
@@ -1794,15 +1815,7 @@ function renderDrive(view, obs = null) {
   $('drive').dataset.state = driveState(ins);   // UI-19: lägesfärgen för alla visningar
   setBrakeBadge(brakeText(ins.brake));
   const v = drive.view || profile().view;
-  if (v.instr === 'ring') {
-    const over = ins.urgent ? 0 : ringOver(coastDev(view));   // UI-47; inte under Släpp nu
-    if (ins.big != null) setRing(view.mode, ins.label, ins.big, ins.progress, over);
-    else setRing(view.mode, ins.ringHead, ins.dist != null ? fmtDist(ins.dist) : '', ins.progress, over);
-    $('d-target').textContent = ins.ringNote ?? ins.note;
-  } else if (v.instr === 'block') renderBlock(ins);
-  else if (v.instr === 'tidslinje') renderTimeline(view, ins);
-  else if (v.instr === 'karta') renderMapCard(ins);
-  else if (SLAPP_KINDS.includes(v.instr)) renderSlappvy(view, ins, v.instr);
+  instrRenderer(instrPart(v.instr).render)(view, ins, v.instr);
   renderSigns(view);
   renderObdDrive();
   if (!plan) return;
@@ -1821,7 +1834,7 @@ function renderDrive(view, obs = null) {
     const heading = moving || drive.compass == null ? smoothHeading(plan.route, s) : drive.compass;
     const free = plan.free ? { roads: drive.free.roads, trail: drive.free.trail, horizon: !!plan.horizon } : null;
     const hd = plan.free && drive.lastObs ? (travelHeading(drive.trail, drive.lastObs) ?? heading) : heading;
-    const big = v.instr === 'karta';
+    const big = !!instrPart(v.instr).hostsMap;
     const viewMeters = big ? (drive.truck ? 1600 : 700) : (drive.truck ? 900 : 450);
     // Med kartan som instruktion ligger kortet längst ner: bilen ovanför det
     const carY = big ? Math.max(0.45, 1 - 150 / Math.max(1, $('d-mapwrap').clientHeight)) : 0.8;
@@ -2008,10 +2021,11 @@ function sizeInstr() {
   const box = $('d-instr');
   if (!box || $('drive').hidden) return;
   const kind = drive.view?.instr || 'ring';
+  const part = instrPart(kind);
   // Helskärm med ringen: farten står under ringen och tar sin höjd av utrymmet
-  const reserve = drive.focus && kind === 'ring' ? 54 : 0;
+  const reserve = drive.focus && part.size === 'ring' ? 54 : 0;
   const sz = instrSize(kind, box.clientHeight - reserve, { truck: !!drive.truck, width: box.clientWidth });
-  if (kind === 'ring') {
+  if (part.size === 'ring') {
     box.style.setProperty('--ring-d', `${sz.d}px`);
     const wrap = $('d-ringwrap');
     wrap.classList.toggle('compact', sz.compact);
@@ -2022,7 +2036,7 @@ function sizeInstr() {
       wrap.style.setProperty('--ring-note', `${Math.max(16, sz.sub)}px`);
     }
   }
-  if (kind === 'block') {
+  if (part.size === 'block') {
     box.style.setProperty('--blk-num', `${sz.num}px`);
     box.style.setProperty('--blk-head', `${sz.head}px`);
     box.style.setProperty('--blk-unit', `${sz.unit}px`);
@@ -2030,7 +2044,7 @@ function sizeInstr() {
     if (drive.blockSub !== sz.sub) { drive.blockSub = sz.sub; if (drive.lastView) renderDrive(drive.lastView); }
   }
   // Tidslinjens etiketter och kartan räknas i pixlar: rita om vid ny storlek
-  if ((kind === 'tidslinje' || kind === 'karta' || SLAPP_KINDS.includes(kind)) && drive.lastView && drive.instrH !== box.clientHeight) {
+  if (part.size === 'redraw' && drive.lastView && drive.instrH !== box.clientHeight) {
     drive.instrH = box.clientHeight;
     renderDrive(drive.lastView);
   }
@@ -2797,7 +2811,7 @@ function renderObdDrive() {
   if (b && !badge.hidden) { badge.textContent = b.text; badge.className = 'ring-badge' + (b.late ? ' late' : '') + (b.muted ? ' muted' : ''); }
   // UI-18: utanför ringen visas samma kvitto under instruktionen, i alla andra visningar
   const rc = $('d-receipt');
-  const showRc = !badge.hidden && drive.view?.instr !== 'ring';
+  const showRc = !badge.hidden && instrPart(drive.view?.instr).size !== 'ring';
   rc.hidden = !showRc;
   if (showRc) { rc.textContent = b.text; rc.className = 'cue-receipt' + (b.late ? ' late' : '') + (b.muted ? ' muted' : ''); }
 }
@@ -3003,21 +3017,13 @@ function applyDriveView(p) {
   $('drive').classList.toggle('small-speed', v.fart === 'liten');
   $('d-truck').hidden = !drive.truck;
   $('d-truck').textContent = truckChip(p);
-  $('d-ringwrap').hidden = v.instr !== 'ring';
-  $('drive').classList.toggle('ring-focus', !!drive.focus && v.instr === 'ring');
-  $('d-block').hidden = v.instr !== 'block';
-  $('d-tl').hidden = v.instr !== 'tidslinje';
-  $('d-mapwrap').hidden = v.instr !== 'karta';
-  $('d-cvwrap').hidden = !SLAPP_KINDS.includes(v.instr);
-  $('d-next').hidden = v.nasta !== 'nasta';
-  $('d-list').hidden = v.nasta !== 'lista';
-  $('d-gradewrap').hidden = v.hojd !== 'pa';
-  const mini = v.minikarta === 'pa' && v.instr !== 'karta';
-  $('d-miniwrap').hidden = !mini;
-  (v.instr === 'karta' ? $('d-mapwrap') : $('d-miniwrap')).prepend($('d-map'));
-  drive.showMap = v.instr === 'karta' || mini;
-  $('d-curvewrap').hidden = v.matdata !== 'fartkurva';
-  $('d-gmod').hidden = v.matdata !== 'gplatta';
+  // Delarna läses ur registret (js/drive/parts.js); d-obdrow sköts av renderObdDrive
+  for (const [id, on] of Object.entries(partVisibility(v))) $(id).hidden = !on;
+  const part = instrPart(v.instr);
+  $('drive').classList.toggle('ring-focus', !!drive.focus && part.size === 'ring');
+  const mini = miniMapOn(v);
+  (part.hostsMap ? $('d-mapwrap') : $('d-miniwrap')).prepend($('d-map'));
+  drive.showMap = !!part.hostsMap || mini;
   drive.gfieldKey = null;
   drive.instrH = null;
   $('d-dest').textContent = plan?.free ? 'Körning utan rutt' : (plan?.dest?.name || '');
@@ -3080,11 +3086,7 @@ function updateView(fn, logData = null) {
 // ---------- Redigera körvyn (pennan) ----------
 // Varje del får knappar för att byta och ta bort, rutorna kan bytas,
 // tas bort och läggas till, och under delarna listas det som går att lägga till.
-const EDIT_TARGETS = [
-  ['d-instr', 'instr'], ['d-next', 'nasta'], ['d-list', 'nasta'], ['d-gradewrap', 'hojd'],
-  ['d-obdrow', 'bilvarden'], ['d-miniwrap', 'minikarta'], ['d-curvewrap', 'matdata'], ['d-gmod', 'matdata'],
-];
-const PART_NAMES = { instr: 'instruktionen', nasta: 'nästa mål', hojd: 'höjdprofilen', bilvarden: 'värdena', minikarta: 'kartan', matdata: 'mätdatan' };
+// Delarna och deras namn står i registret (EDIT_TARGETS, partName i js/drive/parts.js).
 
 function setEditing(on) {
   drive.editing = !!on;
@@ -3111,7 +3113,7 @@ function renderEditUi() {
     const el = $(id);
     if (el.hidden) continue;
     const swap = VIEW_OPTIONS[key].filter(o => o !== 'av').length > 1;
-    const name = PART_NAMES[key];
+    const name = partName(key);
     const tools = document.createElement('div');
     tools.className = 'ed-tools';
     tools.innerHTML = (swap ? `<button type="button" data-swap="${key}" aria-label="Byt ${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg></button>` : '')
@@ -3239,8 +3241,8 @@ document.addEventListener('keydown', e => {
 /** Liten skiss av körvyn i appens tema. */
 function renderThumb(el, view) {
   el.classList.toggle('dark', document.documentElement.dataset.theme === 'dark');
-  const main = { ring: 't-ring', block: 't-block', tidslinje: 't-tl', karta: 't-map' }[view.instr];
-  const mods = [view.nasta !== 'av', view.hojd === 'pa', view.bilvarden !== 'av', view.minikarta === 'pa' && view.instr !== 'karta', view.matdata !== 'av'].filter(Boolean).length;
+  const main = instrPart(view.instr).thumb;
+  const mods = thumbMods(view);
   el.innerHTML = `<i class="t-top"></i><i class="t-main"><i class="${main}"></i></i>${'<i class="t-mod"></i>'.repeat(mods)}<i class="t-foot"></i>`;
 }
 

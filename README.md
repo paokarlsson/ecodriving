@@ -76,6 +76,8 @@ Loggarna läggs i en mapp utanför repot (de innehåller positioner). Kommandon,
 | Liten karta | På · Av |
 | Mätdata | Fartkurva · G-platta · Av |
 
+Delarna finns samlade i ett register i `js/drive/parts.js` (UI-21): en post per visning (`INSTR_PARTS`: element, ritfunktion, storleksregel och miniatyr) och per modul (`MODULE_PARTS`: element per val och namn i pennläget). `applyDriveView`, `renderDrive`, `sizeInstr`, pennläget och miniatyren i *Körvyn* läser registret, så en ny visning läggs till på ett ställe plus markup, ritfunktion och CSS. Alla sju visningar har en egen miniatyr. `test/parts.test.mjs` kräver element, ritfunktion, etikett och miniatyr för varje värde i `VIEW_OPTIONS`.
+
 Instruktionen tar den höjd som blir över när de valda delarna fått plats: ringen blir så stor som utrymmet tillåter (minst 140 px, högst bredden och höjden minus 8 px), och texten i den växer med, blockets siffra 40–96 px (`instrSize` i `js/profiles.js`). När gasen ska släppas nu blir blocket, tidslinjens kort och kartans kort fyllda.
 
 **Släppvyerna** (`js/slappvy.js`) ritas på en canvas med samma rullkurva som fartgrafen och samma lägesfärger som resten av körvyn: oliv gasa, senap snart, lera släpp och för fort, grafit rulla.

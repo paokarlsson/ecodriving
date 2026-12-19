@@ -3,6 +3,8 @@
 // som används väljs första gången och byts under Inställningar.
 // Ren logik utan DOM, så att den går att testa i Node.
 import { G } from './physics.js';
+// Cirkulär med drive/parts.js men säker: båda använder bara varandras exporter i funktioner.
+import { instrPart } from './drive/parts.js';
 
 /** Valen i körvyn. Första värdet är standard. */
 export const VIEW_OPTIONS = Object.freeze({
@@ -396,7 +398,7 @@ export function addableParts(view) {
   if (view.nasta === 'av') { add('nasta', 'nasta', 'Nästa mål'); add('nasta', 'lista', 'Vägen framåt'); }
   if (view.hojd === 'av') add('hojd', 'pa', 'Höjdprofil');
   if (view.bilvarden === 'av') { add('bilvarden', 'allt', 'Värden i rutor'); add('bilvarden', 'gas', 'Gas och varvtal'); }
-  if (view.minikarta === 'av' && view.instr !== 'karta') add('minikarta', 'pa', 'Liten karta');
+  if (view.minikarta === 'av' && !instrPart(view.instr).hostsMap) add('minikarta', 'pa', 'Liten karta');
   if (view.matdata === 'av') { add('matdata', 'fartkurva', 'Fartkurva'); add('matdata', 'gplatta', 'G-platta'); }
   return out;
 }

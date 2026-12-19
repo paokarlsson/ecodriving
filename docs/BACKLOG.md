@@ -30,7 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 21 | [UI-21](#ui-21) Samla körvyns delar i ett register | Kod | hög | M | 1,25 M | teknisk skuld |
 | 22 | [UI-22](#ui-22) Bryt ut instruction() till en ren, testad modul | Kod | hög | M | 1 M | teknisk skuld |
 | 23 | [UI-23](#ui-23) Färre instruktionsvisningar med ett gemensamt språk | Körvyn | hög | M | 1,5 M | omtag |
 | 24 | [UI-25](#ui-25) Ruttöversikten: rita rutten direkt, visa laddningen i steg och stanna kvar vid fel | Ruttöversikt | hög | M | 1 M | förbättring |
@@ -39,7 +38,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 27 | [UI-30](#ui-30) En redigerare för körvyn, i den riktiga förhandsvisningen och med bilder på visningarna | Körvyn-anpassning | hög | M | 1,75 M | omtag |
 | 28 | [UI-24](#ui-24) Ge körvyn en egen layout för liggande telefon | Körvyn | hög | L | 2,5 M | omtag |
 | 29 | [UI-33](#ui-33) Dela upp js/app.js per skärm och ta bort sidoeffekter vid import | Kod | hög | L | 3 M | teknisk skuld |
-| 30 | [UI-12](#ui-12) Rätta den tomma miniatyren för Fartmätare, Rullkurva och Släppljus | Körvyn-anpassning | medel | S | 0,2 M | bugg |
 | 31 | [UI-26](#ui-26) Gör siffrorna och grafen i ruttöversikten begripliga | Ruttöversikt | medel | S | 0,3 M | förbättring |
 | 32 | [UI-31](#ui-31) Låt förhandsvisningen visa Värden som de blir utan OBD-dosa | Körvyn-anpassning | medel | S | 0,2 M | bugg |
 | 33 | [UI-32](#ui-32) Visa inte OBD-kortet som ett fel när Bluetooth saknas | Inställningar | medel | S | 0,25 M | förbättring |
@@ -65,17 +63,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 **Summa:** ca 43 M tokens för de 40 punkter som är kvar, med Ultracode: 23,75 M för hög nytta, 15,65 M för medel och 3,65 M för låg.
 
 ## Nytta hög, insats M
-
-<a id="ui-21"></a>
-### 21. UI-21 Samla körvyns delar i ett register
-
-*Kod · nytta hög · insats M · ca 1,25 M tokens · teknisk skuld*
-
-**Problem.** En visning eller modul finns på minst sju ställen: VIEW_OPTIONS och VIEW_LABELS, markup, applyDriveView, if-kedjan i renderDrive, EDIT_TARGETS och PART_NAMES, sizeInstr, renderThumb och CSS. Släppvyerna glömdes redan i miniatyren (UI-12). README beskriver körvyn som byggd av delar, men i koden finns ingen sådan enhet, så varje omtag av körvyn (UI-19, UI-23, UI-24) blir långsamt och lätt att göra fel i.
-
-**Förslag.** Skapa js/drive/parts.js med en post per del, till exempel {key:'instr', value:'block', el, label, editName, render(view, ins), size(box), thumb}. applyDriveView, renderDrive, sizeInstr, renderEditUi och renderThumb loopar över registret. Lägg till ett test som kräver render, thumb och label för varje värde i VIEW_OPTIONS.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-21)
 
 <a id="ui-22"></a>
 ### 22. UI-22 Bryt ut instruction() till en ren, testad modul
@@ -168,17 +155,6 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-24)
 Bevis: [backlogg/README.md](backlogg/README.md#ui-33)
 
 ## Nytta medel, insats S
-
-<a id="ui-12"></a>
-### 30. UI-12 Rätta den tomma miniatyren för Fartmätare, Rullkurva och Släppljus
-
-*Körvyn-anpassning · nytta medel · insats S · ca 0,2 M tokens · bugg*
-
-**Problem.** renderThumb översätter bara ring, block, tidslinje och karta till CSS-klasser. För de tre nyare visningarna blir klassen 'undefined' och miniatyren tom, just där man väljer visning.
-
-**Förslag.** Lägg till t-meter, t-zon och t-light i .prof-thumb och i uppslaget. Lägg till ett test som kräver en miniatyr för varje värde i VIEW_OPTIONS.instr. Den långsiktiga lösningen är UI-21.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-12)
 
 <a id="ui-26"></a>
 ### 31. UI-26 Gör siffrorna och grafen i ruttöversikten begripliga
@@ -450,3 +426,5 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-19 Eget färgsystem för körlägena, skilt från accenten och lika i alla visningar (avvikelsemätaren i Rullar från UI-05 är flyttad till UI-47)
 - UI-20 Skilj på 'inget framför' och 'vet inte': okänd gräns, saknad vägdata och trafikljus
 - UI-47 Ringen i Rullar som avvikelsemätare: för fort eller rätt fart mot rullkurvan
+- UI-21 Samla körvyns delar i ett register
+- UI-12 Rätta den tomma miniatyren för Fartmätare, Rullkurva och Släppljus (gjord i UI-21: egna miniatyrer t-meter, t-zon och t-light och test per visning)
