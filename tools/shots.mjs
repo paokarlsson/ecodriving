@@ -1,0 +1,111 @@
+// Skärmbilder av alla huvudskärmar: npm run shots [-- --out dir]
+// 390x844 och 844x390, ljust och mörkt, körvyn i fasta lägen via testkroken
+// (?demo=drive), plus en uppsättning vid 150 % text. Nätet är avstängt.
+import { spawn, execSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DEMO_MODES } from '../js/demohook.js';
+import { VIEW_OPTIONS } from '../js/profiles.js';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = Number(process.env.PORT) || 8765;
+const BASE = `http://localhost:${PORT}/index.html`;
+const argOut = process.argv.indexOf('--out');
+const OUT = resolve(argOut > 0 && process.argv[argOut + 1] ? process.argv[argOut + 1] : resolve(ROOT, 'shots'));
+const SIZES = [[360, 780], [390, 844], [844, 390]];
+const THEMES = ['light', 'dark'];
+/** Skärmar som nås med appens egna knappar från Hem. */
+const CLICKS = {
+  home: [],
+  settings: ['open-settings'],
+  customize: ['open-settings', 'set-view'],
+  privacy: ['open-settings', 'set-privacy'],
+  sim: ['open-settings', 'set-sim'],
+  logs: ['open-settings', 'set-logs'],
+};
+
+/** Playwright kan vara globalt installerat, och ESM-import hittar inte globala paket. */
+async function loadPw() {
+  try { return await import('playwright'); } catch {
+    const root = execSync('npm root -g').toString().trim();
+    return createRequire(root + '/')('playwright');
+  }
+}
+
+async function waitForPort(ms = 10000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try { if ((await fetch(BASE)).ok) return; } catch { /* inte uppe än */ }
+    await new Promise(r => setTimeout(r, 150));
+  }
+  throw new Error(`Servern svarar inte på port ${PORT}`);
+}
+
+const errors = [];
+let count = 0;
+
+async function shoot(browser, { w, h, theme, screen, onboarded = true, safetyOnly = false, query = '', name, bigText = false }) {
+  const context = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme, deviceScaleFactor: 1 });
+  await context.route('**/*', r => (new URL(r.request().url()).hostname === 'localhost' ? r.continue() : r.abort()));
+  if (onboarded || safetyOnly) {
+    await context.addInitScript(({ full, theme }) => {
+      if (sessionStorage.getItem('shots.init')) return;
+      sessionStorage.setItem('shots.init', '1');
+      localStorage.setItem('bromsfri.safetyAck', 'true');
+      if (full) {
+        localStorage.setItem('bromsfri.vehicle', '"bil"');
+        localStorage.setItem('bromsfri.onboarded', 'true');
+        localStorage.setItem('bromsfri.theme', JSON.stringify(theme === 'dark' ? 'morkt' : 'ljust'));
+      }
+    }, { full: onboarded, theme });
+  }
+  const page = await context.newPage();
+  page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
+  await page.goto(BASE + query);
+  if (bigText) await page.addStyleTag({ content: 'html{font-size:150%}' });
+  for (const id of CLICKS[screen] || []) {
+    await page.evaluate(id => document.getElementById(id).click(), id);
+    await page.waitForTimeout(100);
+  }
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: resolve(OUT, name + '.png') });
+  count++;
+  await context.close();
+}
+
+const server = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: ROOT, stdio: 'ignore' });
+let browser;
+try {
+  mkdirSync(OUT, { recursive: true });
+  await waitForPort();
+  const { chromium } = await loadPw();
+  browser = await chromium.launch();
+  for (const [w, h] of SIZES) {
+    for (const theme of THEMES) {
+      const pre = `${w}x${h}-${theme}`;
+      await shoot(browser, { w, h, theme, screen: 'welcome', onboarded: false, name: `${pre}-welcome` });
+      await shoot(browser, { w, h, theme, screen: 'vehicle', onboarded: false, safetyOnly: true, name: `${pre}-vehicle` });
+      for (const screen of Object.keys(CLICKS)) await shoot(browser, { w, h, theme, screen, name: `${pre}-${screen}` });
+      for (const instr of VIEW_OPTIONS.instr) {
+        for (const mode of DEMO_MODES) {
+          await shoot(browser, { w, h, theme, screen: 'drive', query: `?demo=drive&mode=${mode}&instr=${instr}&theme=${theme}`, name: `${pre}-drive-${instr}-${mode}` });
+        }
+      }
+    }
+  }
+  // Text på 150 %
+  for (const screen of ['home', 'settings']) {
+    await shoot(browser, { w: 390, h: 844, theme: 'light', screen, bigText: true, name: `390x844-light-${screen}-text150` });
+  }
+  await shoot(browser, { w: 390, h: 844, theme: 'light', screen: 'drive', bigText: true, query: '?demo=drive&mode=approach&instr=ring&theme=light', name: '390x844-light-drive-ring-approach-text150' });
+  console.log(`${count} skärmbilder i ${OUT}`);
+} finally {
+  await browser?.close();
+  server.kill();
+}
+if (errors.length) {
+  console.error(`Fel på sidan (${errors.length}):\n` + errors.join('\n'));
+  process.exit(1);
+}

@@ -41,6 +41,7 @@ import {
 } from './profiles.js';
 import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
+import { parseDemoParams } from './demohook.js';
 import { RealCar, seededRandom } from './sim.js';
 import { sendLog, keyFor, recordSent, sentLabel, readShared, listShared, deleteShared } from './upload.js';
 import {
@@ -884,14 +885,16 @@ async function loadSimRoute(r) {
 function startSimFeed() {
   const car = new RealCar(plan.route, plan.targets, plan.limits, plan.curves, drive.baseModel, { rand: seededRandom(plan.sim.seed) });
   const t0 = Date.now() / 1000;
-  drive.sim = { car };
-  const timer = setInterval(() => {
+  let timer = null;
+  const tick = () => {
     if (!drive.engine) return;
     const obs = car.step(1);
     obs.t += t0;
     onDriveObs(obs);
     if (car.s >= plan.route.length - 2 && car.v < 0.5) clearInterval(timer);
-  }, 1000 / plan.sim.speed);
+  };
+  drive.sim = { car, step: tick };
+  timer = setInterval(tick, 1000 / plan.sim.speed);
   drive.stops.push(() => { clearInterval(timer); drive.sim = null;
     $('d-preview').textContent = 'Förhandsvisning på testväg · ✕ stänger';
     $('d-preview').classList.remove('sim-badge');
@@ -2879,8 +2882,12 @@ function vehicleArt(kind, cls = '') {
 
 /** Temat på hela appen: valt, eller telefonens läge med "Matcha system". */
 const darkMq = matchMedia('(prefers-color-scheme: dark)');
+/** Testkrok för skärmbilder (se README, "Skärmbilder och testkrok"). */
+const demoHook = parseDemoParams(location.search);
 function applyTheme() {
-  const t = resolveTheme(store.theme, darkMq.matches);
+  // Testkrokens tema gäller bara i minnet och sparas aldrig
+  const hookTema = demoHook?.theme && (demoHook.theme === 'dark' ? 'morkt' : 'ljust');
+  const t = resolveTheme(hookTema || store.theme, darkMq.matches);
   if (document.documentElement.dataset.theme !== t) {
     document.documentElement.dataset.theme = t;
     document.querySelector('meta[name="theme-color"]').content = t === 'dark' ? '#241C14' : '#F4EDE1';
@@ -3270,7 +3277,7 @@ $('cu-preview').addEventListener('click', () => previewDrive(normalizeProfile(ed
 // Körvyn med profilens delar på en testväg, utan GPS. Riktig rendering, så
 // att det man ser är det man får.
 let previewSaved = null;
-function previewDrive(p) {
+function previewDrive(p, mode = 'approach') {
   if (drive.engine) return;
   previewSaved = { plan };
   drive.preview = true;
@@ -3286,11 +3293,15 @@ function previewDrive(p) {
   show('drive');
   const s = 380, v = Math.min(70, planSettings().maxKmh || 70) / 3.6;
   const target = plan.targets.find(t => t.s > s + 200) || plan.targets[0];
-  const view = {
-    mode: 'approach', s, v, target, next: target, distToNext: target ? target.s - s : null,
+  // Fasta lägen för testkroken (?demo=drive&mode=…); 'release' är "Släpp nu"
+  const base = { s, v, target, next: target, remaining: plan.route.length - s };
+  drive.flashUntil = mode === 'release' ? Date.now() + 1e9 : 0;
+  const view = mode === 'approach' ? {
+    ...base, mode, distToNext: target ? target.s - s : null,
     distToRelease: target ? Math.max(60, Math.round((target.s - s) * 0.45)) : 240, brakeNeeded: false,
-    remaining: plan.route.length - s,
-  };
+  } : mode === 'release' || mode === 'coasting' ? { ...base, mode: 'coasting', distToTarget: target ? target.s - s : 300 }
+    : mode === 'paused' ? { ...base, mode: 'paused', paused: 'offroute' }
+    : { ...base, mode: 'arrived', s: plan.route.length, v: 0, remaining: 0 };
   requestAnimationFrame(() => {
     sizeInstr();
     renderDrive(view);
@@ -3309,10 +3320,13 @@ function endPreview(goBack = true) {
   drive.previewProfile = null;
   plan = previewSaved?.plan ?? null;
   previewSaved = null;
+  drive.flashUntil = 0;
   resetDriveLocks();
   $('d-preview').hidden = true;
   applyTheme();
-  if (goBack) back();
+  if (!goBack) return;
+  if (stack.length > 1) back();
+  else resetTo('home');
 }
 
 // ---------- Integritet ----------
@@ -3397,7 +3411,17 @@ if (!store.safetyAck) {
   }
 }
 
-// Gör det lättare att felsöka i konsolen.
-window.__bromsfri = { store, plan: () => plan, ApiError };
+// Testkroken: körvyn i ett fast läge, bara när välkomst och fordonsval är klara
+if (demoHook && store.safetyAck && store.vehicle) {
+  const p = profile();
+  previewDrive(normalizeProfile(demoHook.instr ? { ...p, view: { ...p.view, instr: demoHook.instr } } : p), demoHook.mode);
+  $('d-preview').hidden = true; // ren bild utan förhandsvisningsbricka
+  plan.dest = { name: 'Testväg' }; // och utan ordet förhandsvisning i sidfoten
+  $('d-dest').textContent = plan.dest.name;
+}
+
+// Gör det lättare att felsöka i konsolen. simStep(n) stegar en simulerad körning n sekunder.
+window.__bromsfri = { store, plan: () => plan, ApiError, show,
+  simStep: (n = 1) => { for (let i = 0; i < n && drive.sim; i++) drive.sim.step(); return drive.lastView?.mode ?? null; } };
 
 

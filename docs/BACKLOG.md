@@ -30,7 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 16 | [UI-16](#ui-16) Lägg ett skärmbildsskript och fasta UI-tillstånd i repot | Kod | hög | M | 1 M | teknisk skuld |
 | 17 | [UI-17](#ui-17) Kör UI-röktester och visuell jämförelse i CI | Kod | hög | M | 1 M | teknisk skuld |
 | 18 | [UI-18](#ui-18) Låt körvyn reagera på vad föraren gör: 'Släpp nu' tills släppt och kvitto på varje signal | Körvyn | hög | M | 1,25 M | förbättring |
 | 19 | [UI-19](#ui-19) Inför ett eget färgsystem för körlägena, skilt från accenten och lika i alla visningar | Körvyn | hög | M | 1,5 M | omtag |
@@ -71,17 +70,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 ## Nytta hög, insats M
 
-<a id="ui-16"></a>
-### 16. UI-16 Lägg ett skärmbildsskript och fasta UI-tillstånd i repot
-
-*Kod · nytta hög · insats M · ca 1 M tokens · teknisk skuld*
-
-**Problem.** Skärmbilderna i docs/screenshots är inaktuella. De visar till exempel ett expertläge som inte längre finns och saknar sex av sju visningar. Det finns inget skript för att ta nya. Ett visst läge (Rullar, Släpp nu, Pausad i en viss visning) går inte att nå utan att vänta i realtid, och sökning och översikt beror på nätet. Utan det här kan ingen omdesign jämföras före och efter.
-
-**Förslag.** Lägg till tools/shots.mjs (npm run shots) som tar alla skärmar i 390×844 och 844×390, ljust och mörkt tema. Lägg till en testkrok, ?demo=drive&mode=coasting&instr=block&theme=dark, som återanvänder previewDrive, och window.__bromsfri.simStep(n). Mocka nätet med page.route och fixturer. Ta också bilder vid 150 % text.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-16)
-
 <a id="ui-17"></a>
 ### 17. UI-17 Kör UI-röktester och visuell jämförelse i CI
 
@@ -89,7 +77,7 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-16)
 
 **Problem.** Alla 26 testfiler testar logik. Inget test laddar index.html eller app.js, och pages.yml kör bara npm test. Fel som att ✕ hamnar utanför skärmen, den tomma miniatyren och att bakåt lämnar appen upptäcks därför först av föraren.
 
-**Förslag.** Lägg till test/ui/*.spec.mjs med Playwright i ett eget CI-jobb. Röktester: första start → Hem; svep genom alla visningar utan pageerror; ✕ inom skärmen med kurvskylt vid 360 px; håll in ✕ → sammanfattning; bakåt under körning lämnar inte körvyn. Lägg till toHaveScreenshot för fem nyckellägen i stående och liggande, ljust och mörkt tema, med tillstånden från UI-16.
+**Förslag.** Lägg till test/ui/*.spec.mjs med Playwright i ett eget CI-jobb. Röktester: första start → Hem; svep genom alla visningar utan pageerror; ✕ inom skärmen med kurvskylt vid 360 px; håll in ✕ → sammanfattning; bakåt under körning lämnar inte körvyn. Lägg till toHaveScreenshot för fem nyckellägen i stående och liggande, ljust och mörkt tema, med tillstånden från UI-16. Rest från UI-16: mocka nätet i tools/shots.mjs med page.route och fixturer (geokodning, rutt, Overpass), så att sökträffar, ruttöversikten och sammanfattningen också kommer med i skärmbilderna.
 
 Bevis: [backlogg/README.md](backlogg/README.md#ui-17)
 
@@ -435,7 +423,7 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-37)
 
 **Problem.** All text är satt i px, så appen följer inte Dynamisk text på iPhone. På Android vid 150 % bryts körvyn: '70' går utanför gränsskylten och nästa mål och foten kapas. Canvastexten skalas aldrig.
 
-**Förslag.** Använd rem för text på alla skärmar utom körvyn, och -apple-system-body bakom @supports. I körvyn: tillåt radbrytning i kortet för nästa mål, ge .sign-limit min-width i em och skala canvasfonterna med rotens teckenstorlek. Ta skärmbilder vid 130, 150 och 200 % i UI-16.
+**Förslag.** Använd rem för text på alla skärmar utom körvyn, och -apple-system-body bakom @supports. I körvyn: tillåt radbrytning i kortet för nästa mål, ge .sign-limit min-width i em och skala canvasfonterna med rotens teckenstorlek. Ta skärmbilder vid 130, 150 och 200 % i UI-16. Rätta också att '50 km/h' klipps i block-kortet i Rullar vid 360 px (syns i npm run shots).
 
 Bevis: [backlogg/README.md](backlogg/README.md#ui-43)
 
@@ -504,3 +492,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-05 Gör kommandot störst vid släppet och låt siffran bara betyda en sak (utom att ringen blir avvikelsemätare för fort/rätt: ringen är fylld under rullningen, flyttad till UI-19)
 - B-01 Tid i stället för sträcka till släppet
 - UI-06 Ge 'broms kan behövas' ett eget element och ett skäl
+- UI-16 Lägg ett skärmbildsskript och fasta UI-tillstånd i repot (mockat nät för sök, översikt och sammanfattning flyttat till UI-17)

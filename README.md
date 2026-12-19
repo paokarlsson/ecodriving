@@ -284,6 +284,7 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/logbook.js` | Körlogg som JSON och lagring av de senaste loggarna |
 | `js/coastlearn.js` | Rullningar under körning: hitta, rensa och väga ihop till A och C |
 | `js/lateral.js` | Gyro → sidokraft, kurvföljning och inlärning |
+| `js/demohook.js` | Testkroken `?demo=drive` för skärmbilder |
 | `js/demo.js`, `js/sim.js` | Testbana (även förhandsvisningen av körvyn) och simulerade bilar för testerna |
 | `js/profiles.js` | Fordon och deras körvy (en profil per fordon), flytt av äldre profiler, lastbilens gränser och rullning, tema och storlek på instruktionen |
 | `js/anonid.js` | anonymt ID för skickade körloggar |
@@ -291,6 +292,12 @@ npm start         # http://localhost:8080 (sensorer och GPS kräver HTTPS eller 
 | `js/fuelmodel.js` | Bränslemodellen och backen ur OBD |
 | `js/fuelsave.js` | Bränsle sparat genom rullning |
 | `js/elevation.js` | Höjdprofil ur OBD-backen och GPS-höjden, sparad per kartruta |
+
+### Skärmbilder och testkrok
+
+- `npm run shots [-- --out dir]` tar alla skärmar i 360x780, 390x844 och 844x390, ljust och mörkt, samt en uppsättning vid 150 % text. 150 % sätts som rotens teckenstorlek och påverkar därför bara text i rem; det mesta i `css/app.css` är i px, så bilderna visar inte hur 150 % systemtext ser ut förrän UI-43 är gjord. Kräver Playwright med Chromium och python3. Nätet är avstängt under körningen, så sökning och ruttöversikt visas utan resultat. Bilderna hamnar i `shots/`, som inte versionshanteras.
+- Testkroken `index.html?demo=drive&mode=approach|release|coasting|paused|arrived&instr=ring|block|tidslinje|karta|matare|zonkurva|slappljus&theme=light|dark` öppnar körvyn i ett fast läge på testvägen (`release` är *Släpp nu*, `coasting` är *Rullar*). Den kräver att välkomst och fordonsval är klara, och temat sparas inte.
+- `window.__bromsfri.simStep(n)` stegar en pågående simulerad körning n sekunder framåt utan att vänta.
 
 ## Publicering
 
