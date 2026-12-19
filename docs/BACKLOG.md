@@ -10,12 +10,15 @@ släppvyernas undertext). Visa i stället hur lång tid det är kvar, till exemp
 "släpp om 8 s", räknat på nuvarande fart. Släppljuset räknar redan i sekunder
 (`tRel` i `js/slappvy.js`), så alla vyer bör säga samma sak.
 
-## 2. OBD-dosan kopplar ifrån sig själv
+## 2. OBD-dosan ansluter av sig själv
 
-Appen ska själv koppla ner OBD-dosan när den inte behövs längre, till exempel
-när körningen avslutas eller appen stängs, i stället för att föraren gör det
-för hand. I dag försöker `js/obd.js` ansluta igen när förbindelsen bryts
-(`lost`, `retryTimer`) så länge `wanted` är satt.
+Appen ska själv koppla in OBD-dosan när den behövs, till exempel när en
+körning startar eller dosan får ström vid tändningen, utan att föraren trycker
+på OBD-knappen. Dosan som användes senast ska kommas ihåg och anslutas
+automatiskt. I dag ansluter `js/obd.js` först när föraren valt dosan, och
+försöker sedan igen (`retryTimer`) bara så länge `wanted` är satt. Web
+Bluetooth kräver normalt en knapptryckning första gången, men en redan
+godkänd dosa kan nås via `navigator.bluetooth.getDevices()`.
 
 ## 3. Visa alla repliker som läses upp
 
