@@ -68,3 +68,32 @@ export function instrText(o) {
   }
   return null;
 }
+
+/** 'known' | 'loading' | 'missing': vet appen vad som finns framför vid s (m)? */
+export function roadDataAt(roadData, s) {
+  if (!roadData) return 'known';
+  if (roadData.failed) return 'missing';
+  if (roadData.readyS != null && s >= roadData.readyS) return 'loading';
+  return 'known';
+}
+
+/** Notisraden i Fri väg (UI-20). Trafikljuset går först om det kommer före nästa mål. */
+export function freeRoadNote({ state, signalDist = null, distToNext = null, nextText = '' }) {
+  if (signalDist != null && (distToNext == null || signalDist < distToNext)) {
+    return `Trafikljus om ${fmtDist(signalDist)} – räknas som grönt`;
+  }
+  if (state !== 'known') return 'Bara kurvor kända här';
+  return nextText;
+}
+
+/** Brickan när vägdata för hela rutten har hämtats klart (UI-20). Säg inte klar om något saknas. */
+export function roadDataDoneText(p) {
+  if (p?.roadData?.failed) return { text: 'Vägdata saknas – bara kurvor', ok: false };
+  if ((p?.osmStats?.failed || 0) > 0) return { text: 'Vägdata saknas för delar av rutten', ok: false };
+  return { text: 'Vägdata klar', ok: true };
+}
+
+/** Raden i ruttöversikten för trafikljus, som räknas som gröna (UI-20). */
+export function signalCountText(n) {
+  return `${n} trafikljus (räknas som ${n > 1 ? 'gröna' : 'grönt'})`;
+}

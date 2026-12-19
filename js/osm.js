@@ -579,6 +579,24 @@ export function buildTargets(route, elements, limits, settings) {
   return mergeTargets(t.filter(x => x.s > minS || x.kind === 'end'));
 }
 
+/** Trafikljus längs rutten som s (m), sorterade. Noder inom 30 m slås ihop (en korsning). */
+export function signalsAlong(route, elements) {
+  const s = [];
+  for (const el of elements || []) {
+    if (el.type !== 'node' || el.tags?.highway !== 'traffic_signals') continue;
+    const m = matchToRoute(route, el.lat, el.lon);
+    if (m && m.dist <= 10) s.push(m.s);
+  }
+  s.sort((a, b) => a - b);
+  return s.filter((x, i) => i === 0 || x - s[i - 1] > 30);
+}
+
+/** Avstånd till nästa trafikljus framför s inom maxAhead (m), annars null. */
+export function nextSignalDist(signals, s, maxAhead = 500) {
+  const x = (signals || []).find(v => v > s);
+  return x != null && x - s <= maxAhead ? x - s : null;
+}
+
 /**
  * Slår ihop mål som ligger inom 40 m från varandra (t.ex. flera
  * trafikljus i samma korsning): tidigaste läget och lägsta farten gäller.

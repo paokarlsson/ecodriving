@@ -30,7 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 20 | [UI-20](#ui-20) Skilj på 'inget framför' och 'vet inte': okänd gräns, saknad vägdata och trafikljus | Körvyn | hög | M | 1,25 M | förbättring |
 | 20b | [UI-47](#ui-47) Ringen i Rullar som avvikelsemätare: för fort eller rätt fart mot rullkurvan | Körvyn | hög | S | 0,4 M | förbättring |
 | 21 | [UI-21](#ui-21) Samla körvyns delar i ett register | Kod | hög | M | 1,25 M | teknisk skuld |
 | 22 | [UI-22](#ui-22) Bryt ut instruction() till en ren, testad modul | Kod | hög | M | 1 M | teknisk skuld |
@@ -67,17 +66,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 **Summa:** ca 43 M tokens för de 40 punkter som är kvar, med Ultracode: 23,75 M för hög nytta, 15,65 M för medel och 3,65 M för låg.
 
 ## Nytta hög, insats M
-
-<a id="ui-20"></a>
-### 20. UI-20 Skilj på 'inget framför' och 'vet inte': okänd gräns, saknad vägdata och trafikljus
-
-*Körvyn · nytta hög · insats M · ca 1,25 M tokens · förbättring*
-
-**Problem.** När gränsen är okänd döljs skylten helt. Medan vägdata hämtas, eller om hämtningen misslyckats, säger ringen 'Fri väg' fast stopplikt och gränser inte är kända. Trafikljus hämtas men visas aldrig, så vid ett rödljus säger appen 'Fri väg', och att de räknas som gröna står bara på välkomstskärmen. Föraren kan inte skilja 'appen vet att vägen är fri' från 'appen vet inte'.
-
-**Förslag.** Visa en grå gränsskylt med '?' när gränsen är okänd. Saknas vägdata framför: 'Fri väg · bara kurvor kända här' och en liten laddningsprick medan hämtningen pågår, sedan en kort bricka 'Vägdata klar'. Visa trafikljus som neutrala markörer utan signal: 'Trafikljus om 300 m – räknas som grönt'. I översikten visas 'N trafikljus (räknas som gröna)'.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-20)
 
 <a id="ui-47"></a>
 ### 20b. UI-47 Ringen i Rullar som avvikelsemätare: för fort eller rätt fart mot rullkurvan
@@ -386,7 +374,7 @@ bränslemodellen (`js/fuelmodel.js`).
 
 **Problem.** Kartan är en linje på sandbakgrund utan gator, namn eller skala, så föraren kan inte se om rutten går den väg hen tänkt sig. Start och mål saknar förklaring. Etiketterna 'R 15 m' är kurvradier, alltså ingenjörsspråk, och krockar i liggande läge. Måltyperna skiljs bara med färg, och oliv mot gränsbrunt är i praktiken samma färg vid färgblindhet. Gränsprickens färg är identisk med ruttlinjen.
 
-**Förslag.** Lägg en dämpad rasterbakgrund i temats färger under linjen, cachad som vägdatan, med zoom och panorering. Markera start och mål tydligt (A, flagga). Rita målen med de skyltformer som redan finns i mapview.js (triangel, åttahörning, gränsskylt). Visa 'kurva 20 km/h' i stället för R-etiketter, och bara för de 3–5 viktigaste.
+**Förslag.** Lägg en dämpad rasterbakgrund i temats färger under linjen, cachad som vägdatan, med zoom och panorering. Markera start och mål tydligt (A, flagga). Rita målen med de skyltformer som redan finns i mapview.js (triangel, åttahörning, gränsskylt). Visa 'kurva 20 km/h' i stället för R-etiketter, och bara för de 3–5 viktigaste. Rita också trafikljusen (plan.signals, från UI-20) som neutrala grå markörer utan signal, både i översikten och på kartan i körvyn.
 
 Bevis: [backlogg/README.md](backlogg/README.md#ui-37)
 
@@ -470,3 +458,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-17 Kör UI-röktester i CI, visuell jämförelse och mockat nät i skärmbilderna
 - UI-18 Låt körvyn reagera på vad föraren gör: 'Släpp nu' tills släppt och kvitto på varje signal
 - UI-19 Eget färgsystem för körlägena, skilt från accenten och lika i alla visningar (avvikelsemätaren i Rullar från UI-05 är flyttad till UI-47)
+- UI-20 Skilj på 'inget framför' och 'vet inte': okänd gräns, saknad vägdata och trafikljus

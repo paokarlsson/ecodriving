@@ -3,7 +3,7 @@ import { haversine, angleDiff, headingXY } from './geo.js';
 import { store, osmCache, netCache } from './store.js';
 import { getRoute, geocode, elevations, ApiError } from './api.js';
 import { buildRoute, headingAt, xyAt, curveTargets, gradeAt, gradeAvg, elevationAt, matchToRoute, latLonAt } from './route.js';
-import { fetchOsmAlongRoute, fetchOsmNetwork, cellsAround, assignLimits, buildTargets, countKinds, kindLabel } from './osm.js';
+import { fetchOsmAlongRoute, fetchOsmNetwork, cellsAround, assignLimits, buildTargets, countKinds, kindLabel, signalsAlong, nextSignalDist } from './osm.js';
 import { drawSlappvy, SLAPP_KINDS, canvasFont } from './slappvy.js';
 import { buildNetwork, buildHorizon, HORIZON } from './horizon.js';
 import { FuelModel } from './fuelmodel.js';
@@ -19,7 +19,7 @@ import { keysToWipe, WIPE_QUESTION } from './wipe.js';
 import { showTryCard, shortestSimRoute } from './home.js';
 import { popAction, newGen } from './router.js';
 import { newCue, resolveCue, cuePhase, shouldRepeat, cueBadge, cueFresh, CUE } from './releasecue.js';
-import { fmtDist, fmtTimeTo, instrText, brakeText, searchMeta, searchErrorText } from './format.js';
+import { fmtDist, fmtTimeTo, instrText, brakeText, searchMeta, searchErrorText, roadDataAt, freeRoadNote, roadDataDoneText, signalCountText } from './format.js';
 import { CoastLearner, CoastStats, acceptSegment } from './coastlearn.js';
 import { ObdLink, chooseDevice, knownDevice, bleSupported, engineBraking } from './obd.js';
 
@@ -221,7 +221,7 @@ function computeTargets(p) {
   const limits = capLimits(p.rawLimits, s.maxKmh);
   const targets = buildTargets(p.route, p.elements, limits, s);
   const curves = curveTargets(p.route, s.aLat, { limits });
-  return { ...p, limits, targets, curves };
+  return { ...p, limits, targets, curves, signals: signalsAlong(p.route, p.elements) };
 }
 
 // ---------- Installera som app ----------
@@ -453,7 +453,13 @@ function planFromElements(route, elements, warnings, osmStats) {
       ? 'Ingen hastighetsgräns hittades i OpenStreetMap längs rutten. Fartmål för gränser saknas, övriga fartmål gäller.'
       : `Hastighetsgräns finns i OpenStreetMap för bara ${Math.round(coverage * 100)} % av rutten; resten räknas med närmaste kända gräns.`);
   }
-  return computeTargets({ route, elements, rawLimits, coverage, warnings: w, osmStats, partial });
+  // UI-20: vet appen vad som finns framför? failed = hämtningen misslyckades helt,
+  // readyS = sträckan där bara början är hämtad (resten kommer i bakgrunden).
+  const roadData = {
+    failed: !partial && !elements.length && !!(osmStats?.error || osmStats?.failed),
+    readyS: partial ? (osmStats.readyTimeout ? 0 : (osmStats.readyS ?? 0)) : null,
+  };
+  return computeTargets({ route, elements, rawLimits, coverage, warnings: w, osmStats, partial, roadData });
 }
 
 /** Status för vägdata som hämtas i bakgrunden, i ruttöversikten och körvyn. */
@@ -480,12 +486,17 @@ function renderBackgroundStatus() {
 /** Hela rutans vägdata har kommit: byt in den i planen och i en pågående körning. */
 function applyFullPlan(route, p) {
   if (!plan || plan.route !== route) return;   // ny rutt sedan dess
+  const wasPartial = plan.partial;
   plan = { ...plan, ...p };
   bgProgress = null;
   if (drive.engine && drive.engine.route === route) {
     drive.engine.setTargets(plan.targets);
     drive.tracker?.setCurves(plan.curves, planSettings().aLat);
     drive.log?.event(Date.now() / 1000, 'osm-complete', { route: routeMeta(plan) });
+    if (wasPartial) {   // UI-20; pricken döljs i nästa renderSigns
+      const done = roadDataDoneText(p);
+      toast(done.text, false, done.ok ? 2500 : 3000);
+    }
   }
   if (!$('overview').hidden) renderOverview();
   else renderBackgroundStatus();
@@ -557,9 +568,14 @@ function renderOverview() {
     `<span><b>${n}</b> fartmål</span>` +
     (plan.coverage != null && !plan.partial ? `<span><b>${Math.round(plan.coverage * 100)}</b> % med gräns</span>` : '');
   const c = countKinds(targets);
+  // UI-20: trafikljus ger inget fartmål men visas ändå, som gröna
+  const ns = (plan.signals || []).length;
+  if (ns) c.traffic_signals = ns;
   const order = ['traffic_signals', 'roundabout', 'curve', 'limit', 'give_way', 'stop'];
   $('ov-counts').innerHTML = order.filter(k => c[k]).map(k =>
-    `<li><i style="background:${KIND_COLOR[k]}"></i>${c[k]} ${esc(c[k] > 1 ? PLURAL[k] : kindLabel(k))}${esc(legendExtra(k))}</li>`).join('');
+    `<li><i style="background:${KIND_COLOR[k]}"></i>${k === 'traffic_signals'
+      ? esc(signalCountText(ns))
+      : `${c[k]} ${esc(c[k] > 1 ? PLURAL[k] : kindLabel(k))}${esc(legendExtra(k))}`}</li>`).join('');
   const w = [...(warnings || [])];
   $('ov-warn').innerHTML = w.map(esc).join('<br>');
   $('ov-warn').hidden = !w.length;
@@ -1696,9 +1712,13 @@ function instruction(view) {
     case 'free':
       ins.head = ins.ringHead = plan?.free ? 'Utan rutt' : 'Fri väg';
       ins.eyebrow = ins.head;
-      if (view.next && view.distToNext != null) {
-        ins.note = `${kindLabel(view.next.kind)} om ${fmtDist(view.distToNext)}`;
-        ins.sub = ins.note.charAt(0).toUpperCase() + ins.note.slice(1);
+      if (!plan?.free) {
+        // UI-20: säg vad appen vet om vägen framför (trafikljus, saknad vägdata)
+        const s = view.s || 0;
+        const nextText = view.next && view.distToNext != null ? `${kindLabel(view.next.kind)} om ${fmtDist(view.distToNext)}` : '';
+        const n = freeRoadNote({ state: roadDataAt(plan?.roadData, s), signalDist: nextSignalDist(plan?.signals, s), distToNext: view.distToNext, nextText });
+        ins.note = n;
+        ins.sub = n ? n.charAt(0).toUpperCase() + n.slice(1) : '';
       }
       if (plan?.free) ins.note = ins.sub = freeRoadText(view);
       break;
@@ -1888,7 +1908,7 @@ function renderTimeline(view, ins) {
   } else {
     $('d-tleye').textContent = ins.head;
     $('d-tlhead').textContent = view.distToNext != null ? fmtDist(view.distToNext) : '–';
-    $('d-tlside').textContent = view.next ? describeTarget(view.next) : ins.sub;
+    $('d-tlside').textContent = ins.sub || (view.next ? describeTarget(view.next) : '');
   }
 }
 
@@ -2088,8 +2108,12 @@ function renderSigns(view) {
   const i = Math.min(plan.route.n - 1, Math.max(0, Math.round(s / plan.route.step)));
   const limit = plan.limits[i];
   const lim = $('d-limit');
-  lim.hidden = limit == null;
-  if (limit != null) lim.textContent = limit;
+  // UI-20: okänd gräns är en grå skylt med '?', inte en dold skylt
+  lim.hidden = false;
+  lim.classList.toggle('unknown', limit == null);
+  lim.textContent = limit == null ? '?' : limit;
+  lim.setAttribute('aria-label', limit == null ? 'Hastighetsgräns okänd' : `Hastighetsgräns ${limit}`);
+  $('d-osmdot').hidden = !plan.partial;
 
   // Kurva vi är i, eller nästa inom 300 m
   const cur = (plan.curves || []).find(c => s >= c.s - 300 && s <= c.sEnd + 10);

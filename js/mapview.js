@@ -7,7 +7,7 @@ export const TIGHT_RADIUS = 100;
 // Teak & Terrakotta: lera för ljus och stopp, senap för väjning, teak för
 // rondell, oliv för kurvor och bläckbrunt för gränser.
 export const KIND_COLOR = {
-  traffic_signals: '#C4562F', stop: '#C4562F', give_way: '#D6A029',
+  traffic_signals: '#8A8278', stop: '#C4562F', give_way: '#D6A029',
   roundabout: '#8C5A36', curve: '#4F5D36', limit: '#5B4A38', end: '#CDBB9C',
 };
 
