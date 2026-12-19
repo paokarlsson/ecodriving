@@ -28,13 +28,17 @@ export const VIEW_LABELS = Object.freeze({
   matdata: { title: 'Mätdata', av: 'Av', fartkurva: 'Fartkurva', gplatta: 'G-platta' },
 });
 
+/** UI-23: visningarna i svepet och prickarna; övriga väljs i Anpassa. */
+export const SWIPE_INSTR = Object.freeze(['ring', 'slappljus', 'karta']);
+
 /**
- * Instruktionen före eller efter cur (dir = 1 eller -1), runt om. Används
- * när föraren byter instruktion under körningen.
+ * Visningen i svepet före eller efter cur (dir = 1 eller -1), runt om. Används
+ * när föraren byter instruktion under körningen. Är cur inte med i svepet
+ * (t.ex. tidslinje, lastbilens standard, eller block) börjar svepet om.
  */
 export function nextInstr(cur, dir = 1) {
-  const list = VIEW_OPTIONS.instr;
-  const i = Math.max(0, list.indexOf(cur));
+  const list = SWIPE_INSTR, i = list.indexOf(cur);
+  if (i < 0) return dir < 0 ? list[list.length - 1] : list[0];
   return list[(i + (dir < 0 ? list.length - 1 : 1)) % list.length];
 }
 

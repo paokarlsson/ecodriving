@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_PROFILES, DEFAULT_VIEW, normalizeProfile, loadProfiles, activeProfile, vehicleSettings,
   capLimits, vehicleModel, coastKeyFor, resolveTheme, describeVehicle, describeView, truckChip,
-  instrSize, upcoming, nextAfter, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS, nextInstr,
+  instrSize, upcoming, nextAfter, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS, nextInstr, SWIPE_INSTR, VIEW_OPTIONS,
   normalizeFields, FIELD_IDS, MAX_FIELDS, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
 } from '../js/profiles.js';
 import { DEFAULT_MODEL, coastDistance } from '../js/physics.js';
@@ -200,14 +200,15 @@ test('lastbilens framförhållning: mål 6 km bort syns bara med längre lookahe
   assert.equal(run({ lookahead: 8000, approachDist: 1500 }).target?.id, 0);
 });
 
-test('nextInstr: byter instruktion runt om', () => {
-  assert.equal(nextInstr('ring'), 'block');
-  assert.equal(nextInstr('block', 1), 'tidslinje');
-  assert.equal(nextInstr('karta', 1), 'matare');
-  assert.equal(nextInstr('slappljus', 1), 'ring');
-  assert.equal(nextInstr('ring', -1), 'slappljus');
-  assert.equal(nextInstr('tidslinje', -1), 'block');
-  assert.equal(nextInstr('okänd', 1), 'block');
+test('nextInstr (UI-23): svepet går runt Ring, Släppljus och Karta', () => {
+  assert.equal(nextInstr('ring'), 'slappljus');
+  assert.equal(nextInstr('slappljus'), 'karta');
+  assert.equal(nextInstr('karta'), 'ring');
+  assert.equal(nextInstr('ring', -1), 'karta');
+  assert.equal(nextInstr('tidslinje', 1), 'ring');
+  assert.equal(nextInstr('tidslinje', -1), 'karta');
+  assert.equal(nextInstr('okänd'), 'ring');
+  assert.ok(SWIPE_INSTR.every(i => VIEW_OPTIONS.instr.includes(i)));
 });
 
 test('tidslinjens etiketter: lika mål i rad slås ihop', async () => {

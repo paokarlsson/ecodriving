@@ -35,7 +35,7 @@ import { GRAPH, coastProfile, releaseOnProfile, profileAt, drawSpeedGraph, drawE
 import { unlockAudio, sounds, speak } from './audio.js';
 import {
   normalizeProfile, vehicleProfiles, migrateProfiles, vehicleSettings, capLimits, vehicleModel, coastKeyFor,
-  resolveTheme, describeVehicle, describeView, truckChip, instrSize, upcoming, nextAfter, timeline, groupMarks, placeLabels, isTruck, isVehicleKind, nextInstr,
+  resolveTheme, describeVehicle, describeView, truckChip, instrSize, upcoming, nextAfter, timeline, groupMarks, placeLabels, isTruck, isVehicleKind, nextInstr, SWIPE_INSTR,
   VIEW_OPTIONS, VIEW_LABELS, VEHICLE_KINDS, VEHICLE_NAMES, DEFAULT_PROFILES, THEMES, TRUCK,
   FIELDS, FIELD_IDS, MAX_FIELDS, normalizeFields, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
   driveLocks,
@@ -43,7 +43,7 @@ import {
 import { newAnonId } from './anonid.js';
 import { demoData } from './demo.js';
 import { parseDemoParams } from './demohook.js';
-import { instruction as buildInstruction, describeTarget, targetKmh } from './drive/instruction.js';
+import { instruction as buildInstruction, instrLine, instrSub, describeTarget, targetKmh } from './drive/instruction.js';
 import { instrPart, partVisibility, miniMapOn, EDIT_TARGETS, partName, thumbMods } from './drive/parts.js';
 import { RealCar, seededRandom } from './sim.js';
 import { driveState } from './drivestate.js';
@@ -1790,13 +1790,13 @@ function renderSlappvy(view, ins, kind) {
     const li = Math.min(plan.route.n - 1, Math.max(0, Math.round(s / plan.route.step)));
     if (plan.limits?.[li] != null) limit = plan.limits[li] / 3.6;
   }
-  const sub = view.mode === 'approach' && view.distToRelease != null ? `släpp om ${fmtTimeTo(view.distToRelease, view.v)}`
-    : view.mode === 'coasting' ? `${view.target ? kindLabel(view.target.kind) : 'målet'} om ${fmtDist(Math.max(0, view.distToTarget))}`
-    : ins.note || ins.sub || '';
+  // UI-23: samma rubrik och avstånd som ringen (instrLine), aldrig "Gasa"
+  const head = instrLine(ins);
+  const sub = instrSub(ins);
   drawSlappvy($('d-cv'), kind, {
     mode: view.mode, s, v: view.paused === 'nogps' ? null : view.v || 0, target: gd?.target ?? null, profile: gd?.profile ?? null,
     releaseS: gd?.releaseS ?? null, hist: drive.speedHist || [], limit, distToRelease: view.distToRelease,
-    fresh: releaseFresh(), brakeNeeded: !!view.brakeNeeded, sub,
+    fresh: releaseFresh(), brakeNeeded: !!view.brakeNeeded, head, sub,
     span: drive.engine?.approachDist ?? (drive.truck ? TRUCK.approachDist : 800),
   });
 }
@@ -1858,7 +1858,7 @@ function renderTimeline(view, ins) {
   const card = $('d-tlcard');
   card.classList.toggle('urgent', ins.urgent);
   if (ins.urgent) {
-    $('d-tleye').textContent = 'Nu'; $('d-tlhead').textContent = 'Släpp gasen'; $('d-tlside').textContent = '';
+    $('d-tleye').textContent = 'Nu'; $('d-tlhead').textContent = ins.head; $('d-tlside').textContent = '';
   } else if (ins.mode === 'approach' || ins.mode === 'coasting') {
     $('d-tleye').textContent = ins.label || ins.head;
     $('d-tlhead').textContent = ins.big ?? fmtDist(ins.dist);
@@ -1874,7 +1874,7 @@ function renderMapCard(ins) {
   const card = $('d-mapwrap').querySelector('.map-card');
   card.classList.toggle('urgent', ins.urgent);
   $('d-mapeye').textContent = ins.eyebrow || ins.head;
-  $('d-maphead').textContent = ins.urgent ? 'Släpp gasen'
+  $('d-maphead').textContent = ins.urgent ? ins.head
     : ins.big ? `${ins.big} ${ins.label}`
     : ins.dist != null ? `${ins.head} ${ins.mode === 'coasting' ? '· ' : ''}${fmtDist(ins.dist)}` : (ins.sub || ins.head);
 }
@@ -2964,7 +2964,8 @@ function applyDriveView(p) {
 
 /** Prickarna under instruktionen: vilken av visningarna som visas. */
 function renderInstrDots(cur) {
-  const list = VIEW_OPTIONS.instr;
+  // UI-23: bara visningarna i svepet; är en annan vald (från Anpassa) lyser ingen prick
+  const list = SWIPE_INSTR;
   if ($('d-dots').children.length !== list.length) $('d-dots').innerHTML = '<i></i>'.repeat(list.length);
   $('d-dots').querySelectorAll('i').forEach((el, i) => el.classList.toggle('on', list[i] === cur));
   const next = VIEW_LABELS.instr[nextInstr(cur, 1)];
@@ -2972,7 +2973,8 @@ function renderInstrDots(cur) {
 }
 
 /**
- * Byter instruktion (Ring, Block, Tidslinje, Karta) mitt i körningen.
+ * Byter instruktion mitt i körningen, runt om bland Ring, Släppljus och Karta
+ * (SWIPE_INSTR, UI-23); övriga visningar väljs under Anpassa.
  * Valet sparas i fordonets körvy, så att nästa körning börjar med det.
  * Under förhandsvisningen ändras bara det som förhandsvisas.
  */

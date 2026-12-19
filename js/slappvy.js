@@ -14,6 +14,8 @@ export const LIGHT_SECS = 8;
 export const SOON_SECS = 5;
 /** km/h över rullkurvan som räknas som för fort, under som för långsamt. */
 const OVER_KMH = 3, UNDER_KMH = 4;
+/** Canvashöjd (px) under vilken bara huvudraden ritas, utan underrad och mittord. */
+const SHORT_H = 140;
 
 /** km/h över OVER_KMH där ringens överbåge i Rullar blir hel (UI-47). */
 export const RING_FULL_KMH = 12;
@@ -28,11 +30,11 @@ export function ringOver(dev) {
 }
 
 const WORDS = {
-  gas: 'Gasa', snart: 'Snart', slapp: 'Släpp nu', rulla: 'Rulla', over: 'För fort',
+  gas: 'Släpp om', snart: 'Snart', slapp: 'Släpp nu', rulla: 'Rulla', over: 'För fort',
   bromsa: 'Bromsa', under: 'Under kurvan', fri: 'Fri väg', paus: 'Pausad', framme: 'Framme',
 };
 // Färg per fas, som CSS-variabel, samma lägesfärger som resten av körvyn (UI-19):
-// oliv gasa, senap snart, lera släpp och för fort, grafit rulla
+// oliv före släpp, senap snart, lera släpp och för fort, grafit rulla
 const COLORS = {
   gas: modeToColor('fri'), snart: modeToColor('snart'), slapp: modeToColor('slapp'), rulla: modeToColor('rulla'),
   over: modeToColor('over'), bromsa: modeToColor('over'), under: modeToColor('snart'),
@@ -100,15 +102,24 @@ export const KEYVAR = Object.freeze({ free: modeToColor('fri'), approach: modeTo
 
 function withAlpha(g, a, fn) { g.globalAlpha = a; fn(); g.globalAlpha = 1; }
 
-/** Ord och undertext uppe till vänster. */
-function head(g, f, d, col, muted) {
+/** Typsnitt som får text att rymmas i max px, men inte under min px (UI-23). */
+function fitFont(g, text, w, px, max, min = 22) {
+  for (; px > min; px -= 2) { g.font = FONT(w, px); if (g.measureText(text).width <= max) return; }
+  g.font = FONT(w, min);
+}
+
+/** UI-23: stor rad uppe till vänster (samma ord som ringen, instrLine) och undertext. */
+function head(g, f, d, col, muted, w, h = 999) {
   g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-  g.fillStyle = col; g.font = FONT(600, 26); g.fillText(f.word, 18, 38);
-  if (d.sub) { g.fillStyle = muted; g.font = FONT(500, 15); g.fillText(d.sub, 18, 60); }
+  const text = d.head || f.word;
+  // Låg canvas (liggande): mindre rad och ingen underrad, så den inte ritas över mätaren
+  const px = Math.round(Math.min(30, Math.max(14, h * 0.35)));
+  g.fillStyle = col; fitFont(g, text, 700, px, w - 36, Math.min(22, px)); g.fillText(text, 18, Math.min(40, px + 6));
+  if (d.sub && h >= SHORT_H) { g.fillStyle = muted; fitFont(g, d.sub, 500, 17, w - 36, 14); g.fillText(d.sub, 18, 66); }
 }
 
 /**
- * Stapeln gasa/rulla längst ner (när vyn har plats): bilen till vänster,
+ * Stapeln före släpp/rulla längst ner (när vyn har plats): bilen till vänster,
  * sträckan till släppet och rullningen till målet skalade mot span meter.
  */
 function bar(g, w, h, d, c) {
@@ -120,7 +131,7 @@ function bar(g, w, h, d, c) {
   if (r0 > d.s) { g.fillStyle = c.free; g.beginPath(); g.roundRect(X(d.s), y, X(r0) - X(d.s), bh, [6, 0, 0, 6]); g.fill(); }
   if (t > r0) { g.fillStyle = c.rulla; g.beginPath(); g.roundRect(X(r0), y, X(t) - X(r0), bh, r0 > d.s ? [0, 6, 6, 0] : 6); g.fill(); }
   g.font = FONT(600, 12); g.fillStyle = c.muted; g.textAlign = 'center';
-  if (X(r0) - X(d.s) > 40) g.fillText('gasa', (X(d.s) + X(r0)) / 2, y + bh + 17);
+  if (X(r0) - X(d.s) > 40) g.fillText('före släpp', (X(d.s) + X(r0)) / 2, y + bh + 17);
   if (X(t) - X(r0) > 40) g.fillText('rulla', (X(r0) + X(t)) / 2, y + bh + 17);
   g.fillStyle = c.fg; g.beginPath(); g.moveTo(L, y - 2); g.lineTo(L - 7, y - 14); g.lineTo(L + 7, y - 14); g.closePath(); g.fill();
 }
@@ -133,7 +144,7 @@ function drawMatare(g, w, h, d, f, c) {
   const max = Math.max(80, Math.ceil(Math.max(vk, (d.limit || 0) * 3.6) / 20) * 20 + 20);
   const big = h > 400;
   const r = Math.max(40, Math.min(w * 0.4, h * (big ? 0.32 : 0.36))), cx = w / 2;
-  const cy = big ? h * 0.44 : Math.min(h * 0.58, 72 + r + 12);
+  const cy = big ? h * 0.44 : Math.min(h * 0.58, 80 + r + 16);   // UI-23: plats för raden överst
   const a0 = Math.PI * 0.8, sweep = Math.PI * 1.4;
   const A = k => a0 + sweep * Math.min(max, Math.max(0, k)) / max;
   g.lineCap = 'round';
@@ -147,7 +158,7 @@ function drawMatare(g, w, h, d, f, c) {
   g.font = FONT(500, 12); g.fillStyle = c.muted; g.textAlign = 'center'; g.textBaseline = 'middle';
   const step = max > 140 ? 40 : 20;
   for (let k = 0; k <= max; k += step) { const a = A(k); g.fillText(String(k), cx + Math.cos(a) * (r - 26), cy + Math.sin(a) * (r - 26)); }
-  if (pk != null) {
+  if (pk != null && h >= SHORT_H) {
     const ap = A(pk);
     g.save(); g.translate(cx + Math.cos(ap) * (r + 13), cy + Math.sin(ap) * (r + 13)); g.rotate(ap + Math.PI / 2);
     g.fillStyle = c.rulla; g.beginPath(); g.moveTo(0, 14); g.lineTo(-11, -6); g.lineTo(11, -6); g.closePath(); g.fill(); g.restore();
@@ -160,15 +171,18 @@ function drawMatare(g, w, h, d, f, c) {
   }
   g.fillStyle = c.fg; g.beginPath(); g.arc(cx, cy, 9, 0, Math.PI * 2); g.fill();
   g.textBaseline = 'alphabetic';
-  g.fillStyle = c.phase; g.font = FONT(600, big ? 34 : 28); g.fillText(f.word, cx, cy + r * 0.62);
-  if (pk != null) { g.fillStyle = c.muted; g.font = FONT(500, 14); g.fillText(`rullfart här ${Math.round(Math.min(pk, 199))}`, cx, cy + r * 0.62 + 22); }
-  if (d.sub) { g.textAlign = 'left'; g.fillStyle = c.muted; g.font = FONT(500, 15); g.fillText(d.sub, 18, 30); }
+  // Mittordet hoppas över när raden överst redan säger det ("Släpp om", "Släpp nu")
+  // och i en låg canvas, där raden överst annars hamnar ovanpå
+  const dup = d.head && d.head.toLowerCase().includes(f.word.toLowerCase());
+  if (f.fas !== 'gas' && !dup && h >= SHORT_H) { g.fillStyle = c.phase; g.font = FONT(600, big ? 34 : 28); g.fillText(f.word, cx, cy + r * 0.62); }
+  if (pk != null && h >= SHORT_H) { g.fillStyle = c.muted; g.font = FONT(500, 14); g.fillText(`rullfart här ${Math.round(Math.min(pk, 199))}`, cx, cy + r * 0.62 + 22); }
+  head(g, f, d, c.phase, c.muted, w, h);
   if (big) bar(g, w, h, d, c);
 }
 
 function drawZonkurva(g, w, h, d, f, c) {
   if (!d.profile || !d.target) {
-    head(g, f, d, c.phase, c.muted);
+    head(g, f, d, c.phase, c.muted, w, h);
     g.fillStyle = c.muted; g.font = FONT(500, 15); g.textAlign = 'center';
     g.fillText('Kurvan visas när ett mål närmar sig.', w / 2, h / 2 + 20);
     return;
@@ -215,7 +229,7 @@ function drawZonkurva(g, w, h, d, f, c) {
   g.restore();
   g.fillStyle = c.phase; g.strokeStyle = c.surface; g.lineWidth = 3;
   g.beginPath(); g.arc(X(s), Y(v), 8, 0, Math.PI * 2); g.fill(); g.stroke();
-  head(g, f, d, c.phase, c.muted);
+  head(g, f, d, c.phase, c.muted, w, h);
 }
 
 function drawSlappljus(g, w, h, d, f, c, on) {
@@ -234,13 +248,14 @@ function drawSlappljus(g, w, h, d, f, c, on) {
   let cap = '';
   if (f.fas === 'gas' && f.tRel >= LIGHT_SECS) cap = `lamporna tänds ${LIGHT_SECS} s före släpp`;
   // Tiden till släpp står i d.sub (samma regel som övriga visningar, B-01)
-  else if ((f.fas === 'gas' || f.fas === 'snart') && !d.sub) cap = `släpp om ${Math.ceil(f.tRel)} s`;
+  else if ((f.fas === 'gas' || f.fas === 'snart') && !d.sub && !d.head) cap = `släpp om ${Math.ceil(f.tRel)} s`;
   else if (f.dev != null && f.fas !== 'slapp') cap = f.dev > OVER_KMH - 1 ? `${Math.round(f.dev)} km/h över kurvan` : f.dev < -(UNDER_KMH - 1) ? `${Math.round(-f.dev)} km/h under kurvan` : 'på kurvan';
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   g.font = FONT(500, 13); g.fillText(cap, w / 2, y + dd / 2 + 30);
   const wy = Math.min(h - (big ? 110 : 40), y + dd / 2 + (big ? 92 : 70));
-  g.fillStyle = c.phase; g.font = FONT(600, big ? 46 : 34); g.fillText(f.word, w / 2, wy);
-  if (d.sub) { g.fillStyle = c.muted; g.font = FONT(500, 16); g.fillText(d.sub, w / 2, wy + 28); }
+  const word = d.head || f.word;
+  g.fillStyle = c.phase; fitFont(g, word, 600, big ? 46 : 34, w - 36); g.fillText(word, w / 2, wy);
+  if (d.sub) { g.fillStyle = c.muted; fitFont(g, d.sub, 500, 16, w - 36, 14); g.fillText(d.sub, w / 2, wy + 28); }
   if (big) bar(g, w, h, d, c);
 }
 

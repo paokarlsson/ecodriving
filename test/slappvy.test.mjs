@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { slappFas, lights, LIGHT_SECS, canvasFont, ringOver } from '../js/slappvy.js';
 
@@ -54,4 +55,20 @@ test('ringen i Rullar: avvikelse → överbåge (UI-47)', () => {
   // kedjan med slappFas: 22 m/s mot 20 på kurvan (7,2 km/h över) ger båge, 20 ger ingen
   assert.ok(ringOver(slappFas({ mode: 'coasting', s: 500, v: 22, profile }).dev) > 0);
   assert.equal(ringOver(slappFas({ mode: 'coasting', s: 500, v: 20, profile }).dev), 0);
+});
+
+test('släppvyn (UI-23): före släpp står Släpp om, aldrig Gasa', () => {
+  assert.equal(slappFas({ mode: 'approach', v: 20, distToRelease: 400 }).word, 'Släpp om');   // 20 s
+  const all = [
+    { mode: 'approach', v: 20, distToRelease: 400 }, { mode: 'approach', v: 20, distToRelease: 80 },
+    { mode: 'approach', v: 20, distToRelease: 0 }, { mode: 'free', v: 20 }, { mode: 'paused' }, { mode: 'arrived' },
+    ...[10, 20, 25, 30].map(v => ({ mode: 'coasting', s: 500, v, profile })),
+  ];
+  for (const d of all) assert.notEqual(slappFas(d).word, 'Gasa', JSON.stringify(d));
+});
+
+test('släppvyn (UI-23): ingen text i vyerna säger gasa, inte heller stapeln', () => {
+  const src = readFileSync(new URL('../js/slappvy.js', import.meta.url), 'utf8');
+  const strings = src.match(/(['`])(?:\\.|(?!\1).)*\1/g) || [];
+  for (const str of strings) assert.doesNotMatch(str, /gasa/i, str);
 });

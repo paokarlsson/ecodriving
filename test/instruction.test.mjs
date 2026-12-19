@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { instruction, describeTarget, targetKmh, DEFAULT_APPROACH } from '../js/drive/instruction.js';
+import { instruction, instrLine, instrSub, describeTarget, targetKmh, DEFAULT_APPROACH } from '../js/drive/instruction.js';
 import { PAUSE_TEXT } from '../js/drive.js';
 import { driveState } from '../js/drivestate.js';
 import { kindLabel } from '../js/osm.js';
@@ -48,11 +48,12 @@ test('coasting: Släpp nu, sent och Rullar efter fasen', () => {
   const view = { mode: 'coasting', distToTarget: 300, target: curve };
   const rel = instruction(view, { phase: 'release' });
   assert.equal(rel.urgent, true);
-  assert.equal(rel.head, 'Släpp gasen');
+  assert.equal(rel.head, 'Släpp nu');
   assert.equal(rel.ringHead, 'Släpp nu');
+  assert.equal(rel.head, rel.ringHead);
   const late = instruction(view, { phase: 'late' });
   assert.equal(late.urgent, true);
-  assert.equal(late.head, 'Sent – släpp gasen');
+  assert.equal(late.head, 'Sent – släpp nu');
   assert.equal(late.ringHead, 'Sent – släpp nu');
   for (const phase of [null, 'ack', 'missed']) {
     const r = instruction(view, { phase });
@@ -128,4 +129,42 @@ test('driveState tar läget från instruction()', () => {
   assert.equal(driveState(instruction({ mode: 'paused', paused: 'gps' })), 'paus');
   assert.equal(driveState(instruction({ mode: 'arrived' })), 'framme');
   assert.equal(driveState(instruction({ mode: 'free' })), 'fri');
+});
+
+test('instrLine (UI-23): samma rad som ringen i alla lägen, aldrig Gasa', () => {
+  const app = instruction({ mode: 'approach', distToRelease: 160, v: 20, distToNext: 400, target: curve });
+  const line = instrLine(app);
+  assert.ok(line.startsWith('Släpp om '), line);
+  assert.ok(line.endsWith(app.big), line);
+  assert.equal(instrLine(instruction({ mode: 'approach', distToRelease: 160, v: 20, target: curve })), `Släpp om ${app.big}`);
+  assert.equal(instrLine({ mode: 'approach', big: null, dist: null }), 'Släpp om');
+  const coast = { mode: 'coasting', distToTarget: 110, target: curve };
+  assert.equal(instrLine(instruction(coast, { phase: 'release' })), 'Släpp nu');
+  assert.equal(instrLine(instruction(coast, { phase: 'late' })), 'Sent – släpp nu');
+  assert.match(instrLine(instruction(coast)), /^Rullar · kurva om /);
+  assert.equal(instrLine(instruction({ mode: 'coasting', distToTarget: null, target: null })), 'Rullar');
+  assert.equal(instrLine(instruction({ mode: 'paused', paused: 'offroute' })), 'Pausad');
+  assert.equal(instrLine(instruction({ mode: 'arrived' })), 'Framme');
+  assert.equal(instrLine(instruction({ mode: 'free', s: 0 })), 'Fri väg');
+  const views = [
+    { mode: 'approach', distToRelease: 160, v: 20, target: curve }, { mode: 'approach', distToRelease: 3000, v: 1, target: limit },
+    coast, { mode: 'coasting', distToTarget: 50, target: signal }, { mode: 'paused', paused: 'nogps' },
+    { mode: 'arrived' }, { mode: 'free', s: 0 },
+  ];
+  for (const v of views) for (const phase of [null, 'release', 'late', 'ack', 'missed']) {
+    const l = instrLine(instruction(v, { phase }));
+    assert.ok(!/gasa/i.test(l), `${v.mode}/${phase}: ${l}`);
+  }
+});
+
+test('instrSub (UI-23/UI-20): underraden i släppvyerna visar också fri väg och utan rutt', () => {
+  const fri = instruction({ mode: 'free', s: 0, next: { kind: 'traffic_signals' }, distToNext: 300 });
+  assert.equal(instrSub(fri), 'Trafikljus om 300 m');
+  const utan = instruction({ mode: 'free', s: 0 }, { plan: { free: true }, freeText: 'Gräns 70 · 3 km körda' });
+  assert.equal(instrSub(utan), 'Gräns 70 · 3 km körda');
+  assert.equal(instrSub(instruction({ mode: 'paused', paused: 'offroute' })), instruction({ mode: 'paused', paused: 'offroute' }).sub);
+  const app = instruction({ mode: 'approach', distToRelease: 160, v: 20, target: curve });
+  assert.equal(instrSub(app), app.note);
+  assert.equal(instrSub(instruction({ mode: 'arrived' })), '');
+  assert.doesNotMatch(instrSub(fri) + instrSub(app), /gasa/i);
 });

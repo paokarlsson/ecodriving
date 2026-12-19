@@ -65,8 +65,8 @@ export function instruction(view, { plan = null, approachDist = DEFAULT_APPROACH
       const fresh = cueFresh(ph);
       const late = ph === 'late';
       ins.urgent = fresh;
-      ins.head = fresh ? (late ? 'Sent – släpp gasen' : 'Släpp gasen') : 'Rullar';
-      ins.ringHead = fresh ? (late ? 'Sent – släpp nu' : 'Släpp nu') : 'Rullar';
+      // UI-23: alla visningar säger samma sak som ringen; rösten säger fortfarande "Släpp gasen"
+      ins.head = ins.ringHead = fresh ? (late ? 'Sent – släpp nu' : 'Släpp nu') : 'Rullar';
       ins.dist = view.distToTarget;
       ins.eyebrow = 'Mot ' + describeTarget(view.target, false);
       ins.note = ins.eyebrow;
@@ -91,4 +91,28 @@ export function instruction(view, { plan = null, approachDist = DEFAULT_APPROACH
       break;
   }
   return ins;
+}
+
+/**
+ * Den mindre raden under instrLine i släppvyerna (UI-23): målet före släpp,
+ * skälet när det brådskar, och vad appen vet om vägen på fri väg / utan rutt
+ * (UI-20) eller varför den är pausad. Aldrig "Gasa".
+ */
+export function instrSub(ins) {
+  if (ins.mode === 'approach') return ins.note || '';
+  if (ins.mode === 'coasting') return ins.urgent ? (ins.ringNote || '') : '';
+  if (ins.mode === 'free' || ins.mode === 'paused') return ins.sub || '';
+  return '';
+}
+
+/** UI-23: en rad med rubrik och avstånd, samma ord som ringen (canvasvyerna). */
+export function instrLine(ins) {
+  if (ins.mode === 'approach') return `Släpp om ${ins.big ?? (ins.dist != null ? fmtDist(ins.dist) : '')}`.trim();
+  if (ins.mode === 'coasting') {
+    if (ins.urgent) return ins.ringHead;
+    // Under rullningen står "kurva om 110 m" (eller "110 m kvar") i label
+    const note = ins.ringNote || (ins.dist != null ? ins.label : '');
+    return note ? `Rullar · ${note}` : 'Rullar';
+  }
+  return ins.head;   // Fri väg / Utan rutt / Pausad / Framme / ''
 }

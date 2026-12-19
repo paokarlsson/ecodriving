@@ -2,7 +2,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPw, startServer, newPage, visibleScreen, rectInside } from './helpers.mjs';
-import { VIEW_OPTIONS, VIEW_LABELS } from '../../js/profiles.js';
+import { VIEW_OPTIONS, VIEW_LABELS, SWIPE_INSTR } from '../../js/profiles.js';
 import { DEMO_MODES } from '../../js/demohook.js';
 
 const PORT = Number(process.env.PORT || 8765);
@@ -50,7 +50,7 @@ describe('UI-röktester', () => {
     await waitScreen(page, 'drive');
     // Tangentbordsbytet ska verkligen byta visning: prickarna och toasten följer med.
     const seen = [];
-    for (const _ of VIEW_OPTIONS.instr) {
+    for (const _ of SWIPE_INSTR) {
       await page.keyboard.press('ArrowRight');
       await page.waitForTimeout(150);
       seen.push(await page.evaluate(() => {
@@ -58,8 +58,9 @@ describe('UI-röktester', () => {
         return { i, toast: document.getElementById('toast')?.textContent.trim() };
       }));
     }
-    const order = VIEW_OPTIONS.instr.map((_, k) => VIEW_OPTIONS.instr[(VIEW_OPTIONS.instr.indexOf('ring') + 1 + k) % VIEW_OPTIONS.instr.length]);
-    assert.deepEqual(seen.map(s => VIEW_OPTIONS.instr[s.i]), order, 'aktiv prick efter varje ArrowRight');
+    // UI-23: svepet går bara runt Ring, Släppljus och Karta
+    const order = SWIPE_INSTR.map((_, k) => SWIPE_INSTR[(SWIPE_INSTR.indexOf('ring') + 1 + k) % SWIPE_INSTR.length]);
+    assert.deepEqual(seen.map(s => SWIPE_INSTR[s.i]), order, 'aktiv prick efter varje ArrowRight');
     assert.deepEqual(seen.map(s => s.toast), order.map(v => VIEW_LABELS.instr[v]), 'toast efter varje ArrowRight');
     for (const mode of DEMO_MODES) {
       for (const instr of VIEW_OPTIONS.instr) {
@@ -67,7 +68,8 @@ describe('UI-röktester', () => {
         await waitScreen(page, 'drive');
         await page.waitForTimeout(50);
         const on = await page.evaluate(() => [...document.querySelectorAll('#d-dots i')].findIndex(el => el.classList.contains('on')));
-        assert.equal(VIEW_OPTIONS.instr[on], instr, `${mode}/${instr}`);
+        if (SWIPE_INSTR.includes(instr)) assert.equal(SWIPE_INSTR[on], instr, `${mode}/${instr}`);
+        else assert.equal(on, -1, `${mode}/${instr}: ingen prick utanför svepet`);
       }
     }
     assert.deepEqual(errors, []);
