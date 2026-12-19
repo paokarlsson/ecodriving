@@ -2,6 +2,7 @@
 // Playwright importeras först i loadPw, så att rectInside kan enhetstestas utan Playwright.
 import { spawn, execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { installNetMock } from './netmock.mjs';
 
 export const ROOT = new URL('../../', import.meta.url).pathname;
 
@@ -24,10 +25,11 @@ export async function startServer(port) {
   throw new Error(`Servern svarar inte på port ${port}`);
 }
 
-/** Ny kontext per test (inget localStorage läcker), nätet avstängt utom localhost. */
-export async function newPage(browser, { w = 390, h = 844, theme = 'light', onboarded = true } = {}) {
+/** Ny kontext per test (inget localStorage läcker). net 'off': nätet avstängt utom localhost; 'mock': fixturen (netmock.mjs). */
+export async function newPage(browser, { w = 390, h = 844, theme = 'light', onboarded = true, net = 'off' } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme, deviceScaleFactor: 1 });
-  await ctx.route('**/*', r => (new URL(r.request().url()).hostname === 'localhost' ? r.continue() : r.abort()));
+  if (net === 'mock') await installNetMock(ctx);
+  else await ctx.route('**/*', r => (new URL(r.request().url()).hostname === 'localhost' ? r.continue() : r.abort()));
   if (onboarded) {
     await ctx.addInitScript(t => {
       if (sessionStorage.getItem('ui.init')) return;

@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      update_baseline:
+        description: 'Ta fram baslinjen för den visuella jämförelsen i CI (artefakten ui-baseline)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,8 +32,9 @@ jobs:
           node-version: 22
       - run: npm test
 
-  # UI-röktester med Playwright och Chromium (test/ui/). Vid fel laddas
-  # test/ui/out/ upp som artefakt.
+  # UI-röktester och visuell jämförelse med Playwright och Chromium (test/ui/).
+  # test/ui/out/ laddas alltid upp som artefakt (avvikelser och, när en
+  # baslinjebild saknas, CI:s egen bild att checka in i test/ui/baseline/).
   ui:
     runs-on: ubuntu-latest
     steps:
@@ -38,13 +44,28 @@ jobs:
           node-version: 22
       - run: npm i --no-save playwright@1.63.0
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:ui
-      - if: failure()
+      - name: UI-röktester
+        run: node --test --test-concurrency=1 test/ui/smoke.spec.mjs
+      # Baslinjen i test/ui/baseline/ är tagen utanför CI. Tills den ersatts med
+      # CI:s egen (kör arbetsflödet manuellt med update_baseline och checka in
+      # artefakten ui-baseline) får jämförelsen inte stoppa publiceringen.
+      # Ta då bort continue-on-error.
+      - name: Visuell jämförelse
+        continue-on-error: true
+        env:
+          UPDATE_BASELINE: ${{ inputs.update_baseline && '1' || '' }}
+        run: node --test test/ui/visual.spec.mjs
+      - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ui-diff
           path: test/ui/out/
           if-no-files-found: ignore
+      - if: inputs.update_baseline
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-baseline
+          path: test/ui/baseline/
 
   # Bygg och ladda upp i ett eget jobb. När publiceringsjobbet startar är
   # filerna då helt klara hos GitHub; i samma jobb hände det att

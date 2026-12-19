@@ -34,6 +34,7 @@ test('UI-röktesterna körs i ett eget CI-jobb', () => {
   assert.ok(pkg.scripts['test:ui'], 'scripts.test:ui i package.json');
   const yml = read('.github/workflows/pages.yml');
   assert.match(yml, /^ {2}ui:/m, 'jobbet ui i pages.yml');
-  assert.ok(yml.includes('npm run test:ui'), 'pages.yml kör npm run test:ui');
+  assert.ok(yml.includes('test/ui/smoke.spec.mjs'), 'pages.yml kör röktesterna');
+  assert.ok(yml.includes('test/ui/visual.spec.mjs'), 'pages.yml kör den visuella jämförelsen');
   assert.match(yml, /needs: \[test, ui\]/, 'publiceringen väntar på båda jobben');
 });

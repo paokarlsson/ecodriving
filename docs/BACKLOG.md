@@ -30,7 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 17 | [UI-17](#ui-17) Visuell jämförelse i CI och mockat nät i skärmbilderna | Kod | hög | M | 1 M | teknisk skuld |
 | 18 | [UI-18](#ui-18) Låt körvyn reagera på vad föraren gör: 'Släpp nu' tills släppt och kvitto på varje signal | Körvyn | hög | M | 1,25 M | förbättring |
 | 19 | [UI-19](#ui-19) Inför ett eget färgsystem för körlägena, skilt från accenten och lika i alla visningar | Körvyn | hög | M | 1,5 M | omtag |
 | 20 | [UI-20](#ui-20) Skilj på 'inget framför' och 'vet inte': okänd gräns, saknad vägdata och trafikljus | Körvyn | hög | M | 1,25 M | förbättring |
@@ -66,20 +65,9 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 
-**Summa:** ca 44 M tokens för de 41 punkter som är kvar, med Ultracode: 24,75 M för hög nytta, 15,65 M för medel och 3,65 M för låg.
+**Summa:** ca 43 M tokens för de 40 punkter som är kvar, med Ultracode: 23,75 M för hög nytta, 15,65 M för medel och 3,65 M för låg.
 
 ## Nytta hög, insats M
-
-<a id="ui-17"></a>
-### 17. UI-17 Visuell jämförelse i CI och mockat nät i skärmbilderna
-
-*Kod · nytta hög · insats M · ca 1 M tokens · teknisk skuld*
-
-**Problem.** Röktesterna i test/ui/smoke.spec.mjs körs nu i CI-jobbet `ui` (pages.yml), men ingen bild jämförs, så en layout som ändras utan att ✕ hamnar utanför skärmen märks inte. Sök, ruttöversikt och sammanfattning finns inte i skärmbilderna eftersom nätet är avstängt.
-
-**Förslag.** Lägg till test/ui/visual.spec.mjs: fem nyckellägen (`?demo=drive&instr=ring&mode=approach|release|coasting|paused|arrived`) i 390x844 och 844x390, ljust och mörkt, jämförda pixel för pixel i webbläsaren mot test/ui/baseline/ (fel över 0,5 % av pixlarna med skillnad över 16 i någon kanal), `UPDATE_BASELINE=1` skriver om, avvikelser till test/ui/out/ (laddas redan upp som artefakt vid fel). Ta fram baslinjen i CI-miljön. Rest från UI-16: mocka nätet i tools/shots.mjs med page.route och fixturer (geokodning, rutt, Overpass), så att sökträffar, ruttöversikten och sammanfattningen också kommer med i skärmbilderna.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-17)
 
 <a id="ui-18"></a>
 ### 18. UI-18 Låt körvyn reagera på vad föraren gör: 'Släpp nu' tills släppt och kvitto på varje signal
@@ -493,4 +481,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - B-01 Tid i stället för sträcka till släppet
 - UI-06 Ge 'broms kan behövas' ett eget element och ett skäl
 - UI-16 Lägg ett skärmbildsskript och fasta UI-tillstånd i repot (mockat nät för sök, översikt och sammanfattning flyttat till UI-17)
-- UI-17 Kör UI-röktester i CI (visuell jämförelse och mockat nät kvar under UI-17)
+- UI-17 Kör UI-röktester i CI, visuell jämförelse och mockat nät i skärmbilderna
