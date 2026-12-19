@@ -4,7 +4,7 @@ import {
   DEFAULT_PROFILES, DEFAULT_VIEW, normalizeProfile, loadProfiles, activeProfile, vehicleSettings,
   capLimits, vehicleModel, coastKeyFor, resolveTheme, describeVehicle, describeView, truckChip,
   instrSize, bigLayout, normalizeInstr, upcoming, nextAfter, timeline, TRUCK, vehicleProfiles, migrateProfiles, VEHICLE_KINDS, nextInstr, SWIPE_INSTR, VIEW_OPTIONS,
-  normalizeFields, FIELD_IDS, MAX_FIELDS, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
+  normalizeFields, FIELD_IDS, MAX_FIELDS, FIELDS, DEFAULT_FIELDS, NO_OBD_FIELDS, shownValues, removePart, swapPart, addPart, addableParts, setField, addField, removeField,
 } from '../js/profiles.js';
 import { DEFAULT_MODEL, coastDistance } from '../js/physics.js';
 import { DEFAULT_SETTINGS } from '../js/store.js';
@@ -368,4 +368,17 @@ test('UI-30 Ångra efter ×: addPart med förra värdet ger samma vy', () => {
     }
     for (const k of EP30) assert.equal(add30(v, k, 'av'), v);
   }
+});
+
+test('shownValues: Värden som de visas utan och med OBD-dosa (UI-31)', () => {
+  assert.deepEqual(shownValues({ bilvarden: 'gas', falt: [...DEFAULT_FIELDS] }, false), { mode: 'allt', falt: ['snitt', 'tid', 'lutning'], needsObd: false });
+  assert.deepEqual(shownValues({ bilvarden: 'gas', falt: [...DEFAULT_FIELDS] }, true), { mode: 'gas', falt: [...DEFAULT_FIELDS], needsObd: false });
+  assert.deepEqual(shownValues({ bilvarden: 'allt', falt: ['gas', 'snitt'] }, false), { mode: 'allt', falt: ['gas', 'snitt'], needsObd: true });
+  assert.deepEqual(shownValues({ bilvarden: 'allt', falt: ['gas', 'snitt'] }, true), { mode: 'allt', falt: ['gas', 'snitt'], needsObd: false });
+  const av = shownValues({ bilvarden: 'av' }, false);
+  assert.equal(av.mode, 'av');
+  assert.equal(av.needsObd, false);
+  assert.deepEqual(shownValues({ bilvarden: 'allt' }, false).falt, [...NO_OBD_FIELDS]);
+  assert.deepEqual(shownValues(undefined, false), { mode: 'allt', falt: [...NO_OBD_FIELDS], needsObd: false });
+  assert.ok(NO_OBD_FIELDS.every(f => FIELDS[f] && !FIELDS[f].obd));
 });

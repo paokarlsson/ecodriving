@@ -19,8 +19,9 @@ export const soundSummary = s => (s.voice ? 'Röst och ton' : 'Bara ton');
 
 export const styleSummary = s => `Marginal ${dec(s.marginS, 1)} s · kurvor ${curveWord(s.aLat / 9.81)}`;
 
-/** OBD-dosans status, med samma ord som OBD-kortets rubrik. */
-export function obdStatusSummary({ saved, state, name }) {
+/** OBD-dosans status, med samma ord som OBD-kortets rubrik. ble = Web Bluetooth finns (UI-32). */
+export function obdStatusSummary({ saved, state, name, ble = true }) {
+  if (!ble && !saved) return 'Kräver Chrome på Android';
   const n = saved?.name || name || 'OBD-dosa';
   if (state === 'connected') return `${n} · ansluten`;
   if (state === 'connecting' || state === 'testing') return `${n} · ansluter…`;

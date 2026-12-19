@@ -208,4 +208,73 @@ describe('UI-röktester', () => {
     assert.deepEqual(errors, []);
     await ctx.close();
   });
+
+  it('UI-31: Värden i förhandsvisningen utan dosa, med en OBD-ruta och med sparad dosa', async () => {
+    const { ctx, page, errors } = await newPage(browser, { w: 360, h: 780 });
+    await page.goto(BASE);
+    await waitScreen(page, 'home');
+    await page.click('#open-settings');
+    await waitScreen(page, 'settings');
+    await page.click('#set-view');
+    await page.click('#cu-preview');
+    await waitScreen(page, 'drive');
+    await page.waitForFunction(() => document.getElementById('drive').classList.contains('editing'));
+    const state = () => page.evaluate(() => {
+      const row = document.getElementById('d-obdrow');
+      return {
+        cells: [...row.querySelectorAll('.obd-cell:not(.ed-plus)')].map(c => ({
+          label: c.querySelector('span').textContent.trim(), value: c.querySelector('b').textContent.trim(),
+          dim: c.classList.contains('needs-obd') })),
+        need: !document.getElementById('d-obdneed').hidden,
+        line: document.getElementById('d-obdline').textContent.trim(),
+      };
+    });
+    // Utan dosa: rutor med fält som fungerar utan dosa, inga påhittade OBD-värden
+    let st = await state();
+    assert.deepEqual(st.cells.map(c => c.label), ['Snitt', 'Tid', 'Lutn.']);
+    assert.ok(st.cells.every(c => !c.dim && c.value !== '–'), JSON.stringify(st));
+    assert.equal(st.need, false);
+    assert.equal(st.line, '');
+
+    // Lägg till Gas: rutan dämpas, visar – och raden säger 'kräver OBD-dosa'; panelen säger detsamma
+    await page.click('#d-obdrow [data-slot=add]');
+    await page.waitForFunction(() => !document.getElementById('d-edsheet').hidden);
+    assert.match(await page.textContent('#d-edfields [data-field=gas]'), /kräver OBD-dosa/);
+    await page.click('#d-edfields [data-field=gas]');
+    await page.waitForFunction(() => !document.getElementById('d-obdneed').hidden);
+    st = await state();
+    assert.deepEqual(st.cells.map(c => c.label), ['Snitt', 'Tid', 'Lutn.', 'Gas']);
+    assert.deepEqual(st.cells.map(c => c.dim), [false, false, false, true]);
+    assert.equal(st.cells[3].value, '–');
+    assert.ok((await page.$$eval('#d-edchips .ed-row', rs => rs.map(r => r.textContent)))
+      .some(t => t.includes('kräver OBD-dosa')));
+    // Raderna får inte klippa etiketterna med fyra rutor
+    const clipped = await page.$$eval('#d-obdrow .obd-cell > span', els => els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent));
+    assert.deepEqual(clipped, []);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  it('UI-31: med sparad dosa visar förhandsvisningen OBD-värdena som förut', async () => {
+    const { ctx, page, errors } = await newPage(browser, { w: 390, h: 844 });
+    await page.addInitScript(() => localStorage.setItem('bromsfri.obd', JSON.stringify({ name: 'Vgate iCar', auto: true })));
+    await page.goto(BASE);
+    await waitScreen(page, 'home');
+    await page.click('#open-settings');
+    await waitScreen(page, 'settings');
+    await page.click('#set-view');
+    await page.click('#cu-preview');
+    await waitScreen(page, 'drive');
+    await page.waitForFunction(() => !document.getElementById('d-obdrow').hidden);
+    const st = await page.evaluate(() => ({
+      need: !document.getElementById('d-obdneed').hidden,
+      dim: document.querySelectorAll('#d-obdrow .needs-obd').length,
+      line: document.getElementById('d-obdline').textContent,
+    }));
+    assert.equal(st.need, false);
+    assert.equal(st.dim, 0);
+    assert.match(st.line, /gas .*rpm/);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
 });

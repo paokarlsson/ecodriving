@@ -29,8 +29,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 32 | [UI-31](#ui-31) Låt förhandsvisningen visa Värden som de blir utan OBD-dosa | Körvyn-anpassning | medel | S | 0,2 M | bugg |
-| 33 | [UI-32](#ui-32) Visa inte OBD-kortet som ett fel när Bluetooth saknas | Inställningar | medel | S | 0,25 M | förbättring |
 | 34 | [UI-38](#ui-38) Tryckytor på minst 44 px i körvyn och i reglagen | Genomgående | medel | S | 0,3 M | förbättring |
 | 35 | [B-05](#b-05) Vad sparas om man kör 10 km/h långsammare (eller snabbare)? | Statistik | medel | S | 0,4 M | ny funktion |
 | 36 | [UI-15](#ui-15) Flytta toasten från knapparna och ge fel en åtgärd | Genomgående | medel | M | 0,75 M | omtag |
@@ -50,31 +48,9 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 
-**Summa:** ca 18,8 M tokens för de 20 punkter som är kvar, med Ultracode: 15,15 M för medel nytta och 3,65 M för låg (inga punkter med hög nytta kvar).
+**Summa:** ca 18,35 M tokens för de 18 punkter som är kvar, med Ultracode: 14,7 M för medel nytta och 3,65 M för låg (inga punkter med hög nytta kvar).
 
 ## Nytta medel, insats S
-
-<a id="ui-31"></a>
-### 32. UI-31 Låt förhandsvisningen visa Värden som de blir utan OBD-dosa
-
-*Körvyn-anpassning · nytta medel · insats S · ca 0,2 M tokens · bugg*
-
-**Problem.** Förhandsvisningen visar alltid påhittade OBD-värden (gas 0 %, 1 150 rpm). Under riktig körning utan dosa, alltså alltid på iPhone, döljs Värden helt, eftersom alla standardfält kräver OBD. Användaren väljer något som aldrig syns i bilen.
-
-**Förslag.** Skriv 'kräver OBD-dosa' vid Värden och vid OBD-fälten. Har ingen dosa anslutits: visa delen nedtonad med '–' och använd standardfält som fungerar utan dosa (snittfart, körtid, lutning).
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-31)
-
-<a id="ui-32"></a>
-### 33. UI-32 Visa inte OBD-kortet som ett fel när Bluetooth saknas
-
-*Inställningar · nytta medel · insats S · ca 0,25 M tokens · förbättring*
-
-**Problem.** OBD-kortet är den största delen av Inställningar. Det har en röd ram och en aktiv knapp 'Anslut OBD-dosa' även i webbläsare utan Web Bluetooth, till exempel alla iPhone, där det först längst ner står att det inte fungerar. När dosan tappar anslutningen under körning syns det bara i en toast i 4 s.
-
-**Förslag.** Utan Bluetooth: neutral ram och bara texten 'Kräver Chrome på Android', utan steg och knapp. Med Bluetooth: en rad med status på huvudsidan och en undersida för anslutningen, med levande värden och PID:er hopfällda under Diagnostik. När dosan tappas i körvyn visar OBD-chipet ett överstruket läge så länge det gäller.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-32)
 
 <a id="ui-38"></a>
 ### 34. UI-38 Tryckytor på minst 44 px i körvyn och i reglagen
@@ -326,3 +302,5 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-24 Ge körvyn en egen layout för liggande telefon
 - UI-33 Dela upp js/app.js per skärm och ta bort sidoeffekter vid import (12 steg: js/screens/*, js/ui/nav.js, js/drive/{render,edit,preview,state}.js; förhandsvisningen med egen plan, leave i navigeringen, drive delat i driveSession och driveUi)
 - UI-26 Gör siffrorna och grafen i ruttöversikten begripliga
+- UI-31 Förhandsvisningen visar Värden som de blir utan OBD-dosa
+- UI-32 OBD-kortet utan Bluetooth: neutral ram och Kräver Chrome på Android, Diagnostik hopfälld

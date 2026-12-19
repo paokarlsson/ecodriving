@@ -1845,10 +1845,10 @@ function updateView(fn, logData = null) {
 }
 
 // ---------- Körvyns rendering (js/drive/render.js) ----------
-initRender({ $, esc, driveSession, driveUi, drivePlan, profile, model, planSettings, routeEnvelope, freeRoadText, obd, obdActive, releaseFresh, releasePhase });
+initRender({ $, esc, driveSession, driveUi, drivePlan, profile, model, planSettings, routeEnvelope, freeRoadText, obd, obdActive, releaseFresh, releasePhase, hasObd: () => !!store.obd });
 
 // ---------- Redigera körvyn (js/drive/edit.js) ----------
-initEdit({ $, esc, toast, driveUi, updateView, switchInstr, renderObdDrive, sizeInstr, renderDrive });
+initEdit({ $, esc, toast, driveUi, hasObd: () => !!store.obd, updateView, switchInstr, renderObdDrive, sizeInstr, renderDrive });
 
 // ---------- Hjälp: valpiller ----------
 /** Grupp med valbara piller (radioknappar). */

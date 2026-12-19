@@ -49,8 +49,19 @@ test('obd.protocolName: kända och okända protokoll', () => {
   assert.equal(obdScreen.protocolName('Z'), 'Z');
 });
 
-test('obd.renderCard: ingen dosa sparad, sedan en sparad dosa (fejkad $)', () => {
-  const el = new Proxy({}, { get: (o, k) => (o[k] ||= { textContent: '', innerHTML: '', hidden: false, checked: false, className: '', classList: { toggle() {} }, style: {}, addEventListener() {} }) });
+/** Kör fn med en fejkad navigator (med eller utan Web Bluetooth). */
+function withNavigator(nav, fn) {
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: nav, configurable: true, writable: true });
+  try { fn(); } finally {
+    if (had) Object.defineProperty(globalThis, 'navigator', had); else delete globalThis.navigator;
+  }
+}
+
+const fakeEls = () => new Proxy({}, { get: (o, k) => (o[k] ||= { textContent: '', innerHTML: '', hidden: false, checked: false, className: '', classList: { toggle() {}, add() {}, remove() {} }, style: {}, addEventListener() {} }) });
+
+test('obd.renderCard: ingen dosa sparad, sedan en sparad dosa (fejkad $)', () => withNavigator({ bluetooth: {} }, () => {
+  const el = fakeEls();
   const store = { obd: null };
   let rows = 0;
   obdScreen.init({
@@ -72,6 +83,35 @@ test('obd.renderCard: ingen dosa sparad, sedan en sparad dosa (fejkad $)', () =>
   assert.equal(el['obd-auto'].checked, true);
   assert.equal(el['obd-forget'].hidden, false);
   assert.equal(rows, 2);
+}));
+
+test('obd.renderCard utan Web Bluetooth: bara Kräver Chrome på Android (UI-32)', () => withNavigator({}, () => {
+  const el = fakeEls();
+  const store = { obd: null };
+  obdScreen.init({
+    $: id => el[id], esc: s => String(s), store,
+    obdLink: { state: 'off', session: null, device: null, error: null },
+    obd: { last: null, step: null },
+    pickAndConnectObd() {}, renderObdRow() {},
+  });
+  obdScreen.renderCard();
+  assert.equal(el['obd-title'].textContent, 'Kräver Chrome på Android');
+  for (const id of ['obd-steps', 'obd-connect', 'obd-hint', 'obd-live', 'obd-forget']) assert.equal(el[id].hidden, true, id);
+  store.obd = { name: 'Vgate' };
+  obdScreen.renderCard();
+  assert.equal(el['obd-forget'].hidden, false); // en sparad dosa går ändå att glömma
+  assert.equal(el['obd-connect'].hidden, true);
+}));
+
+test('obd.obdCardMode (UI-32)', () => {
+  const m = obdScreen.obdCardMode;
+  assert.equal(m({ ble: false, saved: null, state: 'idle' }), 'unsupported');
+  assert.equal(m({ ble: false, saved: { id: 'x' }, state: 'connected' }), 'unsupported');
+  assert.equal(m({ ble: true, saved: { id: 'x' }, state: 'connected' }), 'on');
+  assert.equal(m({ ble: true, saved: null, state: 'connecting' }), 'busy');
+  assert.equal(m({ ble: true, saved: null, state: 'testing' }), 'busy');
+  assert.equal(m({ ble: true, saved: { id: 'x' }, state: 'off' }), 'saved');
+  assert.equal(m({ ble: true, saved: null, state: 'off' }), 'new');
 });
 
 test('overview.legendExtra: lägsta kurvfart och faktiska sänkningar (UI-26)', () => {

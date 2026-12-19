@@ -11,6 +11,13 @@ const PROTOCOLS = {
 export const protocolName = p => (p ? PROTOCOLS[p.replace(/^A(?=.)/, '').toUpperCase()] || p : '–');
 const PEDAL_NAME = { 0x5a: 'gaspedal (relativ)', 0x49: 'gaspedal', 0x45: 'gasspjäll (relativt)', 0x11: 'gasspjäll' };
 
+/** UI-32: vad kortet visar. ble = Web Bluetooth finns, saved = sparad dosa, state = obdLink.state. */
+export function obdCardMode({ ble, saved, state }) {
+  if (!ble) return 'unsupported';
+  const busy = state === 'connecting' || state === 'testing';
+  return state === 'connected' ? 'on' : busy ? 'busy' : saved ? 'saved' : 'new';
+}
+
 /** Sidans enter. Gör ingenting före init. */
 export function enter() { renderCard(); }
 
@@ -23,9 +30,22 @@ export function renderCard() {
   const saved = store.obd;
   const st = obdLink.state;
   const info = obdLink.session?.info;
-  const busy = st === 'connecting' || st === 'testing';
-  const on = st === 'connected';
-  $('obd-card').classList.toggle('off', !saved && !busy && !on);
+  const cm = obdCardMode({ ble: bleSupported(), saved, state: st });
+  // UI-32: utan Web Bluetooth (alla iPhone) går ingen dosa att ansluta: bara en neutral rad
+  $('obd-card').classList.toggle('unsupported', cm === 'unsupported');
+  if (cm === 'unsupported') {
+    $('obd-card').classList.remove('off');
+    $('obd-dot').className = 'obd-dot';
+    $('obd-title').textContent = 'Kräver Chrome på Android';
+    $('obd-sub').textContent = 'Safari och andra webbläsare på iPhone saknar Bluetooth för webbsidor. Utan dosa används GPS.';
+    for (const id of ['obd-steps', 'obd-test', 'obd-live', 'obd-auto-row', 'obd-connect', 'obd-retest', 'obd-disconnect', 'obd-hint']) $(id).hidden = true;
+    $('obd-forget').hidden = !saved;
+    return;
+  }
+  const busy = cm === 'busy';
+  const on = cm === 'on';
+  $('obd-hint').hidden = false;
+  $('obd-card').classList.toggle('off', cm === 'new');
   $('obd-dot').className = 'obd-dot ' + (on ? 'on' : busy || st === 'lost' ? 'busy' : '');
   const name = saved?.name || obdLink.device?.name || 'OBD-dosa';
   $('obd-title').textContent = on ? `${name} · ansluten`
@@ -62,9 +82,7 @@ export function renderCard() {
   $('obd-retest').hidden = !on;
   $('obd-disconnect').hidden = !on && st !== 'lost';
   $('obd-forget').hidden = !saved;
-  $('obd-hint').textContent = bleSupported()
-    ? 'Fungerar i Chrome på Android. Dosan ska inte parkopplas i telefonens Bluetooth-inställningar.'
-    : 'Den här webbläsaren saknar Bluetooth. Använd Chrome på Android.';
+  $('obd-hint').textContent = 'Fungerar i Chrome på Android. Dosan ska inte parkopplas i telefonens Bluetooth-inställningar.';
   if (on) renderLive();
 }
 

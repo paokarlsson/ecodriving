@@ -320,6 +320,7 @@
     <div class="mod obd-row" id="d-obdrow" aria-live="off" hidden>
       <span class="obd-state" id="d-ebrake" hidden>Motorbroms</span>
       <span id="d-obdline"></span>
+      <small class="obd-need" id="d-obdneed" hidden>kräver OBD-dosa</small>
     </div>
     <div class="mod mod-mini" id="d-miniwrap" hidden>
       <canvas id="d-map" class="drive-map" aria-hidden="true"></canvas>
@@ -495,18 +496,21 @@
           <li>Tryck på Anslut och välj dosan i Chromes lista.</li>
         </ol>
         <ul class="obd-test" id="obd-test" hidden></ul>
-        <div class="obd-live" id="obd-live" hidden>
-          <div class="obd-val"><span>Fart</span><b id="obd-kmh">–</b></div>
-          <div class="obd-val"><span>Varvtal</span><b id="obd-rpm">–</b></div>
-          <div class="obd-val wide"><span>Gaspedal <small>tryck lite på gasen för att testa</small></span>
-            <div class="obd-bar"><div id="obd-pedalbar"></div></div><b id="obd-pedal">–</b></div>
-          <div class="obd-val"><span>Kylvätska</span><b id="obd-coolant">–</b></div>
-          <div class="obd-val"><span>Motorlast</span><b id="obd-load">–</b></div>
-          <details class="obd-other wide" id="obd-other-box">
-            <summary>Övrigt <small id="obd-other-n"></small></summary>
-            <dl id="obd-other"></dl>
-          </details>
-        </div>
+        <details class="obd-diag" id="obd-live" hidden>
+          <summary>Diagnostik <small>levande värden</small></summary>
+          <div class="obd-live">
+            <div class="obd-val"><span>Fart</span><b id="obd-kmh">–</b></div>
+            <div class="obd-val"><span>Varvtal</span><b id="obd-rpm">–</b></div>
+            <div class="obd-val wide"><span>Gaspedal <small>tryck lite på gasen för att testa</small></span>
+              <div class="obd-bar"><div id="obd-pedalbar"></div></div><b id="obd-pedal">–</b></div>
+            <div class="obd-val"><span>Kylvätska</span><b id="obd-coolant">–</b></div>
+            <div class="obd-val"><span>Motorlast</span><b id="obd-load">–</b></div>
+            <details class="obd-other wide" id="obd-other-box">
+              <summary>PID:er <small id="obd-other-n"></small></summary>
+              <dl id="obd-other"></dl>
+            </details>
+          </div>
+        </details>
         <label class="field check" id="obd-auto-row" hidden>
           <input type="checkbox" id="obd-auto"> <span>Anslut automatiskt när körningen startar</span>
         </label>

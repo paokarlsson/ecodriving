@@ -13,7 +13,7 @@ import { headingAt, xyAt, gradeAt, gradeAvg, elevationAt } from '../route.js';
 import { fmtDist, fmtTimeTo, brakeText } from '../format.js';
 import { instruction as buildInstruction, instrLine, instrSub, blockText, describeTarget } from './instruction.js';
 import { instrPart } from './parts.js';
-import { instrSize, bigLayout, upcoming, nextAfter, timeline, groupMarks, placeLabels, TRUCK, FIELDS, MAX_FIELDS, normalizeFields } from '../profiles.js';
+import { instrSize, bigLayout, upcoming, nextAfter, timeline, groupMarks, placeLabels, TRUCK, FIELDS, MAX_FIELDS, shownValues } from '../profiles.js';
 import { engineBraking } from '../obd.js';
 import { driveState } from '../drivestate.js';
 import { updateDriveLocks, renderEditUi } from './edit.js';   // edit.js har inga sidoeffekter och importerar inte render.js
@@ -619,7 +619,8 @@ function fieldValue(id, s) {
   const plan = drivePlan();
   const none = { v: '–', u: '' };
   const n1 = x => x.toFixed(1).replace('.', ',');
-  if (driveUi.preview && PREVIEW_FIELDS[id]) return PREVIEW_FIELDS[id];
+  // UI-31: utan sparad dosa får OBD-fälten inga exempelvärden i förhandsvisningen
+  if (driveUi.preview && PREVIEW_FIELDS[id] && (!FIELDS[id].obd || ctx.hasObd())) return PREVIEW_FIELDS[id];
   switch (id) {
     case 'gas': return !s ? none : s.cruise ? { v: 'farthållare', u: '' } : s.pedal != null ? { v: `${Math.round(s.pedal)}`, u: '%' } : none;
     case 'bransle': return s ? fuelCell(driveSession.fuelNow) : none;
@@ -660,12 +661,13 @@ function fieldValue(id, s) {
 export function renderObdDrive() {
   if (!ctx) return;
   if (!driveSession.engine && !driveUi.preview) return;
-  const mode = driveUi.view?.bilvarden || 'gas';
-  const falt = normalizeFields(driveUi.view?.falt);
-  const live = driveUi.preview || obdActive();
-  const s = driveUi.preview ? PREVIEW_OBD : live ? obd().last : null;
-  // Rutorna syns utan dosa om något fält inte behöver den, och alltid när körvyn redigeras
-  const on = mode !== 'av' && (live || driveUi.editing || (mode === 'allt' && falt.some(f => !FIELDS[f].obd)));
+  // UI-31: Värden som de blir i bilen. Utan sparad dosa visar förhandsvisningen inga påhittade OBD-värden
+  const hasObd = ctx.hasObd();
+  const { mode, falt, needsObd } = shownValues(driveUi.view, hasObd);
+  const live = driveUi.preview ? hasObd : obdActive();
+  const s = driveUi.preview ? (hasObd ? PREVIEW_OBD : null) : live ? obd().last : null;
+  // Rutorna syns utan dosa om något fält inte behöver den, och alltid i förhandsvisningen och när körvyn redigeras
+  const on = mode !== 'av' && (live || driveUi.preview || driveUi.editing || (mode === 'allt' && falt.some(f => !FIELDS[f].obd)));
   const arc = $('d-pedalarc');
   arc.toggleAttribute('hidden', !live || mode === 'av');
   const row = $('d-obdrow');
@@ -690,10 +692,11 @@ export function renderObdDrive() {
       row.dataset.cells = key;
       row.querySelectorAll('.obd-cell').forEach(c => c.remove());
       const label = id => esc(FIELDS[id].label);
+      const short = id => esc(FIELDS[id].short || FIELDS[id].label);
       const html = falt.map((id, i) => (ed
-        ? `<button type="button" class="obd-cell" data-slot="${i}" aria-label="${label(id)}: byt eller ta bort"><span>${label(id)}</span><b></b></button>`
-        : `<span class="obd-cell"><span>${label(id)}</span><b></b></span>`)).join('')
-        + (plus ? '<button type="button" class="obd-cell ed-plus" data-slot="add" aria-label="Lägg till ruta"><span>Lägg till</span><b>+</b></button>' : '');
+        ? `<button type="button" class="obd-cell" data-slot="${i}" aria-label="${label(id)}: byt eller ta bort"><span>${short(id)}</span><b></b></button>`
+        : `<span class="obd-cell"><span>${short(id)}</span><b></b></span>`)).join('')
+        + (plus ? `<button type="button" class="obd-cell ed-plus" data-slot="add" aria-label="Lägg till ruta"><span>${falt.length + 1 >= MAX_FIELDS ? 'Ny' : 'Lägg till'}</span><b>+</b></button>` : '');
       row.style.setProperty('--cells', String(Math.max(1, falt.length + (plus ? 1 : 0))));
       row.insertAdjacentHTML('afterbegin', html);
     }
@@ -703,12 +706,15 @@ export function renderObdDrive() {
       // Text i stället för siffra (farthållare) får mindre stil för att rymmas i cellen
       cells[i].className = /^[a-zåäö]/i.test(f.v) ? 'txt' : '';
       cells[i].innerHTML = `${esc(f.v)}${f.u ? `<small> ${esc(f.u)}</small>` : ''}`;
+      cells[i].parentElement.classList.toggle('needs-obd', FIELDS[id].obd && !hasObd);
     });
     $('d-obdline').innerHTML = '';
   } else {
     row.querySelectorAll('.obd-cell').forEach(c => c.remove());
     delete row.dataset.cells;
   }
+  row.classList.toggle('needs-obd', needsObd);
+  $('d-obdneed').hidden = !needsObd || !on;
   if (on && mode !== 'allt') {
     const gas = fieldValue('gas', s), rpm = fieldValue('varvtal', s);
     $('d-obdline').innerHTML = `gas <b>${esc(gas.v)}${gas.u ? ' ' + esc(gas.u) : ''}</b> · <b>${esc(rpm.v)}</b> rpm`;

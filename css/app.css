@@ -709,13 +709,20 @@ fieldset.opt legend { font: 500 13px var(--display); letter-spacing: .16em; text
 }
 .obd-row b { color: var(--fg); }
 .obd-row.all { display: grid; grid-template-columns: repeat(var(--cells, 3), minmax(0, 1fr)); gap: 0; border-radius: var(--r-md); border: 1px solid var(--line); }
-.obd-row.all .obd-cell { padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.obd-row.all .obd-cell { padding: 12px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .obd-row.all .obd-cell + .obd-cell { border-left: 1px solid var(--line); }
-.obd-row.all .obd-cell span { font: 500 16px var(--display); letter-spacing: .16em; text-transform: uppercase; }
+.obd-row.all .obd-cell span { font: 500 16px var(--display); letter-spacing: .1em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .obd-row.all .obd-cell b { font-size: 22px; white-space: nowrap; color: var(--fg); }
 .obd-row.all .obd-cell b.txt { font-size: 16px; line-height: 28px; overflow: hidden; text-overflow: ellipsis; }
 .obd-row.all .obd-cell b small { font-size: 16px; font-weight: 500; color: var(--muted); }
 .obd-row.all #d-obdline:empty { display: none; }
+/* UI-31: OBD-fält utan sparad dosa: nedtonad ruta med – och raden säger kräver OBD-dosa */
+.obd-row.all .obd-cell.needs-obd { opacity: .5; }
+/* UI-31: fyra rutor på en rad: tätare etiketter så att de inte kapas på smala skärmar */
+.obd-row.all:has(> .obd-cell ~ .obd-cell ~ .obd-cell ~ .obd-cell) .obd-cell { padding-inline: 8px; }
+.obd-row.all:has(> .obd-cell ~ .obd-cell ~ .obd-cell ~ .obd-cell) .obd-cell span { font-size: 14px; letter-spacing: .03em; }
+.obd-row .obd-need { flex-basis: 100%; font-size: 13px; color: var(--muted); }
+.obd-row.all .obd-need { grid-column: 1 / -1; margin: 0 16px 8px; }
 .obd-row.all .obd-state { grid-column: 1 / -1; justify-self: start; margin: 8px 16px 0; }
 .obd-state { font: 600 16px var(--display); padding: 3px 10px; border-radius: var(--r-pill); background: var(--free); color: var(--bg); }
 .mod-g { display: flex; align-items: center; gap: 24px; }
@@ -876,6 +883,8 @@ button.obd-cell {
 /* OBD-dosa i inställningar */
 .obd-card { display: grid; gap: 12px; }
 .obd-card.off { background: transparent; border: 1px solid var(--accent); }
+/* UI-32: utan Web Bluetooth: neutral ram, inga steg och ingen knapp */
+.obd-card.unsupported { background: transparent; border: 1px solid var(--control-line); }
 .obd-head { display: flex; gap: 10px; align-items: flex-start; }
 .obd-head p { margin: 0; }
 .obd-title { font-family: var(--display); font-weight: 600; }
@@ -891,6 +900,9 @@ button.obd-cell {
 .obd-test .mark { width: 20px; text-align: center; font-family: var(--display); font-weight: 600; }
 .obd-test .mark.yes { color: var(--free); }
 .obd-test .mark.no { color: var(--muted); }
+.obd-diag > summary { font: 500 15px var(--display); color: var(--muted); cursor: pointer; }
+.obd-diag > summary small { font: 400 13px var(--text); }
+.obd-diag[open] > summary { margin-bottom: 8px; }
 .obd-live { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .obd-val { background: var(--bg); border-radius: var(--r-sm); padding: 8px 12px; display: grid; gap: 2px; }
 .obd-val span { font-size: 13px; color: var(--muted); }
@@ -912,7 +924,7 @@ button.obd-cell {
 }
 .obd-chip svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .obd-chip.on { border-color: var(--free); color: var(--free); }
-.obd-chip.lost { text-decoration: line-through; }
+.obd-chip.lost { text-decoration: line-through; border-style: dashed; color: var(--accent); }
 .obd-chip.busy { color: var(--approach); }
 
 @media (prefers-reduced-motion: reduce) {
