@@ -130,11 +130,15 @@
       <h1 class="display">Vart ska du?</h1>
       <form id="search-form" class="search" autocomplete="off">
         <label class="sr-only" for="search-input">Sök resmål</label>
-        <input id="search-input" type="search" placeholder="Adress eller plats" enterkeyhint="search">
+        <div class="search-field">
+          <input id="search-input" type="text" inputmode="search" placeholder="Adress eller plats" enterkeyhint="search">
+          <button type="button" id="search-clear" class="search-clear" aria-label="Rensa sökningen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
         <button class="round-btn fill" type="submit" aria-label="Sök">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
         </button>
       </form>
+      <p id="search-offline" class="hint offline" role="status" hidden>Ingen täckning just nu. Sökning och rutter kräver nät.</p>
       <div id="install-card" class="card install" hidden>
         <p id="install-text"></p>
         <div class="row">
@@ -167,9 +171,8 @@
       </div>
       <div id="cu-view"></div>
     </div>
-    <div class="actions row2">
-      <button class="btn ghost" id="cu-reset">Återställ</button>
-      <button class="btn primary" id="cu-save">Spara körvyn</button>
+    <div class="actions">
+      <button class="btn ghost" id="cu-reset">Återställ till standard</button>
     </div>
   </section>
 

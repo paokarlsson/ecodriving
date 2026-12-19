@@ -60,7 +60,7 @@ Loggarna läggs i en mapp utanför repot (de innehåller positioner). Kommandon,
 **Fordonet** väljs första gången, direkt efter säkerhetsinformationen: *Vad kör du?* visar tre stora knappar med enfärgade bilder (*Personbil*, *Lastbil* med släp, *Övriga*), och ett tryck väljer och går vidare till startsidan. Därefter är fordonet förvalt (`bromsfri.vehicle`). Startsidan visar det som en liten bild uppe till höger; ett tryck där öppnar Inställningar, där fordonet byts med ett tryck under *Fordon*. Bilderna är SVG-symboler i `index.html` (`#v-bil`, `#v-lastbil`, `#v-ovriga`) i textfärgen, med fönster och fälgar som urtag i bakgrundens färg (`--cut`).
 
 - **Övriga** (skåpbil, husbil, buss …) planerar som en personbil men lär sig sina rullningar för sig (nyckeln `other` i `coastLearn`) och utgår från typvärdena, inte från ett gammalt rullprov med bilen.
-- **Körvyn** hör till fordonet: varje fordon har en egen (`bromsfri.profiles`, en profil per fordon med fordonets id). Den ändras under *Inställningar → Körvyn*.
+- **Körvyn** hör till fordonet: varje fordon har en egen (`bromsfri.profiles`, en profil per fordon med fordonets id). Den ändras under *Inställningar → Körvyn*, där varje val sparas direkt i fordonets körvy, precis som pennläget i körvyn. *Återställ till standard* tar tillbaka fordonstypens standardvy, och toasten erbjuder *Ångra*. Ändringar i förhandsvisningen som startas därifrån sparas också.
 - **Tema** gäller hela appen och väljs under Inställningar: *Matcha system* (standard, följer telefonens ljusa eller mörka läge och byter direkt när telefonen byter), *Ljust* eller *Mörkt* (`bromsfri.theme`).
 - **Äldre versioner** hade fria profiler (*Bil – vardag*, *Lastbil – lång tur*, *Kvällskörning* och egna) och en vald profil. Vid start blir den valda profilens fordon valt och dess körvy fordonets körvy, så fordonsvalet visas inte för den som redan använt profiler (`migrateProfiles`). Profilernas tema (och *Efter klockan*) används inte längre.
 
@@ -128,7 +128,10 @@ Stil A, *Teak & Terrakotta*: varm sandbakgrund (`#F4EDE1`), bläckbrun text, mö
 
 - Söker i Sverige via OpenRouteService adressökning (Pelias): adresser, orter, byar och namngivna platser i OpenStreetMap. Kategorier som "bensinstation" fungerar inte.
 - Medan man skriver (från 3 tecken, efter en kort paus) används `autocomplete`, som klarar början av ord. Sök-knappen gör en vanlig sökning med upp till 10 träffar.
-- Varje träff visar typ (adress, ort, plats …) och avstånd fågelvägen från din position.
+- Varje träff visar typ (adress, ort, plats …) och avstånd fågelvägen från din position; träffar närmare än 50 m visas utan avstånd (`searchMeta` i `js/format.js`).
+- Misslyckas sökningen visas *Ingen kontakt med söktjänsten* i träfflistan med knappen *Försök igen* (kvot- och åtkomstfel visas med tjänstens egen text). Kommer nätet tillbaka görs en misslyckad sökning om.
+- Saknar telefonen nät visas en rad under sökfältet (händelserna `online`/`offline`).
+- Sökfältet har en egen rensa-knapp (44×44 px) i stället för webbläsarens.
 
 ## Kurvor
 

@@ -220,6 +220,16 @@ body { --cut: var(--bg); }
 .veh-pill span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 420px) { .veh-pill span { display: none; } .veh-pill { padding: 0 12px; } #home .brand { visibility: hidden; } }
 .search { display: flex; gap: 8px; margin: 16px 0 8px; }
+.search-field { position: relative; flex: 1; min-width: 0; }
+.search-field input { padding-right: 48px; }
+.search input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+.search-clear {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px;
+  border: 0; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer;
+}
+.search-clear svg { width: 20px; height: 20px; stroke: currentColor; stroke-width: 2; fill: none; stroke-linecap: round; }
+.search-clear[hidden] { display: none; }
+.offline { margin: 0 0 8px; }
 .cu-preview { display: flex; gap: 16px; padding: 16px; border-radius: var(--r-md); background: var(--surface); margin-top: 16px; }
 .prof-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .prof-info b { font-size: 18px; }
@@ -659,6 +669,12 @@ button.obd-cell {
   position: fixed; left: 16px; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 10;
   max-width: 528px; margin: 0 auto;
   background: var(--fg); color: var(--bg); padding: 14px 16px; border-radius: var(--r-md); font: 500 15px/1.4 var(--display);
+  display: flex; align-items: center; gap: 12px;
+}
+.toast[hidden] { display: none; }
+.toast-act {
+  margin: -12px -4px -12px auto; min-height: 44px; padding: 0 12px; flex: none; background: none; border: 0; cursor: pointer;
+  color: inherit; font: 600 15px var(--display); text-decoration: underline;
 }
 .toast.err { background: var(--danger); color: var(--bg); }
 

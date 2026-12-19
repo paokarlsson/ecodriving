@@ -30,9 +30,6 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 8 | [UI-11](#ui-11) Visa delningskortet även när körningen når målet | Sammanfattning | hög | S | 0,15 M | bugg |
-| 9 | [UI-13](#ui-13) Kasta inte ändringarna på Körvyn utan varning | Körvyn-anpassning | hög | S | 0,25 M | bugg |
-| 10 | [UI-14](#ui-14) Låt inte sökningen misslyckas tyst och visa när nätet saknas | Hem och sök | hög | S | 0,3 M | bugg |
 | 11 | [UI-27](#ui-27) Ge den tomma hemskärmen en väg vidare: prova en simulerad körning | Hem och sök | hög | S | 0,25 M | förbättring |
 | 12 | [UI-03](#ui-03) Koppla skärmarna till webbläsarens historik så att bakåtgesten fungerar | Genomgående | hög | M | 1 M | bugg |
 | 13 | [UI-05](#ui-05) Gör kommandot störst vid släppet och låt siffran bara betyda en sak | Körvyn | hög | M | 1,25 M | omtag |
@@ -75,42 +72,9 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 
-**Summa:** ca 47,1 M tokens för hela listan med Ultracode: 27,8 M för hög nytta, 15,7 M för medel och 3,6 M för låg.
+**Summa:** ca 44 M tokens för de 41 punkter som är kvar, med Ultracode: 24,75 M för hög nytta, 15,65 M för medel och 3,65 M för låg.
 
 ## Nytta hög, insats S
-
-<a id="ui-11"></a>
-### 8. UI-11 Visa delningskortet även när körningen når målet
-
-*Sammanfattning · nytta hög · insats S · ca 0,15 M tokens · bugg*
-
-**Problem.** När rutten körs hela vägen anropas showSummary(ev.stats, true) utan logId, så kortet 'Vill du skicka körningen?' döljs. Det visas bara när föraren avslutar själv med ✕. De körningar som är mest värda att dela kommer alltså aldrig fram.
-
-**Förslag.** Spara drive.log?.id före stopDrive() och skicka det som tredje argument. Hellre: låt arrived och endDrive gå genom samma avslutningsfunktion, så att de inte kan glida isär igen.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-11)
-
-<a id="ui-13"></a>
-### 9. UI-13 Kasta inte ändringarna på Körvyn utan varning
-
-*Körvyn-anpassning · nytta hög · insats S · ca 0,25 M tokens · bugg*
-
-**Problem.** Ändringar under Inställningar → Körvyn sparas bara med 'Spara körvyn'. Tillbaka kastar dem utan varning (kontrollerat med Playwright: byte till Block, Tillbaka, vyn var fortfarande Ring). Pennläget sparar däremot varje ändring direkt. Samma sak sparas alltså på två sätt.
-
-**Förslag.** Spara varje val direkt, precis som pennläget. Ta bort 'Spara körvyn', och gör Återställ till 'Återställ till standard' med en toast som erbjuder Ångra.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-13)
-
-<a id="ui-14"></a>
-### 10. UI-14 Låt inte sökningen misslyckas tyst och visa när nätet saknas
-
-*Hem och sök · nytta hög · insats S · ca 0,3 M tokens · bugg*
-
-**Problem.** Om sökningen misslyckas medan man skriver töms listan utan någon text. Toasten visas bara för en vanlig sökning, och då i 4 s. Appen visar ingenstans att telefonen saknar täckning. Sökfältet har dessutom webbläsarens blå ✕ utanför paletten, och en träff vid den egna positionen visar '0 m'.
-
-**Förslag.** Visa felet som en rad i träfflistan: 'Ingen kontakt med söktjänsten' med knappen 'Försök igen'. Lyssna på online/offline och visa då en rad under sökfältet. Ersätt webbläsarens ✕ med en egen rensa-knapp på 44 px i --muted. Visa inget avstånd under 50 m.
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-14)
 
 <a id="ui-27"></a>
 ### 11. UI-27 Ge den tomma hemskärmen en väg vidare: prova en simulerad körning
@@ -596,3 +560,6 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-08 Höj kontrasten för lägesfärger, linjer och ringspår
 - UI-09 Läsbar text i körvyn: Jost, golv på 16 px och bort med 'SEDAN'
 - UI-10 Radera allt: behåll raderingsnycklarna och radera även rådatan
+- UI-11 Visa delningskortet även när körningen når målet
+- UI-13 Spara Körvyn direkt i stället för att kasta ändringarna
+- UI-14 Låt inte sökningen misslyckas tyst och visa när nätet saknas

@@ -16,6 +16,7 @@ import { LateralMeter, CurveTracker, isStraightAt } from './lateral.js';
 import { DriveLog, makeLogStore } from './logbook.js';
 import { RawRecorder, readRaw, deleteRaw, deleteRawDb, persistStorage } from './rawstore.js';
 import { keysToWipe, WIPE_QUESTION } from './wipe.js';
+import { fmtDist, searchMeta, searchErrorText } from './format.js';
 import { CoastLearner, CoastStats, acceptSegment } from './coastlearn.js';
 import { ObdLink, chooseDevice, knownDevice, bleSupported, engineBraking } from './obd.js';
 
@@ -47,12 +48,6 @@ import {
 
 const $ = id => document.getElementById(id);
 const kmh = v => Math.round(v * 3.6);
-function fmtDist(m) {
-  if (m == null || !Number.isFinite(m)) return '';
-  if (m >= 1000) return (m / 1000).toFixed(m >= 10000 ? 0 : 1).replace('.', ',') + ' km';
-  if (m >= 100) return Math.round(m / 10) * 10 + ' m';
-  return Math.max(0, Math.round(m / 5) * 5) + ' m';
-}
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -64,6 +59,7 @@ let onboarding = false;
 function show(id, { replace = false } = {}) {
   // Tillbaka på hemskärmen = ingen pågående resa att återställa vid omladdning
   if (id === 'home') setTripStage(null);
+  hideActionToast();
   document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== id; });
   if (replace && stack.length) stack[stack.length - 1] = id;
   else if (stack[stack.length - 1] !== id) stack.push(id);
@@ -76,6 +72,7 @@ function back() {
     const leaving = stack.pop();
     const id = stack[stack.length - 1];
     if (id === 'home') setTripStage(null);
+    hideActionToast();
     document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== id; });
     const enter = screens[id];
     if (enter) enter();
@@ -84,13 +81,30 @@ function back() {
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', back));
 
 let toastTimer = null;
-function toast(msg, isErr = false, ms = 4000) {
+/** Kort meddelande längst ned; action = { label, onClick } ger en knapp (t.ex. Ångra). */
+function toast(msg, isErr = false, ms = 4000, action = null) {
   const t = $('toast');
-  t.textContent = msg;
+  t.innerHTML = `<span>${esc(msg)}</span>`;
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'toast-act';
+    b.textContent = action.label;
+    b.addEventListener('click', () => { clearTimeout(toastTimer); t.hidden = true; action.onClick(); });
+    t.appendChild(b);
+  }
   t.classList.toggle('err', isErr);
   t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+/** En toast med knapp (Ångra) gäller skärmen den visades på: dölj den vid byte. */
+function hideActionToast() {
+  const t = $('toast');
+  if (t.hidden || !t.querySelector('.toast-act')) return;
+  clearTimeout(toastTimer);
+  t.hidden = true;
 }
 
 /** Efter säkerhetstexten och fordonsvalet vid första start: till Hem. */
@@ -235,7 +249,20 @@ function enterHome() {
   renderHomeVehicle();
   renderFavorites();
   renderInstall();
+  renderOnline();
 }
+
+/** Raden under sökfältet när telefonen saknar nät. */
+function renderOnline() {
+  $('search-offline').hidden = navigator.onLine;
+}
+window.addEventListener('offline', renderOnline);
+window.addEventListener('online', () => {
+  renderOnline();
+  // Misslyckades senaste sökningen: sök igen nu när nätet är tillbaka
+  const q = $('search-input').value.trim();
+  if (q.length >= 3 && $('search-results').querySelector('.search-err')) runSearch(q, true);
+});
 
 $('open-settings').addEventListener('click', () => show('settings'));
 
@@ -268,9 +295,8 @@ async function runSearch(q, partial) {
     renderSearchResults(res);
   } catch (err) {
     if (err.name === 'AbortError' || seq !== searchSeq) return;
-    ul.innerHTML = '';
-    // Medan man skriver visas bara fel som gäller åtkomst och kvot
-    if (!partial || err.code === 'key' || err.code === 'quota') toast(err.message, true);
+    ul.innerHTML = `<li class="search-err"><span class="pick">${esc(searchErrorText(err))}</span><button class="btn small" type="button">Försök igen</button></li>`;
+    ul.querySelector('button').addEventListener('click', () => runSearch(q, partial));
   }
 }
 
@@ -280,7 +306,7 @@ function renderSearchResults(res) {
   if (!res.length) { ul.innerHTML = '<li><span class="pick">Inga träffar i Sverige.</span></li>'; return; }
   for (const r of res) {
     const li = document.createElement('li');
-    const meta = [r.kind, r.distance != null ? fmtDist(r.distance) : null].filter(Boolean).join(' · ');
+    const meta = searchMeta(r.kind, r.distance);
     li.innerHTML = `<button class="pick">${esc(r.name)}${meta ? `<span class="meta">${esc(meta)}</span>` : ''}</button>`;
     li.querySelector('button').addEventListener('click', () => planRoute(r));
     ul.appendChild(li);
@@ -296,6 +322,7 @@ $('search-form').addEventListener('submit', e => {
 
 $('search-input').addEventListener('input', () => {
   clearTimeout(searchTimer);
+  $('search-clear').hidden = !$('search-input').value;
   const q = $('search-input').value.trim();
   if (q.length < 3) {
     searchSeq++; searchCtrl?.abort();
@@ -303,6 +330,16 @@ $('search-input').addEventListener('input', () => {
     return;
   }
   searchTimer = setTimeout(() => runSearch(q, true), 350);
+});
+
+$('search-clear').addEventListener('click', () => {
+  const input = $('search-input');
+  input.value = '';
+  searchSeq++; searchCtrl?.abort();
+  clearTimeout(searchTimer);
+  $('search-results').innerHTML = '';
+  $('search-clear').hidden = true;
+  input.focus();
 });
 
 function renderFavorites() {
@@ -1474,11 +1511,7 @@ function handleDriveEvent(ev, obs) {
     case 'arrived':
       if (!drive.muted) sounds.done();
       say('Framme');
-      drive.log?.event(obs.t, 'arrived', { s: drive.engine.s });
-      saveDriveLog(ev.stats);
-      stopDrive();
-      showSummary(ev.stats, true);
-      drive.engine = null;
+      showSummary(ev.stats, true, finishDrive(ev.stats, 'arrived', obs.t));
       break;
   }
 }
@@ -1978,16 +2011,25 @@ $('d-sound').addEventListener('click', () => {
   $('d-sound').setAttribute('aria-label', drive.muted ? 'Ljud av' : 'Ljud på');
   if (!drive.muted) unlockAudio();
 });
+/**
+ * Gemensamt slut för "Framme" och Avsluta: sparar loggen, stoppar körningen
+ * och ger loggens id (läst innan loggen stängs) till delningskortet.
+ */
+function finishDrive(stats, event, t = drive.lastObs?.t ?? Date.now() / 1000) {
+  const logId = stats ? drive.log?.id ?? null : null;
+  if (stats) { drive.log?.event(t, event, { s: drive.engine?.s }); saveDriveLog(stats); }
+  stopDrive();
+  drive.engine = null;
+  return logId;
+}
+
 /** Avsluta körningen och visa sammanfattningen. */
 function endDrive() {
   if (drive.editing) setEditing(false);
   if (drive.preview) { endPreview(); return; }
   const arrived = drive.lastView?.mode === 'arrived' || (!!drive.engine && !plan?.free && drive.engine.s >= plan.route.length - 50);
   const stats = drive.engine ? { ...drive.engine.stats, endT: drive.lastObs?.t ?? null } : null;
-  const logId = stats ? drive.log?.id ?? null : null;
-  if (stats) { drive.log?.event(drive.lastObs?.t ?? Date.now() / 1000, 'stopped', { s: drive.engine.s }); saveDriveLog(stats); }
-  stopDrive();
-  drive.engine = null;
+  const logId = finishDrive(stats, 'stopped');
   if (stats && (plan?.free || stats.distance > 50 || stats.signals > 0)) showSummary(stats, arrived, logId);
   else back();
 }
@@ -2091,7 +2133,7 @@ function enterSettings() {
   $('set-priv-text').textContent = `Fråga efter körningen: ${store.askShare ? 'på' : 'av'} · ID ${store.anonId || '–'}`;
   $('set-coast-title').textContent = isTruck(p) ? 'Lastbilens rullning' : p.vehicle.kind === 'ovriga' ? 'Fordonets rullning' : 'Bilens rullning';
 }
-$('set-view').addEventListener('click', () => openCustomize(profile()));
+$('set-view').addEventListener('click', () => show('customize'));
 $('set-privacy').addEventListener('click', () => show('privacy'));
 /** Komfort i kurvor visas i g men sparas som m/s². */
 function bindGForce(s, id, key) {
@@ -2845,7 +2887,8 @@ function updateView(fn, logData = null) {
   const p = normalizeProfile({ ...cur, view });
   if (drive.preview) {
     drive.previewProfile = p;
-    if (edit) edit.view = { ...p.view };
+    // Startad från Körvyn: ändringen sparas direkt, som där
+    if (edit) { edit.view = { ...p.view }; saveEditView(); }
   } else {
     saveProfile(p);
     if (drive.engine) drive.log?.event(drive.lastObs?.t ?? Date.now() / 1000, 'view', logData || { view: p.view });
@@ -3083,14 +3126,16 @@ $('set-theme').addEventListener('click', e => {
 });
 
 // ---------- Körvyn ----------
+// Varje val sparas direkt; edit är kopian som förhandsvisningen utgår från.
 let edit = null;
-function openCustomize(p) {
-  edit = normalizeProfile(JSON.parse(JSON.stringify(p)));
-  show('customize');
-}
 function enterCustomize() {
-  if (!edit) edit = normalizeProfile(profile());
+  edit = normalizeProfile(JSON.parse(JSON.stringify(profile())));
   renderCustomize();
+}
+/** Spara bara körvyn: fordonets värden kan ha ändrats under Inställningar. */
+function saveEditView() {
+  if (!edit) return;
+  saveProfile({ ...profile(), view: { ...edit.view } });
 }
 
 /** Grupp med valbara piller (radioknappar). */
@@ -3121,22 +3166,28 @@ function renderCustomize() {
     const fs = document.createElement('fieldset');
     fs.className = 'opt';
     fs.innerHTML = `<legend>${esc(VIEW_LABELS[key].title)}</legend><div class="pills"></div>`;
-    pillGroup(fs.querySelector('.pills'), VIEW_OPTIONS[key].map(o => [o, VIEW_LABELS[key][o]]), p.view[key], val => { p.view[key] = val; });
+    pillGroup(fs.querySelector('.pills'), VIEW_OPTIONS[key].map(o => [o, VIEW_LABELS[key][o]]), p.view[key], val => { p.view[key] = val; saveEditView(); });
     box.appendChild(fs);
   }
 }
 $('cu-reset').addEventListener('click', () => {
   const base = DEFAULT_PROFILES.find(x => x.id === edit.vehicle.kind) || DEFAULT_PROFILES[0];
+  const prev = { ...edit.view };
+  const std = normalizeProfile({ ...edit, view: { ...base.view } }).view;
+  if (JSON.stringify(std) === JSON.stringify(normalizeProfile(edit).view)) { toast('Körvyn är redan standard.'); return; }
   edit.view = { ...base.view };
+  saveEditView();
   renderCustomize();
-  toast('Körvyn är återställd. Tryck Spara körvyn för att behålla den.');
-});
-$('cu-save').addEventListener('click', () => {
-  // Bara körvyn sparas: fordonets värden kan ha ändrats under Inställningar under tiden
-  saveProfile({ ...profile(), view: { ...edit.view } });
-  edit = null;
-  toast('Körvyn är sparad.');
-  back();
+  // Ångra bara om föraren är kvar på Körvyn för samma fordon: annars skulle
+  // den gamla vyn skrivas in i ett annat fordons profil.
+  const id = profile().id;
+  toast('Körvyn är återställd.', false, 6000, {
+    label: 'Ångra',
+    onClick: () => {
+      if (!edit || $('customize').hidden || profile().id !== id) return;
+      edit.view = prev; saveEditView(); renderCustomize();
+    },
+  });
 });
 $('cu-preview').addEventListener('click', () => previewDrive(normalizeProfile(edit)));
 
