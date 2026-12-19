@@ -127,18 +127,18 @@ test('drive/render.js går att importera utan DOM och gör ingenting före init'
 });
 
 test('recordSpeed/resetSpeedGraph: fartens historik med fejkad ctx', () => {
-  const drive = {};
-  render.init({ $: () => ({}), drive, drivePlan: () => null });
+  const driveSession = {}, driveUi = {};
+  render.init({ $: () => ({}), driveSession, driveUi, drivePlan: () => null });
   render.resetSpeedGraph();
-  assert.deepEqual(drive.speedHist, []);
+  assert.deepEqual(driveSession.speedHist, []);
   render.recordSpeed({ mode: 'approach', s: 100, v: 10 }, { speed: 12 });
-  assert.deepEqual(drive.speedHist, [[100, 12]]);
+  assert.deepEqual(driveSession.speedHist, [[100, 12]]);
   render.recordSpeed({ mode: 'paused', s: 110 }, { speed: 12 });
-  assert.equal(drive.speedHist.length, 1);
+  assert.equal(driveSession.speedHist.length, 1);
   render.recordSpeed({ mode: 'approach', s: 100.2, v: 13 }, {});
-  assert.deepEqual(drive.speedHist, [[100, 13]]);   // samma punkt: farten skrivs över
+  assert.deepEqual(driveSession.speedHist, [[100, 13]]);   // samma punkt: farten skrivs över
   render.recordSpeed({ mode: 'approach', s: 50 }, { speed: 5 });
-  assert.deepEqual(drive.speedHist, [[50, 5]]);      // hopp bakåt mer än 30 m
+  assert.deepEqual(driveSession.speedHist, [[50, 5]]);      // hopp bakåt mer än 30 m
   assert.equal(render.speedGraphData({ mode: 'paused' }), null);
 });
 
@@ -240,7 +240,7 @@ test('summary.show: fri körning utan rutt (fejkad $)', () => {
   summary.init({
     $: id => el[id], esc: s => String(s), store: { askShare: true }, toast() {},
     logStore: { list: () => [], load: () => null },
-    drive: { signalLog: [], coastUsed: 0, log: null, lastObs: null },
+    driveSession: { signalLog: [], coastUsed: 0, log: null, lastObs: null },
     getPlan: () => ({ free: true }), obdSummary: () => ({}), sendToDeveloper: async () => false,
     show: id => shown.push(id), resetTo() {}, planRoute() {},
   });
@@ -339,25 +339,25 @@ test('förhandsvisningen har en egen plan och rör inte den riktiga (UI-22)', ()
     const real = { dest: { name: 'Göteborg' }, route: { length: 12000 }, targets: [] };
     const before = structuredClone(real);
     const el = fakeDom();
-    const drive = { view: {} };
+    const driveUi = { view: {} }, driveSession = { engine: null };
     let shown = null, backs = 0;
     const noop = () => {};
     preview.init({
-      $: id => el[id], drive, show: id => { shown = id; }, back: () => { backs++; }, resetTo: noop, navDepth: () => 2,
+      $: id => el[id], driveSession, driveUi, show: id => { shown = id; }, back: () => { backs++; }, resetTo: noop, navDepth: () => 2,
       resetDriveLocks: noop, applyDriveView: noop, applyTheme: noop, planSettings: () => ({ maxKmh: 70, aLat: 2 }),
       sizeInstr: noop, renderDrive: noop, drawGField: noop, speedGraphData: () => null,
       planFromRoute: route => ({ route, targets: [{ s: 900 }], limits: [], curves: [] }),
     });
     const pp = preview.show({ view: {} });
-    assert.equal(drive.preview, true);
-    assert.equal(drive.previewPlan, pp);
+    assert.equal(driveUi.preview, true);
+    assert.equal(driveUi.previewPlan, pp);
     assert.notEqual(pp, real);
     assert.equal(pp.dest.name, 'Testväg (förhandsvisning)');
     assert.equal(shown, 'drive');
     assert.equal(el['d-preview'].hidden, false);
     preview.end();
-    assert.equal(drive.preview, false);
-    assert.equal(drive.previewPlan, null);
+    assert.equal(driveUi.preview, false);
+    assert.equal(driveUi.previewPlan, null);
     assert.equal(el['d-preview'].hidden, true);
     assert.equal(backs, 1);
     assert.deepEqual(real, before);
@@ -371,7 +371,7 @@ test('customize.enter/render/syncView med fejkad $', () => {
   let saved = null;
   let prof = normalizeProfile(JSON.parse(JSON.stringify(DEFAULT_PROFILES[0])));
   customize.init({
-    $: id => el[id], toast() {}, drive: {}, profile: () => prof,
+    $: id => el[id], toast() {}, driveUi: {}, profile: () => prof,
     saveProfile: p => { saved = p; prof = p; }, previewDrive() {}, setEditing() {},
   });
   globalThis.document = { documentElement: { dataset: { theme: 'light' } } }; // renderThumb läser temat

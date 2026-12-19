@@ -18,6 +18,7 @@ import { newCue, resolveCue, cuePhase, shouldRepeat, cueBadge, cueFresh, CUE } f
 import { roadDataDoneText } from './format.js';
 import { CoastLearner, CoastStats, acceptSegment } from './coastlearn.js';
 import { ObdLink, chooseDevice, knownDevice, engineBraking } from './obd.js';
+import { createDriveSession, createDriveUi } from './drive/state.js';
 
 // Körloggar i telefonens lagring
 const safeStorage = {
@@ -63,7 +64,7 @@ function esc(s) {
 
 // ---------- Navigering (js/ui/nav.js) ----------
 let onboarding = false;
-const guarded = () => !$('drive').hidden && (!!drive.engine || !!drive.preview);
+const guarded = () => !$('drive').hidden && (!!driveSession.engine || !!driveUi.preview);
 
 let toastTimer = null;
 /** Kort meddelande längst ned; action = { label, onClick } ger en knapp (t.ex. Ångra). */
@@ -122,7 +123,7 @@ initNav({
   // Tillbaka på hemskärmen = ingen pågående resa att återställa vid omladdning
   beforeRender: id => { if (id === 'home') setTripStage(null); hideActionToast(); },
   guarded,
-  onGuard: () => toast(drive.preview ? 'Tryck på ✕ för att stänga förhandsvisningen.' : 'Håll in ✕ för att avsluta körningen.'),
+  onGuard: () => toast(driveUi.preview ? 'Tryck på ✕ för att stänga förhandsvisningen.' : 'Håll in ✕ för att avsluta körningen.'),
 });
 
 // ---------- Välkommen ----------
@@ -182,7 +183,7 @@ function planSettings() { return vehicleSettings(profile(), store.settings); }
  * målen, gränserna eller rullmodellen ändras.
  */
 let envCache = null;
-function routeEnvelope(m = drive.engine?.model || model()) {
+function routeEnvelope(m = driveSession.engine?.model || model()) {
   const plan = drivePlan();
   if (!plan?.route) return null;
   const { route, targets, limits } = plan;
@@ -252,11 +253,11 @@ let plan = null; // {dest, route, targets, limits, duration, warnings}
 /** Planen som körvyn ritar: förhandsvisningens egen plan, annars den riktiga (UI-22). */
 /**
  * Planen som körvyn ritar: förhandsvisningens egen plan när den är öppen,
- * annars den riktiga. Bara det som kan köras utan drive.engine (renderingen,
+ * annars den riktiga. Bara det som kan köras utan driveSession.engine (renderingen,
  * applyDriveView, routeEnvelope) behöver läsa den; trackCurves och
- * finishElevation/finishSaving körs bara med drive.engine och läser plan direkt.
+ * finishElevation/finishSaving körs bara med driveSession.engine och läser plan direkt.
  */
-const drivePlan = () => (drive.preview && drive.previewPlan) || plan;
+const drivePlan = () => (driveUi.preview && driveUi.previewPlan) || plan;
 
 /**
  * Bygger rutt och fartmål. Utan färdiga element hämtas vägdata längs rutten.
@@ -359,10 +360,10 @@ function applyFullPlan(route, p) {
   const wasPartial = plan.partial;
   plan = { ...plan, ...p };
   bgProgress = null;
-  if (drive.engine && drive.engine.route === route) {
-    drive.engine.setTargets(plan.targets);
-    drive.tracker?.setCurves(plan.curves, planSettings().aLat);
-    drive.log?.event(Date.now() / 1000, 'osm-complete', { route: routeMeta(plan) });
+  if (driveSession.engine && driveSession.engine.route === route) {
+    driveSession.engine.setTargets(plan.targets);
+    driveSession.tracker?.setCurves(plan.curves, planSettings().aLat);
+    driveSession.log?.event(Date.now() / 1000, 'osm-complete', { route: routeMeta(plan) });
     if (wasPartial) {   // UI-20; pricken döljs i nästa renderSigns
       const done = roadDataDoneText(p);
       toast(done.text, false, done.ok ? 2500 : 3000);
@@ -392,10 +393,9 @@ function setTripStage(stage) {
 function planRoute(dest) { overviewScreen.planRoute(dest); }
 
 // ---------- Körning ----------
-const drive = {
-  engine: null, stops: [], muted: false, compass: null,
-  rerouting: false, lastReroute: 0, rerouteTries: 0, trail: [], coastStart: null, cue: null, lastObs: null,
-};
+// UI-33: körningens tillstånd och körvyns UI-tillstånd (js/drive/state.js); objekten byts aldrig ut
+const driveSession = createDriveSession();
+const driveUi = createDriveUi();
 
 function startDrive() {
   if (!plan) return;
@@ -405,58 +405,58 @@ function startDrive() {
   const s = planSettings();
   previewScreen.end(false);
   applyDriveView(profile());
-  drive.baseModel = model();
-  drive.liveAdj = null;
-  drive.engine = new DriveEngine(plan.route, plan.targets, drive.baseModel, {
+  driveSession.baseModel = model();
+  driveSession.liveAdj = null;
+  driveSession.engine = new DriveEngine(plan.route, plan.targets, driveSession.baseModel, {
     marginS: s.marginS, endless: !!plan.free, lookahead: s.lookahead, approachDist: s.approachDist,
   });
   resetFree();
-  drive.fuelModel = new FuelModel(store.fuelModel, drive.baseModel);
-  drive.saving = new CoastSaving();
-  drive.elev = new ElevationFuser();
-  drive.elevT = null; drive.elevKmh = null; drive.elevGrade = null;
-  drive.altTrail = [];
-  drive.gasHist = []; drive.gasLearnT = null;
+  driveSession.fuelModel = new FuelModel(store.fuelModel, driveSession.baseModel);
+  driveSession.saving = new CoastSaving();
+  driveSession.elev = new ElevationFuser();
+  driveSession.elevT = null; driveSession.elevKmh = null; driveSession.elevGrade = null;
+  driveSession.altTrail = [];
+  driveSession.gasHist = []; driveSession.gasLearnT = null;
   resetSpeedGraph();
   setBrakeBadge('');
-  drive.coastStart = null;
-  drive.cue = null;
-  drive.cueClock = null;
-  drive.rerouting = false;
-  drive.lastReroute = 0;
-  drive.rerouteTries = 0;
-  drive.trail = [];
-  drive.meter = new LateralMeter();
+  driveSession.coastStart = null;
+  driveSession.cue = null;
+  driveSession.cueClock = null;
+  driveSession.rerouting = false;
+  driveSession.lastReroute = 0;
+  driveSession.rerouteTries = 0;
+  driveSession.trail = [];
+  driveSession.meter = new LateralMeter();
   // Telefonen sitter oftast likadant: börja med förra körningens inlärda axel
   const ga = store.gyroAxis;
-  if (ga && ga.method === 'interval' && Array.isArray(ga.axis)) { drive.meter.axis = ga.axis; drive.meter.axisR2 = ga.r2; }
-  useAccAxis(drive.meter);
-  drive.gtrail = [];
-  drive.gfieldKey = null;
+  if (ga && ga.method === 'interval' && Array.isArray(ga.axis)) { driveSession.meter.axis = ga.axis; driveSession.meter.axisR2 = ga.r2; }
+  useAccAxis(driveSession.meter);
+  driveSession.gtrail = [];
+  driveUi.gfieldKey = null;
   // Simulering: inga sensorer, ingen inlärning och ingen logg
-  drive.tracker = plan.sim ? null : new CurveTracker(plan.route, plan.curves, planSettings().aLat);
-  drive.curveLog = [];
-  drive.coast = plan.sim ? null : new CoastLearner(model());
-  drive.coastFound = 0;
-  drive.coastUsed = 0;
-  drive.signalLog = []; // en post per släpp-signal för sammanfattningen
-  drive.lastReleaseT = null;
-  drive.accRatios = [];
-  drive.accWarned = false;
+  driveSession.tracker = plan.sim ? null : new CurveTracker(plan.route, plan.curves, planSettings().aLat);
+  driveSession.curveLog = [];
+  driveSession.coast = plan.sim ? null : new CoastLearner(model());
+  driveSession.coastFound = 0;
+  driveSession.coastUsed = 0;
+  driveSession.signalLog = []; // en post per släpp-signal för sammanfattningen
+  driveSession.lastReleaseT = null;
+  driveSession.accRatios = [];
+  driveSession.accWarned = false;
   resetDriveObd();
-  drive.log = plan.sim ? null : new DriveLog({
+  driveSession.log = plan.sim ? null : new DriveLog({
     kind: plan.free ? 'free' : 'drive',
     dest: plan.dest ? { name: plan.dest.name, lat: plan.dest.lat, lon: plan.dest.lon } : null,
     settings: { ...planSettings(), vehicle: profile().vehicle, view: profile().view },
     model: { ...model(), source: modelSource() },
     route: routeMeta(plan),
   });
-  drive.logSavedAt = Date.now();
-  drive.raw = drive.log ? new RawRecorder(drive.log.id) : null;
-  if (drive.raw) { persistStorage(); recordApi(); }
+  driveSession.logSavedAt = Date.now();
+  driveSession.raw = driveSession.log ? new RawRecorder(driveSession.log.id) : null;
+  if (driveSession.raw) { persistStorage(); recordApi(); }
   show('drive');
-  renderDrive(drive.engine.view('free', { next: plan.targets[0], distToNext: plan.targets[0]?.s }));
-  drive.stops.push(keepAwake());
+  renderDrive(driveSession.engine.view('free', { next: plan.targets[0], distToNext: plan.targets[0]?.s }));
+  driveSession.stops.push(keepAwake());
   startGpsWatch();
   renderObdChip();
   $('d-preview').hidden = !plan.sim;
@@ -468,10 +468,10 @@ function startDrive() {
     return;
   }
   autoConnectObd();
-  drive.stops.push(watchGps(onDriveObs, e => toast(e.message, true)));
-  drive.stops.push(watchCompass(h => { drive.compass = h; drive.raw?.addCompass(Date.now() / 1000, h); }));
-  drive.stops.push(watchMotion(onDriveMotion));
-  if (store.settings.voice && !drive.muted) speak(`Kör försiktigt. Bromsen används alltid vid behov.`);
+  driveSession.stops.push(watchGps(onDriveObs, e => toast(e.message, true)));
+  driveSession.stops.push(watchCompass(h => { driveSession.compass = h; driveSession.raw?.addCompass(Date.now() / 1000, h); }));
+  driveSession.stops.push(watchMotion(onDriveMotion));
+  if (store.settings.voice && !driveUi.muted) speak(`Kör försiktigt. Bromsen används alltid vid behov.`);
 }
 
 /** Ruttens fartmål och kurvor i loggen. */
@@ -494,38 +494,38 @@ function modelSource() {
 }
 
 function saveDriveLog(stats = null) {
-  if (!drive.log) return;
+  if (!driveSession.log) return;
   // Resan slutar: en pågående rullning räknas med innan loggen avslutas
-  if (stats && drive.coast) {
-    const seg = drive.coast.cut('slut');
-    if (seg) handleCoastSegment(seg, drive.lastObs?.t ?? Date.now() / 1000);
+  if (stats && driveSession.coast) {
+    const seg = driveSession.coast.cut('slut');
+    if (seg) handleCoastSegment(seg, driveSession.lastObs?.t ?? Date.now() / 1000);
   }
-  if (stats) finishSaving('slut', drive.lastObs?.t ?? Date.now() / 1000);
+  if (stats) finishSaving('slut', driveSession.lastObs?.t ?? Date.now() / 1000);
   // Kurvor som precis tagit slut mäts färdigt innan loggen avslutas
-  if (stats && drive.tracker && drive.meter) {
-    for (const ev of drive.tracker.flush(drive.meter)) logCurve(ev.record, drive.lastObs?.t ?? Date.now() / 1000);
+  if (stats && driveSession.tracker && driveSession.meter) {
+    for (const ev of driveSession.tracker.flush(driveSession.meter)) logCurve(ev.record, driveSession.lastObs?.t ?? Date.now() / 1000);
   }
-  const elevation = stats ? finishElevation(drive.lastObs?.t ?? Date.now() / 1000) : null;
-  const m = drive.meter;
+  const elevation = stats ? finishElevation(driveSession.lastObs?.t ?? Date.now() / 1000) : null;
+  const m = driveSession.meter;
   if (stats && m?.axis) store.gyroAxis = { axis: m.axis, r2: m.axisR2, method: 'interval', date: new Date().toISOString() };
-  if (stats && drive.fuelModel) store.fuelModel = drive.fuelModel.toJSON();
+  if (stats && driveSession.fuelModel) store.fuelModel = driveSession.fuelModel.toJSON();
   if (stats && m?.fwd) store.accAxis = { axis: m.fwd, r2: m.fwdR2, date: new Date().toISOString() };
-  if (stats) drive.log.finish({
-    ...stats, curves: (drive.curveLog || []).length,
+  if (stats) driveSession.log.finish({
+    ...stats, curves: (driveSession.curveLog || []).length,
     gyroAxis: m?.axis ? m.axis.map(x => Math.round(x * 1e5) / 1e5).join(',') : null,
     gyroAxisR2: m?.axisR2 ?? null, gyroSign: m?.sign ?? null,
     accAxis: m?.fwd ? m.fwd.map(x => Math.round(x * 1e5) / 1e5).join(',') : null, accAxisR2: m?.fwdR2 ?? null,
-    coastFound: drive.coastFound ?? 0, coastUsed: drive.coastUsed ?? 0,
-    obd: drive.obdUsed ? obdSummary() : null,
-    horizons: plan?.free ? drive.free.builds : undefined,
+    coastFound: driveSession.coastFound ?? 0, coastUsed: driveSession.coastUsed ?? 0,
+    obd: driveSession.obdUsed ? obdSummary() : null,
+    horizons: plan?.free ? driveSession.free.builds : undefined,
     elevation: elevation ?? undefined,
     modelAfter: (() => { const mm = model(); return { A: mm.A, C: mm.C, source: modelSource() }; })(),
   });
-  logStore.save(drive.log);
-  drive.logSavedAt = Date.now();
-  if (stats && drive.raw) {
-    const log = drive.log, raw = drive.raw;
-    drive.raw = null;
+  logStore.save(driveSession.log);
+  driveSession.logSavedAt = Date.now();
+  if (stats && driveSession.raw) {
+    const log = driveSession.log, raw = driveSession.raw;
+    driveSession.raw = null;
     log.meta.raw = { ...raw.counts };
     rawClosing.set(log.id, raw.close().then(c => { log.meta.raw = c; logStore.save(log); }).finally(() => rawClosing.delete(log.id)));
   }
@@ -536,27 +536,27 @@ const rawClosing = new Map();
 
 /** Svaren från API:erna (rutt och vägdata) till rådatan. */
 function recordApi() {
-  if (!drive.raw || !plan) return;
-  if (plan.apiRoute) drive.raw.addApi('route', plan.apiRoute);
-  if (plan.elements) drive.raw.addApi('osm', { stats: plan.osmStats || null, elements: plan.elements });
+  if (!driveSession.raw || !plan) return;
+  if (plan.apiRoute) driveSession.raw.addApi('route', plan.apiRoute);
+  if (plan.elements) driveSession.raw.addApi('osm', { stats: plan.osmStats || null, elements: plan.elements });
 }
 
 /** En rullning är klar: logga den, och lär av den om den är ren. */
 function handleCoastSegment(seg, t) {
   if (seg.dur < 3) return; // inte värt att logga
-  drive.coastFound++;
+  driveSession.coastFound++;
   let verdict = acceptSegment(seg, model());
   // Bara rullningar som börjar vid en släpp-signal räknas: då vet appen att
   // gasen släpptes helt. Att bara lätta lite på gasen ser ut som en "lätt"
   // rullning och skulle annars få modellen att tro att bilen rullar längre.
-  const r = drive.lastReleaseT;
+  const r = driveSession.lastReleaseT;
   const fromSignal = r != null && seg.startT >= r - 3 && seg.startT <= r + 8;
   // Med gaspedalen från OBD vet appen att gasen var helt släppt hela rullningen
   const pedalOk = pedalReleasedBetween(seg.startT, seg.endT);
   if (verdict.ok && !fromSignal && !pedalOk) verdict = { ok: false, reason: 'började inte vid en släpp-signal', resid: verdict.resid };
   const meanA = seg.points.length ? seg.points.reduce((a, p) => a + p.a, 0) / seg.points.length : null;
   const learn = verdict.ok;
-  drive.log?.event(t, 'coast', {
+  driveSession.log?.event(t, 'coast', {
     s: seg.s, durS: seg.dur, fromKmh: seg.fromV * 3.6, toKmh: seg.toV * 3.6, end: seg.end,
     points: seg.points.length, meanA, resid: verdict.resid ?? null, cutShare: seg.cutShare,
     accepted: verdict.ok, reason: verdict.reason ?? null, learned: learn, fromSignal, pedalOk,
@@ -565,17 +565,17 @@ function handleCoastSegment(seg, t) {
   const st = coastStats();
   st.add(seg.points);
   store.coastLearn = { ...(store.coastLearn || {}), [coastKey()]: st.toJSON() };
-  drive.coastUsed++;
+  driveSession.coastUsed++;
   const m = model();
-  drive.baseModel = m;
-  if (drive.engine) drive.engine.model = m;
-  drive.coast.setModel(m);
+  driveSession.baseModel = m;
+  if (driveSession.engine) driveSession.engine.model = m;
+  driveSession.coast.setModel(m);
 }
 
 function stopDrive() {
-  if (drive.focus) setFocus(false);
-  drive.stops.forEach(f => f());
-  drive.stops = [];
+  if (driveUi.focus) setFocus(false);
+  driveSession.stops.forEach(f => f());
+  driveSession.stops = [];
   resetDriveLocks();
   setBrakeBadge('');
 }
@@ -585,24 +585,24 @@ function stopDrive() {
 // efter 3 s utan position och pausar efter 8 s, så att en gammal instruktion
 // ('Släpp om 200 m') inte står kvar i en tunnel.
 function startGpsWatch() {
-  drive.gpsWall = null;
-  drive.gpsStart = Date.now() / 1000;
-  drive.gpsState = 'ok';
+  driveSession.gpsWall = null;
+  driveSession.gpsStart = Date.now() / 1000;
+  driveSession.gpsState = 'ok';
   setGpsNote(null);
   const timer = setInterval(checkGps, 1000);
-  drive.stops.push(() => { clearInterval(timer); drive.gpsState = null; setGpsNote(null); });
+  driveSession.stops.push(() => { clearInterval(timer); driveSession.gpsState = null; setGpsNote(null); });
 }
 
 function checkGps() {
-  if (!drive.engine || drive.rerouting || drive.preview) return;
+  if (!driveSession.engine || driveSession.rerouting || driveUi.preview) return;
   const now = Date.now() / 1000;
-  const state = gpsSilence(now, drive.gpsWall, drive.gpsStart);
-  if (state === drive.gpsState) return;   // agera bara på byte
-  drive.gpsState = state;
+  const state = gpsSilence(now, driveSession.gpsWall, driveSession.gpsStart);
+  if (state === driveSession.gpsState) return;   // agera bara på byte
+  driveSession.gpsState = state;
   if (state === 'lost') {
-    const { view, events } = drive.engine.noGps();
-    drive.log?.event(obsTime(now) ?? now, 'gpsLost', { s: drive.engine.s, kmh: drive.engine.v * 3.6, silentS: Math.round(now - drive.gpsWall) });
-    for (const ev of events) handleDriveEvent(ev, drive.lastObs);   // pausljud och röst
+    const { view, events } = driveSession.engine.noGps();
+    driveSession.log?.event(obsTime(now) ?? now, 'gpsLost', { s: driveSession.engine.s, kmh: driveSession.engine.v * 3.6, silentS: Math.round(now - driveSession.gpsWall) });
+    for (const ev of events) handleDriveEvent(ev, driveSession.lastObs);   // pausljud och röst
     setGpsNote(null, true);
     renderDrive(view);
   } else setGpsNote(state === 'stale' ? 'Ingen GPS – senaste värde' : state === 'waiting' ? 'Väntar på GPS…' : null);
@@ -675,19 +675,19 @@ async function loadSimRoute(r) {
 }
 
 function startSimFeed() {
-  const car = new RealCar(plan.route, plan.targets, plan.limits, plan.curves, drive.baseModel, { rand: seededRandom(plan.sim.seed) });
+  const car = new RealCar(plan.route, plan.targets, plan.limits, plan.curves, driveSession.baseModel, { rand: seededRandom(plan.sim.seed) });
   const t0 = Date.now() / 1000;
   let timer = null;
   const tick = () => {
-    if (!drive.engine) return;
+    if (!driveSession.engine) return;
     const obs = car.step(1);
     obs.t += t0;
     onDriveObs(obs);
     if (car.s >= plan.route.length - 2 && car.v < 0.5) clearInterval(timer);
   };
-  drive.sim = { car, step: tick };
+  driveSession.sim = { car, step: tick };
   timer = setInterval(tick, 1000 / plan.sim.speed);
-  drive.stops.push(() => { clearInterval(timer); drive.sim = null;
+  driveSession.stops.push(() => { clearInterval(timer); driveSession.sim = null;
     $('d-preview').textContent = 'Förhandsvisning på testväg · ✕ stänger';
     $('d-preview').classList.remove('sim-badge');
     $('d-preview').removeAttribute('aria-label');
@@ -714,7 +714,7 @@ const FREE = {
 };
 
 function resetFree() {
-  drive.free = {
+  driveSession.free = {
     cells: new Map(), failed: new Map(), loading: false, net: null, roads: [],
     builtAt: 0, builds: 0, dist: 0, trail: [], trailLen: 0, startWall: Date.now() / 1000, lastKey: null,
   };
@@ -725,7 +725,7 @@ $('free-btn').addEventListener('click', startFreeDrive);
 /** Plan utan resmål: en rak bit väg tills vägnätet och färdriktningen är kända. */
 function startFreeDrive() {
   plan = { free: true, dest: null, warnings: [], elements: [], horizon: null, coverage: null, osmStats: null };
-  Object.assign(plan, freeRouteParts(null, drive.lastObs || { lat: 0, lon: 0 }, 0));
+  Object.assign(plan, freeRouteParts(null, driveSession.lastObs || { lat: 0, lon: 0 }, 0));
   startDrive();
 }
 
@@ -740,7 +740,7 @@ function straightCoords(lat, lon, heading, len = 300) {
 /** Rutt, gränser, mål och kurvor för vägen framåt (h = null: rak väg utan mål). */
 function freeRouteParts(h, obs, heading) {
   const route = buildRoute(h ? h.coords : straightCoords(obs.lat, obs.lon, heading ?? 0));
-  const els = drive.free?.elements || [];
+  const els = driveSession.free?.elements || [];
   const set = planSettings();
   const rawLimits = els.length ? assignLimits(route, els) : new Array(route.n).fill(null);
   const limits = capLimits(rawLimits, set.maxKmh);
@@ -755,7 +755,7 @@ function freeRouteParts(h, obs, heading) {
 
 /** Vägnätet runt bilen: hämtas i bakgrunden, cellerna sparas i telefonen. */
 function ensureNetwork(obs) {
-  const f = drive.free;
+  const f = driveSession.free;
   if (f.loading || obs.accuracy > 60) return;
   const now = Date.now();
   const want = cellsAround(obs.lat, obs.lon, FREE.netRadius);
@@ -764,9 +764,9 @@ function ensureNetwork(obs) {
     .slice(0, f.cells.size ? 12 : 4);
   if (!missing.length) return;
   f.loading = true;
-  const engine = drive.engine;
+  const engine = driveSession.engine;
   fetchOsmNetwork(missing, { cache: netCache }).then(res => {
-    if (drive.engine !== engine) return;
+    if (driveSession.engine !== engine) return;
     for (const k of missing) {
       if (res.failed.includes(k)) f.failed.set(k, Date.now());
       else f.cells.set(k, true);
@@ -785,14 +785,14 @@ function ensureNetwork(obs) {
     f.roads = f.net.ways.map(w => w.g);
     f.builtAt = 0;   // räkna om vägen framåt med det nya vägnätet
     // Vägnätet som användes, till rådatan (nyhämtat och från telefonens cache)
-    drive.raw?.addApi('osmnet', { cells: missing, fetched: res.fetched, failed: res.failed, error: res.error, elements: res.elements });
-    drive.log?.event(drive.lastObs?.t ?? Date.now() / 1000, 'network', {
+    driveSession.raw?.addApi('osmnet', { cells: missing, fetched: res.fetched, failed: res.failed, error: res.error, elements: res.elements });
+    driveSession.log?.event(driveSession.lastObs?.t ?? Date.now() / 1000, 'network', {
       cells: f.cells.size, fetched: res.fetched.length, failed: res.failed.length, error: res.error, ways: f.net.ways.length,
     });
     if (res.failed.length && !f.netToast) { f.netToast = true; toast(`Vägdata gick inte att hämta (${res.error}). Försöker igen.`, true); }
   }).catch(e => {
     for (const k of missing) f.failed.set(k, Date.now());
-    drive.log?.event(drive.lastObs?.t ?? Date.now() / 1000, 'network', { error: e.message });
+    driveSession.log?.event(driveSession.lastObs?.t ?? Date.now() / 1000, 'network', { error: e.message });
   }).finally(() => { f.loading = false; });
 }
 
@@ -802,7 +802,7 @@ function ensureNetwork(obs) {
  * bilen är utanför.
  */
 function updateFree(obs, prevObs, force = false) {
-  const f = drive.free;
+  const f = driveSession.free;
   if (!f) return;
   if (prevObs && (obs.accuracy ?? 0) < 30) {
     const d = haversine(prevObs.lat, prevObs.lon, obs.lat, obs.lon);
@@ -816,12 +816,12 @@ function updateFree(obs, prevObs, force = false) {
     while (f.trail.length > 2 && f.trailLen > FREE.trailKeep) f.trailLen -= f.trail.shift().d || 0;
   }
   ensureNetwork(obs);
-  const heading = travelHeading(drive.trail, obs);
+  const heading = travelHeading(driveSession.trail, obs);
   const moving = (obs.speed ?? 0) >= HORIZON.minSpeed;
   let need = force || f.builtAt === 0 || !plan.horizon;
   let urgent = need;
   if (!need) {
-    const m = matchToRoute(plan.route, obs.lat, obs.lon, drive.engine.sHint);
+    const m = matchToRoute(plan.route, obs.lat, obs.lon, driveSession.engine.sHint);
     const tol = FREE.offDist + Math.min(20, obs.accuracy ?? 0);
     const off = !m || m.dist > tol || (heading != null && moving && angleDiff(heading, headingAt(plan.route, m.s)) > FREE.offAngle);
     const left = m ? plan.route.length - m.s : 0;
@@ -841,17 +841,17 @@ function updateFree(obs, prevObs, force = false) {
 }
 
 function setFreeRoute(h, obs, heading) {
-  const f = drive.free;
+  const f = driveSession.free;
   f.builtAt = Date.now();
   f.builds++;
   const parts = freeRouteParts(h, obs, heading);
   plan = { ...plan, ...parts, elements: f.elements || [] };
-  if (drive.engine) {
-    drive.engine.setRoute(plan.route, plan.targets);
+  if (driveSession.engine) {
+    driveSession.engine.setRoute(plan.route, plan.targets);
     newCurveTracker(obs.t);
   }
   // Varje väg framåt med geometri till rådatan; i loggen bara när den blir en annan
-  drive.raw?.addApi('horizon', {
+  driveSession.raw?.addApi('horizon', {
     t: obs.t, lat: obs.lat, lon: obs.lon, heading, reason: h?.reason ?? null, name: h?.name ?? null, wayId: h?.wayId ?? null,
     coords: h ? h.coords.map(c => [Math.round(c[0] * 1e6) / 1e6, Math.round(c[1] * 1e6) / 1e6]) : null,
     targets: plan.targets.map(t => ({ s: Math.round(t.s), kmh: Math.round(t.v * 3.6), kind: t.kind, lat: t.lat, lon: t.lon })),
@@ -859,7 +859,7 @@ function setFreeRoute(h, obs, heading) {
   const key = h ? `${h.wayId}|${h.reason}` : 'none';
   if (key !== f.lastKey) {
     f.lastKey = key;
-    drive.log?.event(obs.t, 'horizon', {
+    driveSession.log?.event(obs.t, 'horizon', {
       lat: obs.lat, lon: obs.lon, heading, found: !!h, name: h?.name ?? null, reason: h?.reason ?? null,
       lengthM: h ? Math.round(h.length) : null, targets: plan.targets.map(t => `${t.kind}@${Math.round(t.s)}:${Math.round(t.v * 3.6)}`).join(' '),
     });
@@ -868,7 +868,7 @@ function setFreeRoute(h, obs, heading) {
 
 /** Raden under ringen utan rutt: vägens namn och gräns, eller vad som saknas. */
 function freeRoadText(view) {
-  const f = drive.free;
+  const f = driveSession.free;
   if (!f.net) return f.loading ? 'Hämtar vägnätet…' : '';
   if (!plan.horizon) return (view.v || 0) < HORIZON.minSpeed ? 'Vägen framåt visas när du kör' : 'Ingen känd väg här';
   const i = Math.min(plan.route.n - 1, Math.max(0, Math.round((view.s || 0) / plan.route.step)));
@@ -882,51 +882,51 @@ function freeRoadText(view) {
  * kommer i hela km/h (1 km/h på 1 s är redan 0,28 m/s²).
  */
 function learnFromObd(s) {
-  if (!drive.engine || !drive.fuelModel) return;
-  const h = drive.gasHist;
+  if (!driveSession.engine || !driveSession.fuelModel) return;
+  const h = driveSession.gasHist;
   if (s.kmh != null) {
     h.push({ t: s.t, kmh: s.kmh });
     while (h.length > 2 && s.t - h[1].t >= 3) h.shift();
   }
-  if (s.kmh != null && (drive.gasLearnT == null || s.t - drive.gasLearnT >= 1)) {
-    drive.gasLearnT = s.t;
+  if (s.kmh != null && (driveSession.gasLearnT == null || s.t - driveSession.gasLearnT >= 1)) {
+    driveSession.gasLearnT = s.t;
     const old = h[0];
     const dt = old ? s.t - old.t : 0;
     if (dt >= 2.5 && dt <= 4.5) {
       const a = (s.kmh - old.kmh) / 3.6 / dt;
       const kmh = (s.kmh + old.kmh) / 2;
-      const grade = plan?.route?.hasEle ? gradeAvg(plan.route, drive.engine.s || 0) : 0;
-      const lh = drive.fuelNow?.lh;
-      if (s.released === false && !s.fuelCut && lh != null) drive.fuelModel.learn(kmh, a, lh, grade);
+      const grade = plan?.route?.hasEle ? gradeAvg(plan.route, driveSession.engine.s || 0) : 0;
+      const lh = driveSession.fuelNow?.lh;
+      if (s.released === false && !s.fuelCut && lh != null) driveSession.fuelModel.learn(kmh, a, lh, grade);
       // Backen som bilen känner den (m/s²). Mer inbromsning än 0,8 m/s² utöver
       // rullmodellen med släppt gas är broms, inte backe.
       let hill = null;
       if (kmh >= 20) {
-        if (s.released === false && !s.fuelCut) hill = drive.fuelModel.hillWithGas(kmh, a, lh);
-        else if (s.released === true) hill = drive.fuelModel.hillCoasting(kmh, a);
+        if (s.released === false && !s.fuelCut) hill = driveSession.fuelModel.hillWithGas(kmh, a, lh);
+        else if (s.released === true) hill = driveSession.fuelModel.hillCoasting(kmh, a);
         if (hill != null && (hill > 0.8 || hill < -1.5)) hill = null;
       }
-      drive.elevGrade = kmh >= 25 && hill != null ? hill / 9.81 : null;
-    } else drive.elevGrade = null;
+      driveSession.elevGrade = kmh >= 25 && hill != null ? hill / 9.81 : null;
+    } else driveSession.elevGrade = null;
     elevStep(s);
-    if (s.kmh === 0 && s.pedalReleased !== false && !s.fuelCut && drive.fuelNow?.lh != null) drive.fuelModel.learnIdle(drive.fuelNow.lh);
+    if (s.kmh === 0 && s.pedalReleased !== false && !s.fuelCut && driveSession.fuelNow?.lh != null) driveSession.fuelModel.learnIdle(driveSession.fuelNow.lh);
   }
 }
 
 // ---------- Höjdprofil ur OBD och GPS ----------
 /** Ett steg i höjdfiltret per OBD-sekund: körd sträcka ur bilens fart, OBD-backen och GPS-höjden. */
 function elevStep(s) {
-  const f = drive.elev;
+  const f = driveSession.elev;
   if (!f || s.kmh == null) return;
-  const dt = drive.elevT != null ? s.t - drive.elevT : 0;
-  const prevKmh = drive.elevKmh ?? s.kmh;
-  drive.elevT = s.t; drive.elevKmh = s.kmh;
+  const dt = driveSession.elevT != null ? s.t - driveSession.elevT : 0;
+  const prevKmh = driveSession.elevKmh ?? s.kmh;
+  driveSession.elevT = s.t; driveSession.elevKmh = s.kmh;
   if (dt < 0 || dt > 10) return;
-  const o = drive.lastObs;
-  const fresh = !!o && drive.obsWall != null && Date.now() / 1000 - drive.obsWall < 3 && o.alt != null;
+  const o = driveSession.lastObs;
+  const fresh = !!o && driveSession.obsWall != null && Date.now() / 1000 - driveSession.obsWall < 3 && o.alt != null;
   f.step({
     ds: (s.kmh + prevKmh) / 2 / 3.6 * dt,
-    grade: drive.elevGrade,
+    grade: driveSession.elevGrade,
     alt: fresh ? o.alt : null,
     altSd: fresh ? (o.altAccuracy ?? (o.accuracy != null ? o.accuracy * ELEV.altSdPerAcc : null)) : null,
     lat: o?.lat ?? null, lon: o?.lon ?? null,
@@ -935,9 +935,9 @@ function elevStep(s) {
 
 /** Körningen slutar: profilen jämnas ut, sparas per kartruta och skrivs i loggen. */
 function finishElevation(t) {
-  const f = drive.elev;
+  const f = driveSession.elev;
   if (!f || f.dist < 300 || !f.steps.some(x => x.grade != null)) return null;
-  drive.elev = null; // en gång per körning
+  driveSession.elev = null; // en gång per körning
   const thin = thinProfile(f.smooth());
   const map = new ElevationMap(store.elevMap);
   const knownBefore = thin.filter(p => p.lat != null && map.at(p.lat, p.lon)).length;
@@ -956,7 +956,7 @@ function finishElevation(t) {
     biasEnd: cur?.bias ?? null, gpsGradeRms: gps?.gradeRms ?? null,
     demOffsetM: dem?.offsetM ?? null, demGradeRms: dem?.gradeRms ?? null,
   };
-  drive.log?.event(t, 'elevation', {
+  driveSession.log?.event(t, 'elevation', {
     ...res,
     // Profilen: [m från start, höjd (m, GPS:ens nollplan), osäkerhet (m), lat, lon]
     profile: thin.map(p => [Math.round(p.d), Math.round(p.h * 10) / 10, Math.round(p.sd * 10) / 10,
@@ -969,7 +969,7 @@ function finishElevation(t) {
 function nearestObs(p) {
   if (p.lat == null) return null;
   let best = null, bd = Infinity;
-  for (const o of drive.altTrail || []) {
+  for (const o of driveSession.altTrail || []) {
     const d = (o.lat - p.lat) ** 2 + ((o.lon - p.lon) * 0.45) ** 2;
     if (d < bd) { bd = d; best = o; }
   }
@@ -979,20 +979,20 @@ function nearestObs(p) {
 // ---------- Bränsle sparat genom rullning ----------
 /** Rullningen slutade: räkna vad den sparade, visa det och skriv det i loggen. */
 function finishSaving(reason, t) {
-  const sv = drive.saving;
-  if (!sv?.cur || !drive.engine) return;
-  const s0 = sv.cur.s0, s1 = drive.engine.s || 0;
+  const sv = driveSession.saving;
+  if (!sv?.cur || !driveSession.engine) return;
+  const s0 = sv.cur.s0, s1 = driveSession.engine.s || 0;
   const r = plan?.route;
   const grade = r?.hasEle && s1 - s0 > 20 ? (elevationAt(r, s1) - elevationAt(r, s0)) / (s1 - s0) : 0;
   const res = sv.end({
-    s: s1, fuelL: drive.fuelKnown ? drive.fuelL : null, grade, reason,
-    holdLh: (kmh, g) => drive.fuelModel.holdLh(kmh, g),
+    s: s1, fuelL: driveSession.fuelKnown ? driveSession.fuelL : null, grade, reason,
+    holdLh: (kmh, g) => driveSession.fuelModel.holdLh(kmh, g),
   });
   if (!res) return;
-  drive.log?.event(t, 'saved', { ...res, grade });
+  driveSession.log?.event(t, 'saved', { ...res, grade });
   // Efter en signal visas det alltid; annars bara märkbara rullningar
   if (res.savedL > 0.002 && (res.signal || res.savedL >= 0.02)) {
-    drive.badge = { text: `Rullningen sparade ca ${Math.round(res.savedL * 1000)} ml`, late: false, until: Date.now() + 6000 };
+    driveSession.badge = { text: `Rullningen sparade ca ${Math.round(res.savedL * 1000)} ml`, late: false, until: Date.now() + 6000 };
     renderObdDrive();
   }
 }
@@ -1052,30 +1052,30 @@ function routeTurnBetween(route, s0, s1) {
 }
 
 function onDriveMotion(m) {
-  drive.raw?.addMotion(m);
-  if (!drive.meter) return;
-  drive.meter.addMotion(m);
-  if (drive.coast && m.ax != null) drive.coast.addAccel(m.t, Math.hypot(m.ax, m.ay, m.az));
+  driveSession.raw?.addMotion(m);
+  if (!driveSession.meter) return;
+  driveSession.meter.addMotion(m);
+  if (driveSession.coast && m.ax != null) driveSession.coast.addAccel(m.t, Math.hypot(m.ax, m.ay, m.az));
   sampleCurve(m.t);
 }
 
 let gmeterAt = 0;
 function sampleCurve(t) {
-  if (!drive.meter) return;
-  if (drive.tracker && drive.tracker.inside()) {
-    const c = drive.meter.current();
-    drive.tracker.sample(t, c.a, drive.meter.v, c.yaw, c.accG);
+  if (!driveSession.meter) return;
+  if (driveSession.tracker && driveSession.tracker.inside()) {
+    const c = driveSession.meter.current();
+    driveSession.tracker.sample(t, c.a, driveSession.meter.v, c.yaw, c.accG);
   }
   const now = performance.now();
   if (now - gmeterAt > 150) { gmeterAt = now; renderGMeter(); }
 }
 
 function trackCurves(view, obs) {
-  if (!drive.tracker || view.mode === 'paused') return;
+  if (!driveSession.tracker || view.mode === 'paused') return;
   const s = view.s || 0, v = view.v || 0;
-  drive.meter.setSpeed(v);
-  drive.meter.setStraight(v < 0.5 || isStraightAt(plan.route, s));
-  for (const ev of drive.tracker.update(s, obs.t, v, drive.meter)) {
+  driveSession.meter.setSpeed(v);
+  driveSession.meter.setStraight(v < 0.5 || isStraightAt(plan.route, s));
+  for (const ev of driveSession.tracker.update(s, obs.t, v, driveSession.meter)) {
     if (ev.type === 'exit') logCurve(ev.record, obs.t);
   }
   renderGMeter();
@@ -1083,14 +1083,14 @@ function trackCurves(view, obs) {
 
 /** Ny rutt under körningen: kurvor som precis tagit slut mäts klart på den gamla. */
 function newCurveTracker(t) {
-  if (drive.tracker && drive.meter) for (const ev of drive.tracker.flush(drive.meter)) logCurve(ev.record, t);
-  drive.tracker = new CurveTracker(plan.route, plan.curves, planSettings().aLat);
+  if (driveSession.tracker && driveSession.meter) for (const ev of driveSession.tracker.flush(driveSession.meter)) logCurve(ev.record, t);
+  driveSession.tracker = new CurveTracker(plan.route, plan.curves, planSettings().aLat);
 }
 
 function logCurve(record, t) {
   const rec = { ...record };
-  drive.curveLog.push(rec);
-  drive.log?.event(t, 'curve', {
+  driveSession.curveLog.push(rec);
+  driveSession.log?.event(t, 'curve', {
     s: rec.s, dir: rec.dir, radiusM: rec.radius, radiusMeasM: rec.radiusMeas, accPeakG: rec.accPeakG,
     plannedKmh: rec.plannedV * 3.6, maxKmh: rec.maxV * 3.6, plannedG: rec.plannedG, peakG: rec.peakG,
     gyroTurnDeg: rec.gyroTurn, routeTurnDeg: rec.routeTurn, valid: rec.valid, reason: rec.reason, ask: rec.ask,
@@ -1105,14 +1105,14 @@ function logCurve(record, t) {
  * troligen löst, eller så är gyrots axel fel inlärd.
  */
 function checkGyroAgainstAccel(rec) {
-  if (!rec.valid || rec.accPeakG == null || rec.peakG < 0.1 || drive.accWarned) return;
-  drive.accRatios = drive.accRatios || [];
-  drive.accRatios.push(rec.accPeakG / rec.peakG);
-  if (drive.accRatios.length < 5) return;
-  const s = drive.accRatios.slice().sort((a, b) => a - b), med = s[Math.floor(s.length / 2)];
+  if (!rec.valid || rec.accPeakG == null || rec.peakG < 0.1 || driveSession.accWarned) return;
+  driveSession.accRatios = driveSession.accRatios || [];
+  driveSession.accRatios.push(rec.accPeakG / rec.peakG);
+  if (driveSession.accRatios.length < 5) return;
+  const s = driveSession.accRatios.slice().sort((a, b) => a - b), med = s[Math.floor(s.length / 2)];
   if (med < 0.5 || med > 2.5) {
-    drive.accWarned = true;
-    drive.log?.event(drive.lastObs?.t ?? Date.now() / 1000, 'sensorMismatch', { accOverGyro: med });
+    driveSession.accWarned = true;
+    driveSession.log?.event(driveSession.lastObs?.t ?? Date.now() / 1000, 'sensorMismatch', { accOverGyro: med });
     toast(med > 2.5
       ? 'Gyrot visar mycket mindre än accelerometern i kurvorna. Sitter telefonen fast i hållaren?'
       : 'Accelerometern visar mycket mindre än gyrot. Sitter telefonen fast i hållaren?', true, 7000);
@@ -1121,35 +1121,35 @@ function checkGyroAgainstAccel(rec) {
 
 function onDriveObs(obs) {
   // GPS-vakten (UI-02): egen tidsstämpel, eftersom obsWall inte sätts under omräkning
-  drive.gpsWall = Date.now() / 1000;
-  if (drive.gpsState && drive.gpsState !== 'ok') { drive.gpsState = 'ok'; setGpsNote(null); }
-  if (!drive.engine || drive.rerouting) return;
+  driveSession.gpsWall = Date.now() / 1000;
+  if (driveSession.gpsState && driveSession.gpsState !== 'ok') { driveSession.gpsState = 'ok'; setGpsNote(null); }
+  if (!driveSession.engine || driveSession.rerouting) return;
   // UI-18: signalens klocka följer körningens tid (GPS eller simulerad), inte väggklockan
-  drive.cueClock = obs.t * 1000;
-  const prevObs = drive.lastObs;
-  const prevS = drive.engine.s;
-  drive.lastObs = obs;
-  if (obs.alt != null && drive.altTrail && drive.altTrail.length < 20000) drive.altTrail.push({ lat: obs.lat, lon: obs.lon, alt: obs.alt });
-  drive.obsWall = Date.now() / 1000;
-  drive.raw?.addGps(obs);
+  driveSession.cueClock = obs.t * 1000;
+  const prevObs = driveSession.lastObs;
+  const prevS = driveSession.engine.s;
+  driveSession.lastObs = obs;
+  if (obs.alt != null && driveSession.altTrail && driveSession.altTrail.length < 20000) driveSession.altTrail.push({ lat: obs.lat, lon: obs.lon, alt: obs.alt });
+  driveSession.obsWall = Date.now() / 1000;
+  driveSession.raw?.addGps(obs);
   if (plan.free) updateFree(obs, prevObs);
-  const { view, events } = drive.engine.update(obs);
-  if (plan.free) drive.engine.stats.distance = drive.free.dist;
+  const { view, events } = driveSession.engine.update(obs);
+  if (plan.free) driveSession.engine.stats.distance = driveSession.free.dist;
   recordSpeed(view, obs);
-  if (drive.meter) {
+  if (driveSession.meter) {
     const onRoute = !view.paused && view.mode !== 'paused';
-    const rt = onRoute && prevObs ? routeTurnBetween(plan.route, prevS, drive.engine.s) : null;
-    if (!drive.sim && learnGyroFromGps(drive.meter, prevObs, obs, rt)) {
-      store.gyroAxis = { axis: drive.meter.axis, r2: drive.meter.axisR2, method: 'interval', date: new Date().toISOString() };
-      drive.log?.event(obs.t, 'gyroAxis', { axis: drive.meter.axis.map(x => Math.round(x * 1e5) / 1e5).join(','), r2: drive.meter.axisR2 });
+    const rt = onRoute && prevObs ? routeTurnBetween(plan.route, prevS, driveSession.engine.s) : null;
+    if (!driveSession.sim && learnGyroFromGps(driveSession.meter, prevObs, obs, rt)) {
+      store.gyroAxis = { axis: driveSession.meter.axis, r2: driveSession.meter.axisR2, method: 'interval', date: new Date().toISOString() };
+      driveSession.log?.event(obs.t, 'gyroAxis', { axis: driveSession.meter.axis.map(x => Math.round(x * 1e5) / 1e5).join(','), r2: driveSession.meter.axisR2 });
     }
   }
-  if (drive.meter && !drive.sim) learnAccFromGps(drive.meter, prevObs, obs, drive.log, true);
+  if (driveSession.meter && !driveSession.sim) learnAccFromGps(driveSession.meter, prevObs, obs, driveSession.log, true);
   const arrived = events.some(e => e.type === 'arrived');
   if (!arrived) trackCurves(view, obs);
   logDrive(view, obs, events);
-  if (drive.coast && !arrived) {
-    const seg = drive.coast.addGps({
+  if (driveSession.coast && !arrived) {
+    const seg = driveSession.coast.addGps({
       t: obs.t, v: obs.speed, s: view.s, acc: obs.accuracy,
       grade: gradeAt(plan.route, view.s || 0),
       // Utan höjddata går backen inte att räkna bort
@@ -1162,15 +1162,15 @@ function onDriveObs(obs) {
   applyLiveCoast(view);
   for (const ev of events) handleDriveEvent(ev, obs);
   checkCue();
-  if (drive.engine) {
+  if (driveSession.engine) {
     // Fortfarande utanför rutten: försök igen om förra försöket misslyckades.
-    if (drive.engine.paused === 'offroute' && !plan.free) {
+    if (driveSession.engine.paused === 'offroute' && !plan.free) {
       if (!events.some(e => e.type === 'offroute')) reroute(obs);
-    } else drive.rerouteTries = 0;
+    } else driveSession.rerouteTries = 0;
     renderDrive(view, obs);
   }
-  drive.trail.push({ t: obs.t, lat: obs.lat, lon: obs.lon, accuracy: obs.accuracy });
-  while (drive.trail.length && obs.t - drive.trail[0].t > 30) drive.trail.shift();
+  driveSession.trail.push({ t: obs.t, lat: obs.lat, lon: obs.lon, accuracy: obs.accuracy });
+  while (driveSession.trail.length && obs.t - driveSession.trail[0].t > 30) driveSession.trail.shift();
 }
 
 /** OBD-värden för en mätpunkt i körloggen (tomt utan aktiv dosa). */
@@ -1179,7 +1179,7 @@ function obdFields() {
   const o = obd.last;
   return {
     coolant: o.coolant, load: o.load,
-    cruise: o.cruise ?? null, fuelL100: drive.fuelNow?.l100 ?? null,
+    cruise: o.cruise ?? null, fuelL100: driveSession.fuelNow?.l100 ?? null,
     pedal: o.pedal, rpm: o.rpm, obdKmh: o.kmh, pedalRaw: o.pedalRaw,
     gas: o.released == null ? null : !o.released,
     fuelLh: o.fuelRate, maf: o.maf, fuelCut: o.fuelCut,
@@ -1187,21 +1187,21 @@ function obdFields() {
 }
 
 function logDrive(view, obs, events) {
-  const L = drive.log;
+  const L = driveSession.log;
   if (!L) return;
   const i = Math.min(plan.route.n - 1, Math.max(0, Math.round((view.s || 0) / plan.route.step)));
-  const m = drive.meter ? drive.meter.current() : null;
+  const m = driveSession.meter ? driveSession.meter.current() : null;
   const wrote = L.sample(obs.t, {
     s: view.s, lat: obs.lat, lon: obs.lon, kmh: (obs.speed ?? view.v ?? 0) * 3.6, acc: obs.accuracy,
     mode: view.mode, limit: plan.limits[i], g: m?.g, side: m?.side, lonG: m?.lonG, rel: view.distToRelease, alt: obs.alt,
-    coastAdj: drive.liveAdj ? Math.round(drive.liveAdj.dA * 1000) / 1000 : undefined,
+    coastAdj: driveSession.liveAdj ? Math.round(driveSession.liveAdj.dA * 1000) / 1000 : undefined,
     heading: obs.heading,
-    altFused: drive.elev?.current()?.h,
-    gradeObd: drive.elevGrade != null ? drive.elevGrade * 100 : undefined,
+    altFused: driveSession.elev?.current()?.h,
+    gradeObd: driveSession.elevGrade != null ? driveSession.elevGrade * 100 : undefined,
     ...obdFields(),
-    other: drive.obdOther,
+    other: driveSession.obdOther,
   });
-  if (wrote) drive.obdOther = null;
+  if (wrote) driveSession.obdOther = null;
   for (const ev of events) {
     const tg = ev.target;
     const at = { s: view.s, kmh: (view.v || 0) * 3.6 };
@@ -1211,37 +1211,37 @@ function logDrive(view, obs, events) {
     else if (ev.type === 'pause') L.event(obs.t, 'pause', { ...at, reason: ev.reason, acc: obs.accuracy });
     else if (ev.type === 'resume' || ev.type === 'offroute') L.event(obs.t, ev.type, at);
   }
-  if (Date.now() - drive.logSavedAt > 30000) saveDriveLog();
+  if (Date.now() - driveSession.logSavedAt > 30000) saveDriveLog();
 }
 
 function say(text) {
-  if (drive.muted) return;
+  if (driveUi.muted) return;
   if (store.settings.voice) speak(text);
 }
 
 function handleDriveEvent(ev, obs) {
   switch (ev.type) {
     case 'release':
-      drive.sim?.car.onRelease(ev.target);
-      if (!drive.muted) { ev.brakeNeeded ? sounds.warn() : sounds.release(); }
+      driveSession.sim?.car.onRelease(ev.target);
+      if (!driveUi.muted) { ev.brakeNeeded ? sounds.warn() : sounds.release(); }
       setTimeout(() => say(releaseMessage(ev)), 550);
       // UI-18: 'Släpp nu' står kvar tills släppet märks; en ny signal ersätter den gamla
-      drive.cue = { ...newCue(cueNow(), null, ev.target.id), brake: !!ev.brakeNeeded };
-      drive.coastStart = { id: ev.target.id, dist: ev.target.s - drive.engine.s };
-      drive.lastReleaseT = obs.t;
-      drive.saving?.signal(obs.t, ev.target.kind);
-      drive.signalLog?.push({ id: ev.target.id, label: ev.target.label, kind: ev.target.kind, targetKmh: ev.target.v * 3.6, s: ev.target.s,
+      driveSession.cue = { ...newCue(cueNow(), null, ev.target.id), brake: !!ev.brakeNeeded };
+      driveSession.coastStart = { id: ev.target.id, dist: ev.target.s - driveSession.engine.s };
+      driveSession.lastReleaseT = obs.t;
+      driveSession.saving?.signal(obs.t, ev.target.kind);
+      driveSession.signalLog?.push({ id: ev.target.id, label: ev.target.label, kind: ev.target.kind, targetKmh: ev.target.v * 3.6, s: ev.target.s,
         late: !!ev.late, brakeNeeded: !!ev.brakeNeeded, followed: null, afterS: null });
       break;
     case 'pause':
-      drive.saving?.abort();
-      drive.cue = null;
+      driveSession.saving?.abort();
+      driveSession.cue = null;
       if (plan?.free && ev.reason === 'offroute') break;
-      if (!drive.muted) sounds.pause();
+      if (!driveUi.muted) sounds.pause();
       say(ev.reason === 'gps' ? 'Pausad, svag GPS' : ev.reason === 'nogps' ? 'Pausad, ingen GPS' : 'Pausad');
       break;
     case 'resume':
-      if (!drive.muted) sounds.resume();
+      if (!driveUi.muted) sounds.resume();
       break;
     case 'offroute':
       if (plan?.free) updateFree(obs, null, true);
@@ -1249,20 +1249,20 @@ function handleDriveEvent(ev, obs) {
       break;
     case 'follow': {
       // Utfallet till sammanfattningens lista; i fri körning kan id upprepas
-      const sg = ev.target && drive.signalLog?.findLast(x => x.id === ev.target.id && x.followed == null);
+      const sg = ev.target && driveSession.signalLog?.findLast(x => x.id === ev.target.id && x.followed == null);
       if (sg) { sg.followed = ev.followed; sg.afterS = ev.afterS ?? null; }
       // Händelser för ett annat mål än den aktuella signalen ändrar inte körvyn
-      if (drive.cue && ev.target && drive.cue.id != null && ev.target.id !== drive.cue.id) {
-        drive.reactions.push({ afterS: ev.afterS ?? null, followed: ev.followed, byPedal: !!ev.byPedal, repeated: false });
+      if (driveSession.cue && ev.target && driveSession.cue.id != null && ev.target.id !== driveSession.cue.id) {
+        driveSession.reactions.push({ afterS: ev.afterS ?? null, followed: ev.followed, byPedal: !!ev.byPedal, repeated: false });
         break;
       }
-      drive.cue = resolveCue(drive.cue, ev.followed, cueNow());
-      drive.reactions.push({ afterS: ev.afterS ?? null, followed: ev.followed, byPedal: !!ev.byPedal, repeated: !!drive.cue?.repeated });
+      driveSession.cue = resolveCue(driveSession.cue, ev.followed, cueNow());
+      driveSession.reactions.push({ afterS: ev.afterS ?? null, followed: ev.followed, byPedal: !!ev.byPedal, repeated: !!driveSession.cue?.repeated });
       showCueBadge(ev.followed ? 'ack' : 'missed', ev);
       break;
     }
     case 'arrived':
-      if (!drive.muted) sounds.done();
+      if (!driveUi.muted) sounds.done();
       say('Framme');
       summaryScreen.show(ev.stats, true, finishDrive(ev.stats, 'arrived', obs.t));
       break;
@@ -1270,31 +1270,31 @@ function handleDriveEvent(ev, obs) {
 }
 
 /** Signalens klocka i ms: körningens tid när den finns, annars väggklockan (testkrok). */
-const cueNow = () => drive.cueClock ?? Date.now();
+const cueNow = () => driveSession.cueClock ?? Date.now();
 
 /** UI-18: kvittot (i ringens bricka eller under instruktionen i övriga visningar) (inget ljud när signalen missades). */
 function showCueBadge(phase, ev) {
   const b = cueBadge(phase, ev);
-  drive.badge = b && { text: b.text, late: b.cls === 'late', muted: b.cls === 'muted', until: Date.now() + (phase === 'ack' ? CUE.ackMs : CUE.missMs) };
+  driveSession.badge = b && { text: b.text, late: b.cls === 'late', muted: b.cls === 'muted', until: Date.now() + (phase === 'ack' ? CUE.ackMs : CUE.missMs) };
   renderObdDrive();
 }
 
 /** UI-18: upprepa ljudet en gång efter 3 s utan reaktion; ge upp efter ca 8 s. */
 function checkCue() {
   const now = cueNow();
-  const cue = drive.cue;
+  const cue = driveSession.cue;
   if (!cue || cue.frozen || cue.state !== 'waiting') return;
   if (shouldRepeat(cue, now)) {
     cue.repeated = true;
-    if (!drive.muted) { cue.brake ? sounds.warn() : sounds.release(); } // samma ljud som signalen
+    if (!driveUi.muted) { cue.brake ? sounds.warn() : sounds.release(); } // samma ljud som signalen
   }
   // Säkerhetsventil om motorns follow-händelse aldrig kommer (t.ex. efter omräkning)
   if (cuePhase(cue, now) === 'missed') {
-    drive.cue = resolveCue(cue, false, cue.t0 + CUE.maxMs);
+    driveSession.cue = resolveCue(cue, false, cue.t0 + CUE.maxMs);
     showCueBadge('missed');
   }
 }
-const releasePhase = () => cuePhase(drive.cue, cueNow());
+const releasePhase = () => cuePhase(driveSession.cue, cueNow());
 const releaseFresh = () => cueFresh(releasePhase());
 
 /** Väntetid (ms) före nästa försök att räkna om rutten: 5, 10, 20, 40, 60 s. */
@@ -1308,52 +1308,52 @@ const REROUTE_MIN_V = 2;
 const ARRIVE_NEAR_M = 150;
 
 async function reroute(obs) {
-  if (plan.free || drive.rerouting) return;
+  if (plan.free || driveSession.rerouting) return;
   // Nära målet: framme, även om sista biten inte följer rutten (parkering, infart)
   if (plan.dest && haversine(obs.lat, obs.lon, plan.dest.lat, plan.dest.lon) < ARRIVE_NEAR_M) {
-    const stats = { ...drive.engine.stats, endT: obs.t };
-    drive.engine.arrived = true;
+    const stats = { ...driveSession.engine.stats, endT: obs.t };
+    driveSession.engine.arrived = true;
     handleDriveEvent({ type: 'arrived', stats }, obs);
     return;
   }
   // Stillastående utanför rutten (t.ex. parkerad en bit från en ort som mål):
   // ingen ny rutt förrän bilen rör sig, annars räknas den om var femte sekund.
-  const v = obs.speed ?? drive.engine?.v ?? 0;
+  const v = obs.speed ?? driveSession.engine?.v ?? 0;
   if (v < REROUTE_MIN_V) return;
-  if (Date.now() - drive.lastReroute < rerouteWait(drive.rerouteTries)) return;
-  drive.rerouting = true;
-  drive.lastReroute = Date.now();
-  const engine = drive.engine;
+  if (Date.now() - driveSession.lastReroute < rerouteWait(driveSession.rerouteTries)) return;
+  driveSession.rerouting = true;
+  driveSession.lastReroute = Date.now();
+  const engine = driveSession.engine;
   setRing('paused', 'Ny rutt', 'beräknas…', 0);
   try {
-    const heading = travelHeading(drive.trail, obs);
+    const heading = travelHeading(driveSession.trail, obs);
     const r = await getRoute({ lat: obs.lat, lon: obs.lon, heading }, plan.dest);
-    if (drive.engine !== engine) return;   // körningen avslutades under tiden
+    if (driveSession.engine !== engine) return;   // körningen avslutades under tiden
     bgProgress = null;
     const p = await prepare(r.coords, null, () => {}, full => applyFullPlan(full.route, full));
-    if (drive.engine !== engine) return;
-    const stats = drive.engine.stats;
+    if (driveSession.engine !== engine) return;
+    const stats = driveSession.engine.stats;
     plan = { ...plan, ...p, duration: r.duration,
       apiRoute: { from: { lat: obs.lat, lon: obs.lon }, to: { lat: plan.dest.lat, lon: plan.dest.lon }, distance: r.distance, duration: r.duration, coords: r.coords } };
     recordApi();
-    drive.engine = new DriveEngine(plan.route, plan.targets, model(), { marginS: store.settings.marginS });
+    driveSession.engine = new DriveEngine(plan.route, plan.targets, model(), { marginS: store.settings.marginS });
     resetSpeedGraph();
-    drive.engine.stats = stats;
-    drive.cue = null; // ny motor: den gamla signalen följs inte upp
+    driveSession.engine.stats = stats;
+    driveSession.cue = null; // ny motor: den gamla signalen följs inte upp
     newCurveTracker(obs.t);
-    drive.log?.event(obs.t, 'reroute', { lat: obs.lat, lon: obs.lon, heading, tries: drive.rerouteTries + 1, route: routeMeta(plan) });
-    drive.rerouteTries = 0;
-    if (!drive.muted) sounds.resume();
+    driveSession.log?.event(obs.t, 'reroute', { lat: obs.lat, lon: obs.lon, heading, tries: driveSession.rerouteTries + 1, route: routeMeta(plan) });
+    driveSession.rerouteTries = 0;
+    if (!driveUi.muted) sounds.resume();
     say('Ny rutt');
   } catch (e) {
-    if (drive.engine !== engine) return;
-    drive.rerouteTries++;
-    drive.log?.event(obs.t, 'rerouteFailed', { tries: drive.rerouteTries, error: e.message });
+    if (driveSession.engine !== engine) return;
+    driveSession.rerouteTries++;
+    driveSession.log?.event(obs.t, 'rerouteFailed', { tries: driveSession.rerouteTries, error: e.message });
     // Visa felet en gång; därefter försöker appen tyst igen.
-    if (drive.rerouteTries === 1) toast(`${e.message}. Försöker igen.`, true);
+    if (driveSession.rerouteTries === 1) toast(`${e.message}. Försöker igen.`, true);
     setRing('paused', 'Ny rutt', 'försöker igen…', 0);
   } finally {
-    drive.rerouting = false;
+    driveSession.rerouting = false;
   }
 }
 
@@ -1363,46 +1363,46 @@ async function reroute(obs) {
  * fartkurva tills rullningen tar slut; den sparade modellen ändras inte här.
  */
 function applyLiveCoast(view) {
-  if (!drive.engine || !drive.coast) return;
-  const base = drive.baseModel || model();
+  if (!driveSession.engine || !driveSession.coast) return;
+  const base = driveSession.baseModel || model();
   // Med OBD vet appen om bränslet är avstängt (motorbroms) och använder hur
   // mycket bilen brukar bromsa i just det läget, innan rullningen hunnit mätas
-  const live = view.mode === 'coasting' ? drive.coast.live(base, coastStats().modeOffsets(base)) : null;
-  const was = drive.liveAdj;
-  drive.liveAdj = live;
-  drive.engine.model = live ? { ...base, A: base.A + live.dA } : base;
+  const live = view.mode === 'coasting' ? driveSession.coast.live(base, coastStats().modeOffsets(base)) : null;
+  const was = driveSession.liveAdj;
+  driveSession.liveAdj = live;
+  driveSession.engine.model = live ? { ...base, A: base.A + live.dA } : base;
   const r3 = x => x == null ? null : Math.round(x * 1000) / 1000;
   if (live && (!was || was.mode !== live.mode)) {
-    drive.log?.event(drive.lastObs?.t, 'liveCoast', { dA: r3(live.dA), measured: r3(live.meas), predicted: r3(live.pred), mode: live.mode, modeOffset: r3(live.modeOffset) });
+    driveSession.log?.event(driveSession.lastObs?.t, 'liveCoast', { dA: r3(live.dA), measured: r3(live.meas), predicted: r3(live.pred), mode: live.mode, modeOffset: r3(live.modeOffset) });
   }
 }
 
 // ---------- Fartkurva (js/drive/render.js) ----------
 $('d-sound').addEventListener('click', () => {
-  drive.muted = !drive.muted;
-  $('d-sound').setAttribute('aria-pressed', String(drive.muted));
-  $('d-sound').setAttribute('aria-label', drive.muted ? 'Ljud av' : 'Ljud på');
-  if (!drive.muted) unlockAudio();
+  driveUi.muted = !driveUi.muted;
+  $('d-sound').setAttribute('aria-pressed', String(driveUi.muted));
+  $('d-sound').setAttribute('aria-label', driveUi.muted ? 'Ljud av' : 'Ljud på');
+  if (!driveUi.muted) unlockAudio();
 });
 /**
  * Gemensamt slut för "Framme" och Avsluta: sparar loggen, stoppar körningen
  * och ger loggens id (läst innan loggen stängs) till delningskortet.
  */
-function finishDrive(stats, event, t = drive.lastObs?.t ?? Date.now() / 1000) {
-  const logId = stats ? drive.log?.id ?? null : null;
-  if (stats) { drive.log?.event(t, event, { s: drive.engine?.s }); saveDriveLog(stats); }
-  if (stats && drive.log) store.drivenOnce = true;  // bara riktiga körningar (inte simulering/förhandsvisning)
+function finishDrive(stats, event, t = driveSession.lastObs?.t ?? Date.now() / 1000) {
+  const logId = stats ? driveSession.log?.id ?? null : null;
+  if (stats) { driveSession.log?.event(t, event, { s: driveSession.engine?.s }); saveDriveLog(stats); }
+  if (stats && driveSession.log) store.drivenOnce = true;  // bara riktiga körningar (inte simulering/förhandsvisning)
   stopDrive();
-  drive.engine = null;
+  driveSession.engine = null;
   return logId;
 }
 
 /** Avsluta körningen och visa sammanfattningen. */
 function endDrive() {
-  if (drive.editing) setEditing(false);
-  if (drive.preview) { previewScreen.end(); return; }
-  const arrived = drive.lastView?.mode === 'arrived' || (!!drive.engine && !plan?.free && drive.engine.s >= plan.route.length - 50);
-  const stats = drive.engine ? { ...drive.engine.stats, endT: drive.lastObs?.t ?? null } : null;
+  if (driveUi.editing) setEditing(false);
+  if (driveUi.preview) { previewScreen.end(); return; }
+  const arrived = driveUi.lastView?.mode === 'arrived' || (!!driveSession.engine && !plan?.free && driveSession.engine.s >= plan.route.length - 50);
+  const stats = driveSession.engine ? { ...driveSession.engine.stats, endT: driveSession.lastObs?.t ?? null } : null;
   const logId = finishDrive(stats, 'stopped');
   if (stats && (plan?.free || stats.distance > 50 || stats.signals > 0)) summaryScreen.show(stats, arrived, logId);
   else back();
@@ -1420,7 +1420,7 @@ function cancelStopHold() {
 }
 $('d-stop').addEventListener('pointerdown', e => {
   e.preventDefault();
-  if (drive.preview) { previewScreen.end(); return; }
+  if (driveUi.preview) { previewScreen.end(); return; }
   $('d-stop').classList.add('holding');
   stopTimer = setTimeout(() => { stopTimer = null; $('d-stop').classList.remove('holding'); endDrive(); }, STOP_HOLD_MS);
 });
@@ -1538,27 +1538,27 @@ function obdActive() {
 }
 
 function resetDriveObd() {
-  drive.obdOther = null;
-  drive.reactions = [];
-  drive.badge = null;
-  drive.obdUsed = false;
-  drive.pedalHist = [];
-  drive.fuelL = 0; drive.fuelKnown = false; drive.fuelNow = null;
-  drive.ebrakeM = 0; drive.fuelCutKnown = false;
-  drive.obdPrevT = null;
-  drive.obsWall = null;
+  driveSession.obdOther = null;
+  driveSession.reactions = [];
+  driveSession.badge = null;
+  driveSession.obdUsed = false;
+  driveSession.pedalHist = [];
+  driveSession.fuelL = 0; driveSession.fuelKnown = false; driveSession.fuelNow = null;
+  driveSession.ebrakeM = 0; driveSession.fuelCutKnown = false;
+  driveSession.obdPrevT = null;
+  driveSession.obsWall = null;
   obd.lostToast = false;
 }
 
 /** Väggklockans tid (s) i GPS-tidens skala. */
 function obsTime(wallT) {
-  if (!drive.lastObs || drive.obsWall == null) return null;
-  return drive.lastObs.t + (wallT - drive.obsWall);
+  if (!driveSession.lastObs || driveSession.obsWall == null) return null;
+  return driveSession.lastObs.t + (wallT - driveSession.obsWall);
 }
 
 /** Var gasen helt släppt (enligt OBD) hela tiden mellan t0 och t1? */
 function pedalReleasedBetween(t0, t1) {
-  const h = (drive.pedalHist || []).filter(p => p.t >= t0 && p.t <= t1);
+  const h = (driveSession.pedalHist || []).filter(p => p.t >= t0 && p.t <= t1);
   if (h.length < Math.max(2, (t1 - t0) * 0.5)) return false;
   return h.every(p => p.released);
 }
@@ -1578,35 +1578,35 @@ function fuelNow(prev, s, dt) {
 function onObdSample(s) {
   obd.last = s;
   if (!$('settings-obd').hidden) obdScreen.renderLive();
-  if (!drive.engine) return;
-  drive.obdUsed = true;
-  drive.raw?.addObd(s);
+  if (!driveSession.engine) return;
+  driveSession.obdUsed = true;
+  driveSession.raw?.addObd(s);
   if (s.extra) {
-    drive.raw?.addObdExtra(s.t, s.extra);
-    drive.obdOther = { ...(drive.obdOther || {}), [s.extra.name]: s.extra.value };
+    driveSession.raw?.addObdExtra(s.t, s.extra);
+    driveSession.obdOther = { ...(driveSession.obdOther || {}), [s.extra.name]: s.extra.value };
   }
   // Dosans tid räknas om till GPS-tidens skala (positionernas tidsstämplar)
   const t = obsTime(s.t);
-  const dt = drive.obdPrevT != null ? Math.min(2, s.t - drive.obdPrevT) : 0;
-  drive.obdPrevT = s.t;
-  if (s.fuelRate != null) { drive.fuelL += s.fuelRate * dt / 3600; drive.fuelKnown = true; }
-  drive.fuelNow = fuelNow(drive.fuelNow, s, dt);
+  const dt = driveSession.obdPrevT != null ? Math.min(2, s.t - driveSession.obdPrevT) : 0;
+  driveSession.obdPrevT = s.t;
+  if (s.fuelRate != null) { driveSession.fuelL += s.fuelRate * dt / 3600; driveSession.fuelKnown = true; }
+  driveSession.fuelNow = fuelNow(driveSession.fuelNow, s, dt);
   learnFromObd(s);
-  if (t != null && !drive.engine.paused) {
-    const end = drive.saving.update({ t, released: s.released, s: drive.engine.s, v: s.kmh != null ? s.kmh / 3.6 : drive.engine.v, fuelL: drive.fuelKnown ? drive.fuelL : null });
+  if (t != null && !driveSession.engine.paused) {
+    const end = driveSession.saving.update({ t, released: s.released, s: driveSession.engine.s, v: s.kmh != null ? s.kmh / 3.6 : driveSession.engine.v, fuelL: driveSession.fuelKnown ? driveSession.fuelL : null });
     if (end) finishSaving(end, t);
   }
-  if (s.fuelCut != null) drive.fuelCutKnown = true;
-  if (drive.fuelCutKnown ? s.fuelCut : engineBraking(s)) drive.ebrakeM += (s.kmh || 0) / 3.6 * dt;
+  if (s.fuelCut != null) driveSession.fuelCutKnown = true;
+  if (driveSession.fuelCutKnown ? s.fuelCut : engineBraking(s)) driveSession.ebrakeM += (s.kmh || 0) / 3.6 * dt;
   if (t == null) return;
-  drive.pedalHist.push({ t, released: s.released });
-  while (drive.pedalHist.length && t - drive.pedalHist[0].t > 180) drive.pedalHist.shift();
-  if (drive.rerouting) return;
-  const events = drive.engine.pedal(t, s.released);
+  driveSession.pedalHist.push({ t, released: s.released });
+  while (driveSession.pedalHist.length && t - driveSession.pedalHist[0].t > 180) driveSession.pedalHist.shift();
+  if (driveSession.rerouting) return;
+  const events = driveSession.engine.pedal(t, s.released);
   for (const ev of events) {
     const tg = ev.target;
-    drive.log?.event(t, 'follow', { followed: ev.followed, kind: tg?.kind, targetS: tg?.s, afterS: ev.afterS ?? null, byPedal: true });
-    handleDriveEvent(ev, drive.lastObs);
+    driveSession.log?.event(t, 'follow', { followed: ev.followed, kind: tg?.kind, targetS: tg?.s, afterS: ev.afterS ?? null, byPedal: true });
+    handleDriveEvent(ev, driveSession.lastObs);
   }
   renderObdDrive();
 }
@@ -1616,16 +1616,16 @@ function onObdState(state, link) {
   obdScreen.renderCard();
   const prev = obd.state;
   obd.state = state;
-  if (!drive.engine) return;
+  if (!driveSession.engine) return;
   const t = Date.now() / 1000;
   if (state === 'lost') {
     // Varje nytt försök går via 'lost' igen; loggas bara när anslutningen tappas
-    if (prev !== 'lost') drive.log?.event(t, 'obd', { state, error: link.error });
+    if (prev !== 'lost') driveSession.log?.event(t, 'obd', { state, error: link.error });
     if (!obd.lostToast) toast('OBD-dosan tappade anslutningen. Fortsätter med GPS.', true);
     obd.lostToast = true;
   } else if (state === 'connected') {
     const info = link.session?.info;
-    drive.log?.event(t, 'obd', {
+    driveSession.log?.event(t, 'obd', {
       state, protocol: info?.protocol, pedalPid: info?.pedalPid, version: info?.version, fuelType: info?.fuelType,
       pids: info ? [...info.supported].sort((a, b) => a - b).map(p => p.toString(16).padStart(2, '0')).join(',') : null,
     });
@@ -1692,17 +1692,17 @@ function median(xs) {
 }
 
 function obdSummary() {
-  const r = (drive.reactions || []).filter(x => x.byPedal && x.afterS != null).map(x => x.afterS);
-  const km = (drive.engine?.stats.distance ?? 0) / 1000;
+  const r = (driveSession.reactions || []).filter(x => x.byPedal && x.afterS != null).map(x => x.afterS);
+  const km = (driveSession.engine?.stats.distance ?? 0) / 1000;
   return {
     reactMedianS: median(r),
-    fuelL: drive.fuelKnown ? drive.fuelL : null,
-    fuelPer100: drive.fuelKnown && km > 1 ? drive.fuelL / km * 100 : null,
-    ebrakeKm: drive.ebrakeM / 1000,
-    fuelCutKnown: drive.fuelCutKnown,
-    fuelSavedL: drive.saving?.list.length ? drive.saving.totalL() : null,
-    fuelSavedSignalL: drive.saving?.list.length ? drive.saving.signalL() : null,
-    savedCoasts: drive.saving?.list.length ?? 0,
+    fuelL: driveSession.fuelKnown ? driveSession.fuelL : null,
+    fuelPer100: driveSession.fuelKnown && km > 1 ? driveSession.fuelL / km * 100 : null,
+    ebrakeKm: driveSession.ebrakeM / 1000,
+    fuelCutKnown: driveSession.fuelCutKnown,
+    fuelSavedL: driveSession.saving?.list.length ? driveSession.saving.totalL() : null,
+    fuelSavedSignalL: driveSession.saving?.list.length ? driveSession.saving.signalL() : null,
+    savedCoasts: driveSession.saving?.list.length ?? 0,
   };
 }
 
@@ -1717,7 +1717,7 @@ let profCache = null;
 function profiles() { return profCache || (profCache = vehicleProfiles(store.profiles)); }
 /** Valt fordons profil; under förhandsvisning den som förhandsvisas. */
 function profile() {
-  if (drive.preview && drive.previewProfile) return drive.previewProfile;
+  if (driveUi.preview && driveUi.previewProfile) return driveUi.previewProfile;
   const kind = isVehicleKind(store.vehicle) ? store.vehicle : 'bil';
   return profiles().find(p => p.id === kind);
 }
@@ -1757,7 +1757,7 @@ function applyTheme() {
   if (document.documentElement.dataset.theme !== t) {
     document.documentElement.dataset.theme = t;
     document.querySelector('meta[name="theme-color"]').content = t === 'dark' ? '#241C14' : '#F4EDE1';
-    drive.gfieldKey = null;
+    driveUi.gfieldKey = null;
   }
 }
 darkMq.addEventListener?.('change', () => {
@@ -1769,22 +1769,22 @@ darkMq.addEventListener?.('change', () => {
 function applyDriveView(p) {
   const plan = drivePlan();
   const v = p.view;
-  drive.view = v;
-  drive.truck = isTruck(p);
-  drive.blockSub = null;
+  driveUi.view = v;
+  driveUi.truck = isTruck(p);
+  driveUi.blockSub = null;
   applyTheme();
   $('drive').classList.toggle('small-speed', v.fart === 'liten');
-  $('d-truck').hidden = !drive.truck;
+  $('d-truck').hidden = !driveUi.truck;
   $('d-truck').textContent = truckChip(p);
   // Delarna läses ur registret (js/drive/parts.js); d-obdrow sköts av renderObdDrive
   for (const [id, on] of Object.entries(partVisibility(v))) $(id).hidden = !on;
   const part = instrPart(v.instr);
-  $('drive').classList.toggle('ring-focus', !!drive.focus && part.size === 'stor' && drive.bigLayout !== 'block');
+  $('drive').classList.toggle('ring-focus', !!driveUi.focus && part.size === 'stor' && driveUi.bigLayout !== 'block');
   const mini = miniMapOn(v);
   (part.hostsMap ? $('d-mapwrap') : $('d-miniwrap')).prepend($('d-map'));
-  drive.showMap = !!part.hostsMap || mini;
-  drive.gfieldKey = null;
-  drive.instrH = null;
+  driveUi.showMap = !!part.hostsMap || mini;
+  driveUi.gfieldKey = null;
+  driveUi.instrH = null;
   $('d-dest').textContent = plan?.free ? 'Körning utan rutt' : (plan?.dest?.name || '');
   renderInstrDots(v.instr);
   renderEditUi();
@@ -1808,8 +1808,8 @@ function renderInstrDots(cur) {
  */
 function switchInstr(dir) {
   if ($('drive').hidden) return;
-  if (drive.locks?.swipe && !drive.preview) { toast('Stanna för att ändra körvyn', false, 2000); return; }
-  const instr = nextInstr(drive.view?.instr || profile().view.instr, dir);
+  if (driveUi.locks?.swipe && !driveUi.preview) { toast('Stanna för att ändra körvyn', false, 2000); return; }
+  const instr = nextInstr(driveUi.view?.instr || profile().view.instr, dir);
   updateView(v => ({ ...v, instr }), { instr });
   const box = $('d-instr');
   box.classList.remove('switching');
@@ -1828,27 +1828,27 @@ function updateView(fn, logData = null) {
   const view = fn(cur.view);
   if (view === cur.view) return;
   const p = normalizeProfile({ ...cur, view });
-  if (drive.preview) {
-    drive.previewProfile = p;
+  if (driveUi.preview) {
+    driveUi.previewProfile = p;
     // Startad från Körvyn: ändringen sparas direkt, som där
     customizeScreen.syncView(p.view);
   } else {
     saveProfile(p);
-    if (drive.engine) drive.log?.event(drive.lastObs?.t ?? Date.now() / 1000, 'view', logData || { view: p.view });
+    if (driveSession.engine) driveSession.log?.event(driveSession.lastObs?.t ?? Date.now() / 1000, 'view', logData || { view: p.view });
   }
   applyDriveView(profile());
   requestAnimationFrame(() => {
     sizeInstr();
-    if (drive.lastView) renderDrive(drive.lastView);
+    if (driveUi.lastView) renderDrive(driveUi.lastView);
     else renderObdDrive();
   });
 }
 
 // ---------- Körvyns rendering (js/drive/render.js) ----------
-initRender({ $, esc, drive, drivePlan, profile, model, planSettings, routeEnvelope, freeRoadText, obd, obdActive, releaseFresh, releasePhase });
+initRender({ $, esc, driveSession, driveUi, drivePlan, profile, model, planSettings, routeEnvelope, freeRoadText, obd, obdActive, releaseFresh, releasePhase });
 
 // ---------- Redigera körvyn (js/drive/edit.js) ----------
-initEdit({ $, esc, toast, drive, updateView, switchInstr, renderObdDrive, sizeInstr, renderDrive });
+initEdit({ $, esc, toast, driveUi, updateView, switchInstr, renderObdDrive, sizeInstr, renderDrive });
 
 // ---------- Hjälp: valpiller ----------
 /** Grupp med valbara piller (radioknappar). */
@@ -1869,13 +1869,13 @@ function pillGroup(box, options, current, onPick, rerender) {
 
 // ---------- Förhandsvisning av körvyn (js/drive/preview.js) ----------
 previewScreen.init({
-  $, drive, show, back, resetTo, navDepth, resetDriveLocks, applyDriveView, applyTheme, planSettings,
+  $, driveSession, driveUi, show, back, resetTo, navDepth, resetDriveLocks, applyDriveView, applyTheme, planSettings,
   sizeInstr, renderDrive, drawGField, speedGraphData,
   planFromRoute: (route, els) => planFromElements(route, els, [], null),
 });
 
 // ---------- Körvyn (js/screens/customize.js) ----------
-customizeScreen.init({ $, toast, drive, profile, saveProfile, previewDrive: previewScreen.show, setEditing });
+customizeScreen.init({ $, toast, driveUi, profile, saveProfile, previewDrive: previewScreen.show, setEditing });
 
 // ---------- Hem och sök (js/screens/home.js) ----------
 homeScreen.init({ $, esc, store, show, planRoute, renderInstall, profile, vehicleArt });
@@ -1890,7 +1890,7 @@ prefsScreen.init({ $, store, toast, profile, saveProfile, setVehicle, vehicleArt
 settingsScreen.init({ $, store, toast, show, obdLink, renderInstall, renderThemeSettings: prefsScreen.renderThemeSettings, profile, describeView, VEHICLE_NAMES });
 
 // ---------- Sammanfattning (js/screens/summary.js) ----------
-summaryScreen.init({ $, esc, store, toast, logStore, drive, getPlan: () => plan, obdSummary, sendToDeveloper, show, resetTo, planRoute });
+summaryScreen.init({ $, esc, store, toast, logStore, driveSession, getPlan: () => plan, obdSummary, sendToDeveloper, show, resetTo, planRoute });
 
 // ---------- Ruttöversikt (js/screens/overview.js) ----------
 overviewScreen.init({
@@ -1957,6 +1957,6 @@ if (demoHook && store.safetyAck && store.vehicle) {
 
 // Gör det lättare att felsöka i konsolen. simStep(n) stegar en simulerad körning n sekunder.
 window.__bromsfri = { store, plan: () => plan, ApiError, show,
-  simStep: (n = 1) => { for (let i = 0; i < n && drive.sim; i++) drive.sim.step(); return drive.lastView?.mode ?? null; } };
+  simStep: (n = 1) => { for (let i = 0; i < n && driveSession.sim; i++) driveSession.sim.step(); return driveUi.lastView?.mode ?? null; } };
 
 

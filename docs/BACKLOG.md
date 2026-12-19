@@ -23,14 +23,12 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 - **M**: ca 0,75–1,75 M (5–8 agenter).
 - **L**: ca 2–3 M (8–10 agenter, ofta i flera omgångar).
 - Med högre ansträngning (effort) än normalt blir det ungefär 1,5–2 gånger mer.
-- Punkter som rör `js/app.js` blir billigare efter UI-33 (uppdelning per skärm), eftersom agenterna behöver läsa mindre kod.
 - Punkter som görs tillsammans i samma workflow (till exempel UI-05 och B-01, eller UI-19 och UI-08) delar på förstå-steget och blir billigare än summan.
 
 ## Översikt
 
 | # | Punkt | Område | Nytta | Insats | Tokens | Typ |
 | --- | --- | --- | --- | --- | --- | --- |
-| 29 | [UI-33](#ui-33) Dela upp js/app.js per skärm och ta bort sidoeffekter vid import | Kod | hög | L | 3 M | teknisk skuld |
 | 31 | [UI-26](#ui-26) Gör siffrorna och grafen i ruttöversikten begripliga | Ruttöversikt | medel | S | 0,3 M | förbättring |
 | 32 | [UI-31](#ui-31) Låt förhandsvisningen visa Värden som de blir utan OBD-dosa | Körvyn-anpassning | medel | S | 0,2 M | bugg |
 | 33 | [UI-32](#ui-32) Visa inte OBD-kortet som ett fel när Bluetooth saknas | Inställningar | medel | S | 0,25 M | förbättring |
@@ -53,22 +51,7 @@ Siffran är tokens som Claude Code räknar dem i workflow-rapporten (`subagent_t
 | 50 | [UI-45](#ui-45) Återuppta bara en pågående körning, inte en gammal ruttöversikt | Genomgående | låg | S | 0,2 M | bugg |
 | 51 | [UI-46](#ui-46) Visa alternativa rutter jämförda på hur mycket man kan rulla | Ruttöversikt | låg | L | 3 M | ny funktion |
 
-**Summa:** ca 28,6 M tokens för de 26 punkter som är kvar, med Ultracode: 9,5 M för hög nytta, 15,45 M för medel och 3,65 M för låg.
-
-## Nytta hög, insats M
-
-<a id="ui-33"></a>
-### 29. UI-33 Dela upp js/app.js per skärm och ta bort sidoeffekter vid import
-
-*Kod · nytta hög · insats L · ca 3 M tokens · teknisk skuld*
-
-**Problem.** js/app.js har 3 182 rader, cirka 210 toppnivåfunktioner och 72 addEventListener som körs vid import. Alla skärmar delar globala variabler. Filen kan inte importeras utan DOM, så ingen UI-logik är testbar, och varje UI-ändring kräver att man har hela filen i huvudet.
-
-**Förslag.** Dela upp i steg utan att ändra beteendet: js/ui/nav.js, js/screens/{home,settings,logs,privacy,customize,overview,summary}.js och js/drive/{render,edit,preview}.js. Varje modul exporterar init(), som main.js anropar. Ge alla skärmar enter/leave, också overview, drive, summary och sim (rest från UI-03; i dag har `screens` i js/app.js bara enter för några skärmar). Börja med logs, privacy och settings och ta körvyn sist. Bör vara klart innan den visuella omdesignen (UI-19, UI-29) börjar på allvar. Ta med resten från UI-22: dela det globala objektet drive i driveSession (sensorer, logg) och driveUi (UI-flaggor), och låt förhandsvisningen få en egen plan som argument i stället för att skriva över den globala plan (i dag gör previewDrive i js/app.js det).
-
-**Gjort hittills:** Steg 1: js/screens/logs.js och js/screens/privacy.js (init(ctx), enter; logs även refresh och ren logMeta). Steg 2: js/screens/settings.js (huvudsidan: sammanfattningsraderna, knapparna till undersidorna, set-logs, set-privacy, set-safety, Dela appen, set-reset; rena privacySummary och shareLink) och js/ui/nav.js (show/back/resetTo/depth, popstate och data-back; init(ctx)), med test/screens.test.mjs. Undersidorna till Inställningar (fordon, ljud, körstil, OBD, avancerat, tema) och installkortet ligger kvar i app.js, liksom loggarnas hjälpfunktioner. Steg 3: js/screens/home.js (sök, favoriter, senaste, fordonsknapp, nätstatus; init(ctx), enter); try-sim-kortet ligger kvar i app.js med simuleringen. Steg 4: js/screens/summary.js (init(ctx), show, redrawMap; ctx med getPlan(); delningen, Kör tillbaka och minikartan), med i test/screens.test.mjs och sw.js; de rena hjälpfunktionerna ligger kvar i js/summary.js. Steg 5: js/screens/overview.js (planRoute, laddningschecklistan, felkortet, kartan, grafen, Starta och favorit; init(ctx), enter/leave, render, redrawMap, cancelLoad; ctx med getPlan/setPlan; ren legendExtra), med i test/screens.test.mjs och sw.js. plan, bgProgress och renderBackgroundStatus ligger kvar i app.js. Steg 6: js/screens/prefs.js (Fordon, Ljud, Körstil, Avancerat, tema; init(ctx), enterVehicle/enterSound/enterStyle/enterAdv, renderThemeSettings), med i test/screens.test.mjs och sw.js. profile/saveProfile/setVehicle, pillGroup, applyTheme/applyDriveView och model/coastStats/coastKey ligger kvar i app.js (körvyn använder dem). Steg 7: js/screens/obd.js (OBD-kortet och dess knappar; init(ctx), enter, renderCard, renderLive, ren protocolName; ctx med obdLink, obd, pickAndConnectObd, renderObdRow), med i test/screens.test.mjs och sw.js. Anslutningen (obdLink, onObdState/onObdSample) och renderObdDrive ligger kvar i app.js. Steg 8: js/drive/edit.js (pennläget: setEditing, renderEditUi, helskärm, låsningarna, svepet, väljarna och renderThumb; init(ctx) med drive, updateView, switchInstr, renderObdDrive, sizeInstr, renderDrive), med i test/screens.test.mjs och sw.js. updateView, switchInstr och renderingen ligger kvar i app.js. Steg 9: js/screens/customize.js (Körvyn: init(ctx), enter, render, syncView) och js/drive/preview.js (show/end, rena previewPlan/previewView; förhandsvisningen har en egen plan i drive.previewPlan och skriver inte längre över den globala plan; renderingen, applyDriveView och routeEnvelope läser drivePlan()), med i test/screens.test.mjs och sw.js. pillGroup ligger kvar i app.js som hjälpfunktion. Steg 10: js/drive/render.js (renderDrive, ringen setRing, instruktionsvisningarna, setBrakeBadge, sizeInstr, G-plattan renderGMeter/drawGField, drawGrade, skyltarna, fartkurvan speedGraphData/recordSpeed/resetSpeedGraph; init(ctx), läser planen via ctx.drivePlan()), med i test/screens.test.mjs (även importkontrollen), test/parts.test.mjs och sw.js (v74). renderObdDrive (med PREVIEW_OBD/obd), applyLiveCoast, sampleCurve/gmeterAt och körningens logik ligger kvar i app.js; renderObdDrive kommer in i render.js via ctx. Steg 11: renderObdDrive (med fieldValue/PREVIEW_OBD) i js/drive/render.js via ctx (obd, obdActive); nav.js anropar leave på skärmen som lämnas (ren hooks(); screens-poster { enter, leave } för overview, drive, summary och sim, tomma utom overviewScreen.leave), med test i test/screens.test.mjs; sw.js v75. Återstår (sista steget): dela det globala objektet drive i driveSession (sensorer, motor, logg, sim) och driveUi (editing, focus, preview, previewPlan, lastView).
-
-Bevis: [backlogg/README.md](backlogg/README.md#ui-33)
+**Summa:** ca 19,1 M tokens för de 21 punkter som är kvar, med Ultracode: 15,45 M för medel nytta och 3,65 M för låg (inga punkter med hög nytta kvar).
 
 ## Nytta medel, insats S
 
@@ -353,3 +336,4 @@ Bevis: [backlogg/README.md](backlogg/README.md#ui-46)
 - UI-29 Dela upp Inställningar i en kort huvudsida, undersidor och Avancerat
 - UI-30 En redigerare för körvyn, i den riktiga förhandsvisningen och med bilder på visningarna
 - UI-24 Ge körvyn en egen layout för liggande telefon
+- UI-33 Dela upp js/app.js per skärm och ta bort sidoeffekter vid import (12 steg: js/screens/*, js/ui/nav.js, js/drive/{render,edit,preview,state}.js; förhandsvisningen med egen plan, leave i navigeringen, drive delat i driveSession och driveUi)

@@ -19,7 +19,7 @@ import { driveState } from '../drivestate.js';
 import { updateDriveLocks, renderEditUi } from './edit.js';   // edit.js har inga sidoeffekter och importerar inte render.js
 
 let ctx = null;
-let drive = null;   // körningens objekt i app.js; byts aldrig ut
+let driveSession = null, driveUi = null;   // UI-33: körningens och körvyns tillstånd i app.js; byts aldrig ut
 const $ = id => ctx.$(id);
 const kmh = v => Math.round(v * 3.6);
 // Det som ligger kvar i app.js, läst vid anropet
@@ -37,7 +37,8 @@ const releasePhase = () => ctx.releasePhase();
 
 export function init(c) {
   ctx = c;
-  drive = c.drive;
+  driveSession = c.driveSession;
+  driveUi = c.driveUi;
 }
 
 /**
@@ -52,14 +53,14 @@ const GPAD = { R: 88, trail: 12, gMin: 0.02, coastBand: 0.035, still: 2 };
 export function renderGMeter() {
   if (!ctx) return;
   const plan = drivePlan();
-  if (!drive.meter || drive.view?.matdata !== 'gplatta') return;
-  const tr = drive.tracker;
+  if (!driveSession.meter || driveUi.view?.matdata !== 'gplatta') return;
+  const tr = driveSession.tracker;
   const inCurve = tr && tr.inside();
   const planned = inCurve
     ? (tr.active.curve.v ** 2) / tr.active.curve.radius / 9.81
     : planSettings().aLat / 9.81;
-  const c = drive.meter.current();
-  const v = drive.meter.v;
+  const c = driveSession.meter.current();
+  const v = driveSession.meter.v;
   const lat = c.side, lon = c.lonSrc ? c.lonG : 0;
   const range = planned * 2;
   const clamp = x => Math.max(-1, Math.min(1, x));
@@ -70,8 +71,8 @@ export function renderGMeter() {
   const moving = v > GPAD.still;
   let coastG = null;
   if (moving) {
-    const grade = plan?.route?.hasEle ? gradeAt(plan.route, drive.engine?.s || 0) : 0;
-    coastG = -decel(v, grade, drive.engine?.model || model()) / 9.81;
+    const grade = plan?.route?.hasEle ? gradeAt(plan.route, driveSession.engine?.s || 0) : 0;
+    coastG = -decel(v, grade, driveSession.engine?.model || model()) / 9.81;
   }
   drawGField(coastG == null ? null : coastG / range);
 
@@ -83,7 +84,7 @@ export function renderGMeter() {
   const ball = $('d-gball');
   ball.setAttribute('cx', x.toFixed(1));
   ball.setAttribute('cy', y.toFixed(1));
-  const trail = drive.gtrail || (drive.gtrail = []);
+  const trail = driveSession.gtrail || (driveSession.gtrail = []);
   trail.push([x, y]);
   while (trail.length > GPAD.trail) trail.shift();
   $('d-gtrail').innerHTML = trail.slice(0, -1).map(([px, py], i, a) =>
@@ -109,8 +110,8 @@ export function drawGField(coastN) {
   const n = Math.round(cv.clientWidth * Math.min(2, window.devicePixelRatio || 1));
   if (!n) return;
   const key = `${n}|${coastN == null ? '-' : Math.round(coastN * 200)}`;
-  if (drive.gfieldKey === key) return;
-  drive.gfieldKey = key;
+  if (driveUi.gfieldKey === key) return;
+  driveUi.gfieldKey = key;
   cv.width = cv.height = n;
   const gc = cv.getContext('2d');
   const img = gc.createImageData(n, n);
@@ -163,12 +164,12 @@ function splitLast(t) {
   const i = t.lastIndexOf(' ');
   return i < 0 ? [t, ''] : [t.slice(0, i), t.slice(i + 1)];
 }
-/** UI-22: logiken finns i js/drive/instruction.js; här samlas tillståndet från drive och plan. */
+/** UI-22: logiken finns i js/drive/instruction.js; här samlas tillståndet från driveSession, driveUi och plan. */
 function instruction(view) {
   const plan = drivePlan();
   return buildInstruction(view, {
     plan,
-    approachDist: drive.engine?.approachDist ?? (drive.truck ? TRUCK.approachDist : 800),
+    approachDist: driveSession.engine?.approachDist ?? (driveUi.truck ? TRUCK.approachDist : 800),
     phase: view.mode === 'coasting' ? releasePhase() : null,
     freeText: plan?.free && view.mode === 'free' ? freeRoadText(view) : '',
   });
@@ -176,8 +177,8 @@ function instruction(view) {
 
 /** Bromsbrickan (UI-06): texten sätts bara när den ändras, så att role=status inte läser upp den hela tiden. */
 export function setBrakeBadge(bt) {
-  if (drive.brakeTxt === bt) return;
-  drive.brakeTxt = bt;
+  if (driveUi.brakeTxt === bt) return;
+  driveUi.brakeTxt = bt;
   $('d-braketxt').textContent = bt;
   $('d-brake').hidden = !bt;
 }
@@ -205,19 +206,19 @@ function instrRenderer(name) {
 export function renderDrive(view, obs = null) {
   if (!ctx) return;
   const plan = drivePlan();
-  drive.lastView = view;
+  driveUi.lastView = view;
   $('d-speed').textContent = view.paused === 'nogps' ? '–' : kmh(view.v || 0);
   $('d-ringspeed').firstChild.textContent = $('d-speed').textContent;
   updateDriveLocks(view.paused === 'nogps' ? null : (view.v || 0) * 3.6);
   if (plan?.free) {
-    const secs = Math.max(0, Math.round(Date.now() / 1000 - (drive.free?.startWall ?? Date.now() / 1000)));
+    const secs = Math.max(0, Math.round(Date.now() / 1000 - (driveSession.free?.startWall ?? Date.now() / 1000)));
     const mm = String(Math.floor(secs / 60)).padStart(2, '0'), ss = String(secs % 60).padStart(2, '0');
-    $('d-remaining').innerHTML = `<span class="rec-dot small" aria-hidden="true"></span>${mm}:${ss} · ${esc(fmtDist(drive.free?.dist) || '0 m')}`;
+    $('d-remaining').innerHTML = `<span class="rec-dot small" aria-hidden="true"></span>${mm}:${ss} · ${esc(fmtDist(driveSession.free?.dist) || '0 m')}`;
   } else $('d-remaining').textContent = view.remaining != null ? fmtDist(view.remaining) + ' kvar' : '';
   const ins = instruction(view);
   $('drive').dataset.state = driveState(ins);   // UI-19: lägesfärgen för alla visningar
   setBrakeBadge(brakeText(ins.brake));
-  const v = drive.view || profile().view;
+  const v = driveUi.view || profile().view;
   instrRenderer(instrPart(v.instr).render)(view, ins, v.instr);
   renderSigns(view);
   renderObdDrive();
@@ -232,13 +233,13 @@ export function renderDrive(view, obs = null) {
     if (graph) drawSpeedGraph($('d-graph'), graph);
     $('d-keycoast').textContent = graph?.adjusted ? 'rullkurva · justerad' : 'rullkurva';
   }
-  if (drive.showMap) {
+  if (driveUi.showMap) {
     const moving = (view.v || 0) > 3;
-    const heading = moving || drive.compass == null ? smoothHeading(plan.route, s) : drive.compass;
-    const free = plan.free ? { roads: drive.free.roads, trail: drive.free.trail, horizon: !!plan.horizon } : null;
-    const hd = plan.free && drive.lastObs ? (travelHeading(drive.trail, drive.lastObs) ?? heading) : heading;
+    const heading = moving || driveSession.compass == null ? smoothHeading(plan.route, s) : driveSession.compass;
+    const free = plan.free ? { roads: driveSession.free.roads, trail: driveSession.free.trail, horizon: !!plan.horizon } : null;
+    const hd = plan.free && driveSession.lastObs ? (travelHeading(driveSession.trail, driveSession.lastObs) ?? heading) : heading;
     const big = !!instrPart(v.instr).hostsMap;
-    const viewMeters = big ? (drive.truck ? 1600 : 700) : (drive.truck ? 900 : 450);
+    const viewMeters = big ? (driveUi.truck ? 1600 : 700) : (driveUi.truck ? 900 : 450);
     // Med kartan som instruktion ligger kortet längst ner: bilen ovanför det
     const carY = big ? Math.max(0.45, 1 - 150 / Math.max(1, $('d-mapwrap').clientHeight)) : 0.8;
     drawDrive($('d-map'), plan.route, plan.targets, s, hd, { limits: plan.limits, curves: plan.curves, free, viewMeters, carY });
@@ -260,9 +261,9 @@ function renderSlappvy(view, ins, kind) {
   const sub = instrSub(ins);
   drawSlappvy($('d-cv'), kind, {
     mode: view.mode, s, v: view.paused === 'nogps' ? null : view.v || 0, target: gd?.target ?? null, profile: gd?.profile ?? null,
-    releaseS: gd?.releaseS ?? null, hist: drive.speedHist || [], limit, distToRelease: view.distToRelease,
+    releaseS: gd?.releaseS ?? null, hist: driveSession.speedHist || [], limit, distToRelease: view.distToRelease,
     fresh: releaseFresh(), brakeNeeded: !!view.brakeNeeded, head, sub,
-    span: drive.engine?.approachDist ?? (drive.truck ? TRUCK.approachDist : 800),
+    span: driveSession.engine?.approachDist ?? (driveUi.truck ? TRUCK.approachDist : 800),
   });
 }
 
@@ -271,8 +272,8 @@ function renderBlock(ins) {
   el.dataset.mode = ins.mode;
   el.classList.toggle('urgent', ins.urgent);
   // Kompakt block visar inte sub: skälet till pausen får stå i eyebrow (UI-02)
-  $('d-beye').textContent = ins.mode === 'paused' && drive.blockSub === false ? ins.sub : ins.eyebrow;
-  const bt = blockText(ins, { compact: drive.blockSub === false });
+  $('d-beye').textContent = ins.mode === 'paused' && driveUi.blockSub === false ? ins.sub : ins.eyebrow;
+  const bt = blockText(ins, { compact: driveUi.blockSub === false });
   $('d-bhead').textContent = bt.head;
   if (ins.big) {
     const [n, u] = splitLast(ins.big);
@@ -281,7 +282,7 @@ function renderBlock(ins) {
     const [n, u] = splitDist(ins.dist);
     $('d-bnum').innerHTML = `${esc(n)}<small> ${esc(u)}</small>`;
   } else $('d-bnum').textContent = '';
-  $('d-bsub').textContent = drive.blockSub === false ? '' : bt.sub;
+  $('d-bsub').textContent = driveUi.blockSub === false ? '' : bt.sub;
   $('d-bbarlbl').textContent = bt.bar;
   $('d-bbar').style.width = `${Math.round(Math.max(0, Math.min(1, ins.progress)) * 100)}%`;
 }
@@ -294,7 +295,7 @@ function renderTimeline(view, ins) {
   let releaseS = null, coastTo = null;
   if (view.mode === 'approach' && tgt) { releaseS = s + view.distToRelease; coastTo = tgt.s; }
   if (view.mode === 'coasting' && tgt) { releaseS = s; coastTo = tgt.s; }
-  const tl = timeline(plan?.targets || [], s, { truck: drive.truck, releaseS, coastTo });
+  const tl = timeline(plan?.targets || [], s, { truck: driveUi.truck, releaseS, coastTo });
   const pct = f => `${((1 - f) * 100).toFixed(1)}%`;
   let html = '';
   if (tl.coast) html += `<div class="tl-coast" style="top:${pct(tl.coast.to)};bottom:${(tl.coast.from * 100).toFixed(1)}%"></div>`;
@@ -350,9 +351,9 @@ function renderMapCard(ins) {
 /** Nästa mål efter det som styr nu, eller en lista med de närmaste. */
 function renderUpcoming(view) {
   const plan = drivePlan();
-  const v = drive.view;
+  const v = driveUi.view;
   const s = view.s || 0;
-  const look = drive.engine?.lookahead ?? (drive.truck ? TRUCK.lookahead : 5000);
+  const look = driveSession.engine?.lookahead ?? (driveUi.truck ? TRUCK.lookahead : 5000);
   const ups = upcoming(plan.targets, s, { n: 4, within: look });
   if (v.nasta === 'nasta') {
     // Målet efter det som instruktionen visar: i fri väg närmaste målet, annars målet som styr
@@ -380,7 +381,7 @@ function drawGrade(view) {
   const cv = $('d-grade');
   const route = plan.route;
   const s0 = view.s || 0;
-  const range = drive.truck ? 5000 : 2000;
+  const range = driveUi.truck ? 5000 : 2000;
   const grade = route.hasEle ? gradeAvg(route, s0) : null;
   $('d-gradelabel').textContent = route.hasEle
     ? `Höjd · ${range / 1000} km framåt · ${grade >= 0 ? '+' : '−'}${Math.abs(grade * 100).toFixed(1).replace('.', ',')} %`
@@ -430,22 +431,22 @@ export function sizeInstr() {
   if (!ctx) return;
   const box = $('d-instr');
   if (!box || $('drive').hidden) return;
-  const kind = drive.view?.instr || 'ring';
+  const kind = driveUi.view?.instr || 'ring';
   const part = instrPart(kind);
   // UI-30: i pennläget ligger rubrikraden överst i ramen (padding-top)
   const innerH = box.clientHeight - (parseFloat(getComputedStyle(box).paddingTop) || 0);
   if (part.size === 'stor') {
     // UI-48: Stor visar ringen, men blocket när det är lågt eller i liggande helskärm.
     // Helskärm med ringen: farten står under ringen och tar sin höjd av utrymmet
-    const avail = innerH - (drive.focus ? 54 : 0);
-    const lay = bigLayout(avail, { focus: !!drive.focus, width: box.clientWidth });
-    drive.bigLayout = lay;
+    const avail = innerH - (driveUi.focus ? 54 : 0);
+    const lay = bigLayout(avail, { focus: !!driveUi.focus, width: box.clientWidth });
+    driveUi.bigLayout = lay;
     // Alltid: applyDriveView döljer d-block varje gång vyn används
     $('d-ringwrap').hidden = lay === 'block';
     $('d-block').hidden = lay !== 'block';
-    $('drive').classList.toggle('ring-focus', !!drive.focus && lay !== 'block');
+    $('drive').classList.toggle('ring-focus', !!driveUi.focus && lay !== 'block');
     if (lay === 'ring') {
-      const sz = instrSize('ring', avail, { truck: !!drive.truck, width: box.clientWidth });
+      const sz = instrSize('ring', avail, { truck: !!driveUi.truck, width: box.clientWidth });
       box.style.setProperty('--ring-d', `${sz.d}px`);
       const wrap = $('d-ringwrap');
       wrap.classList.toggle('compact', sz.compact);
@@ -456,32 +457,32 @@ export function sizeInstr() {
         wrap.style.setProperty('--ring-note', `${Math.max(16, sz.sub)}px`);
       }
     } else {
-      const sz = instrSize('block', innerH, { truck: !!drive.truck, width: box.clientWidth });
+      const sz = instrSize('block', innerH, { truck: !!driveUi.truck, width: box.clientWidth });
       box.style.setProperty('--blk-num', `${sz.num}px`);
       box.style.setProperty('--blk-head', `${sz.head}px`);
       box.style.setProperty('--blk-unit', `${sz.unit}px`);
       $('d-block').classList.toggle('compact', sz.compact);
-      if (drive.blockSub !== sz.sub) { drive.blockSub = sz.sub; if (drive.lastView) renderDrive(drive.lastView); }
+      if (driveUi.blockSub !== sz.sub) { driveUi.blockSub = sz.sub; if (driveUi.lastView) renderDrive(driveUi.lastView); }
     }
   }
   // Tidslinjens etiketter och kartan räknas i pixlar: rita om vid ny storlek
-  if (part.size === 'redraw' && drive.lastView && drive.instrH !== box.clientHeight) {
-    drive.instrH = box.clientHeight;
-    renderDrive(drive.lastView);
+  if (part.size === 'redraw' && driveUi.lastView && driveUi.instrH !== box.clientHeight) {
+    driveUi.instrH = box.clientHeight;
+    renderDrive(driveUi.lastView);
   }
 }
 
 // ---------- Fartkurva ----------
 export function resetSpeedGraph() {
   if (!ctx) return;
-  drive.speedHist = [];
-  drive.graph = { key: null, profile: null, release: null };
+  driveSession.speedHist = [];
+  driveSession.graph = { key: null, profile: null, release: null };
 }
 
 /** Förarens fart längs rutten, för den svarta linjen i grafen. */
 export function recordSpeed(view, obs) {
   if (!ctx) return;
-  const h = drive.speedHist || (drive.speedHist = []);
+  const h = driveSession.speedHist || (driveSession.speedHist = []);
   if (view.mode === 'paused' || view.paused || view.s == null) return;
   const v = obs.speed ?? view.v;
   if (v == null || !Number.isFinite(v)) return;
@@ -512,8 +513,8 @@ export function speedGraphData(view) {
   const target = view.target;
   const s = view.s || 0, v = view.v || 0;
   if (!target || target.s - s > GRAPH.maxAhead || target.s < s) return null;
-  const m = drive.engine?.model || model();
-  const gr = drive.graph || (drive.graph = { key: null, profile: null, release: null });
+  const m = driveSession.engine?.model || model();
+  const gr = driveSession.graph || (driveSession.graph = { key: null, profile: null, release: null });
   const key = `${target.id ?? target.s}|${target.v}|${m.A.toFixed(3)}|${m.C}`;
   if (gr.key !== key) {
     const grade = plan.route.hasEle ? x => gradeAt(plan.route, x) : () => 0;
@@ -530,7 +531,7 @@ export function speedGraphData(view) {
   }
   const li = Math.min(plan.route.n - 1, Math.max(0, Math.round(s / plan.route.step)));
   const limit = plan.limits?.[li] != null ? plan.limits[li] / 3.6 : null;
-  return { s, v, hist: drive.speedHist || [], target, profile: gr.profile, releaseS: gr.release.s, limit, adjusted: !!drive.liveAdj, envelope: routeEnvelope(m) };
+  return { s, v, hist: driveSession.speedHist || [], target, profile: gr.profile, releaseS: gr.release.s, limit, adjusted: !!driveSession.liveAdj, envelope: routeEnvelope(m) };
 }
 
 
@@ -600,14 +601,14 @@ const PREVIEW_OBD = { t: Infinity, pedal: 0, released: true, rpm: 1150, fuelCut:
 
 /** Körtid i sekunder (GPS-tid sedan första positionen). */
 function driveSecs() {
-  const t0 = drive.engine?.stats?.startT;
-  return t0 != null && drive.lastObs ? Math.max(0, drive.lastObs.t - t0) : null;
+  const t0 = driveSession.engine?.stats?.startT;
+  return t0 != null && driveSession.lastObs ? Math.max(0, driveSession.lastObs.t - t0) : null;
 }
 /** Körd sträcka i meter. */
 function driveDist() {
   const plan = drivePlan();
-  if (plan?.free) return drive.free?.dist ?? null;
-  return drive.engine?.stats?.distance ?? null;
+  if (plan?.free) return driveSession.free?.dist ?? null;
+  return driveSession.engine?.stats?.distance ?? null;
 }
 
 /** Exempelvärden för fälten i förhandsvisningen (de som inte kommer från PREVIEW_OBD). */
@@ -618,20 +619,20 @@ function fieldValue(id, s) {
   const plan = drivePlan();
   const none = { v: '–', u: '' };
   const n1 = x => x.toFixed(1).replace('.', ',');
-  if (drive.preview && PREVIEW_FIELDS[id]) return PREVIEW_FIELDS[id];
+  if (driveUi.preview && PREVIEW_FIELDS[id]) return PREVIEW_FIELDS[id];
   switch (id) {
     case 'gas': return !s ? none : s.cruise ? { v: 'farthållare', u: '' } : s.pedal != null ? { v: `${Math.round(s.pedal)}`, u: '%' } : none;
-    case 'bransle': return s ? fuelCell(drive.fuelNow) : none;
+    case 'bransle': return s ? fuelCell(driveSession.fuelNow) : none;
     case 'varvtal': return s?.rpm != null ? { v: Math.round(s.rpm).toLocaleString('sv-SE'), u: '' } : none;
     case 'last': return s?.load != null ? { v: `${Math.round(s.load)}`, u: '%' } : none;
     case 'kylvatska': return s?.coolant != null ? { v: `${Math.round(s.coolant)}`, u: '°C' } : none;
     case 'sparat': {
-      if (!drive.saving || !drive.obdUsed) return none;
-      const ml = Math.round(drive.saving.totalL() * 1000);
+      if (!driveSession.saving || !driveSession.obdUsed) return none;
+      const ml = Math.round(driveSession.saving.totalL() * 1000);
       return ml >= 1000 ? { v: n1(ml / 1000), u: 'l' } : { v: String(ml), u: 'ml' };
     }
     case 'lutning': {
-      const lv = drive.lastView;
+      const lv = driveUi.lastView;
       if (!plan?.route || !lv) return none;
       const g = gradeAvg(plan.route, lv.s || 0, 50) * 100;
       const r = Math.round(g * 10) / 10;
@@ -658,20 +659,20 @@ function fieldValue(id, s) {
 /** Pedalbågen, brickan och värdena i körvyn, efter profilens val. */
 export function renderObdDrive() {
   if (!ctx) return;
-  if (!drive.engine && !drive.preview) return;
-  const mode = drive.view?.bilvarden || 'gas';
-  const falt = normalizeFields(drive.view?.falt);
-  const live = drive.preview || obdActive();
-  const s = drive.preview ? PREVIEW_OBD : live ? obd().last : null;
+  if (!driveSession.engine && !driveUi.preview) return;
+  const mode = driveUi.view?.bilvarden || 'gas';
+  const falt = normalizeFields(driveUi.view?.falt);
+  const live = driveUi.preview || obdActive();
+  const s = driveUi.preview ? PREVIEW_OBD : live ? obd().last : null;
   // Rutorna syns utan dosa om något fält inte behöver den, och alltid när körvyn redigeras
-  const on = mode !== 'av' && (live || drive.editing || (mode === 'allt' && falt.some(f => !FIELDS[f].obd)));
+  const on = mode !== 'av' && (live || driveUi.editing || (mode === 'allt' && falt.some(f => !FIELDS[f].obd)));
   const arc = $('d-pedalarc');
   arc.toggleAttribute('hidden', !live || mode === 'av');
   const row = $('d-obdrow');
   const wasHidden = row.hidden;
   row.hidden = !on;
   // UI-30: rubrikraden (namn, ⇄, ×) följer ramens synlighet i redigeringsläget
-  if (drive.editing && wasHidden !== row.hidden) renderEditUi();
+  if (driveUi.editing && wasHidden !== row.hidden) renderEditUi();
   row.classList.toggle('all', mode === 'allt');
   if (live) {
     arc.classList.toggle('released', !!s.released);
@@ -681,7 +682,7 @@ export function renderObdDrive() {
   ebrake.hidden = !live || !(s.fuelCut ?? engineBraking(s));
   if (live) ebrake.textContent = s.fuelCut ? 'Bränsle av' : 'Motorbroms';
   if (on && mode === 'allt') {
-    const ed = !!drive.editing;
+    const ed = !!driveUi.editing;
     const plus = ed && falt.length < MAX_FIELDS;
     // Samma rutor som förut: bara värdena byts, så att ett tryck på en ruta inte tappas
     const key = `${falt.join(',')}|${ed}`;
@@ -712,13 +713,13 @@ export function renderObdDrive() {
     const gas = fieldValue('gas', s), rpm = fieldValue('varvtal', s);
     $('d-obdline').innerHTML = `gas <b>${esc(gas.v)}${gas.u ? ' ' + esc(gas.u) : ''}</b> · <b>${esc(rpm.v)}</b> rpm`;
   }
-  const b = drive.badge;
+  const b = driveSession.badge;
   const badge = $('d-badge');
   badge.hidden = !b || Date.now() > b.until;
   if (b && !badge.hidden) { badge.textContent = b.text; badge.className = 'ring-badge' + (b.late ? ' late' : '') + (b.muted ? ' muted' : ''); }
   // UI-18: utanför ringen visas samma kvitto under instruktionen, i alla andra visningar
   const rc = $('d-receipt');
-  const showRc = !badge.hidden && !(instrPart(drive.view?.instr).size === 'stor' && drive.bigLayout !== 'block');
+  const showRc = !badge.hidden && !(instrPart(driveUi.view?.instr).size === 'stor' && driveUi.bigLayout !== 'block');
   rc.hidden = !showRc;
   if (showRc) { rc.textContent = b.text; rc.className = 'cue-receipt' + (b.late ? ' late' : '') + (b.muted ? ' muted' : ''); }
 }

@@ -15,7 +15,7 @@ let summaryLogId = null; // loggen som delningskortet skickar
  * samma mål och en rad per signal (js/summary.js). Resten finns i den exporterade loggen.
  */
 export function show(st, arrived = false, logId = null) {
-  const { $, esc, store, logStore, drive, obdSummary, resetTo } = ctx;
+  const { $, esc, store, logStore, driveSession, obdSummary, resetTo } = ctx;
   const plan = ctx.getPlan();
   const secs = st.endT != null && st.startT != null ? st.endT - st.startT : null;
   const mins = secs != null ? Math.max(0, Math.round(secs / 60)) : null;
@@ -28,11 +28,11 @@ export function show(st, arrived = false, logId = null) {
   if (st.signals) rows.push([`${st.followed} av ${st.signals}`, 'släpp-signaler följda']);
   else rows.push(['0', 'släpp-signaler']);
   // Sena signaler räknas som i listan (följd efter en sen signal), så att rutan och listan stämmer
-  const sigs = signalRows(drive.signalLog);
-  const lateN = drive.signalLog ? sigs.filter(r => r.outcome === 'late').length : st.late;
+  const sigs = signalRows(driveSession.signalLog);
+  const lateN = driveSession.signalLog ? sigs.filter(r => r.outcome === 'late').length : st.late;
   if (lateN > 0) rows.push([String(lateN), lateN === 1 ? 'sen signal' : 'sena signaler']);
   if (st.brakeWarnings > 0) rows.push([String(st.brakeWarnings), 'bromsvarningar']);
-  if (drive.obdUsed) {
+  if (driveSession.obdUsed) {
     const o = obdSummary();
     if (o.fuelSavedL != null && o.fuelSavedL > 0) rows.push([`${Math.round(o.fuelSavedL * 1000)} ml`, 'bränsle sparat genom att rulla (uppskattat)']);
     else if (o.fuelL != null) rows.push([`${o.fuelL.toFixed(2).replace('.', ',')} l`, 'bränsle']);
@@ -48,12 +48,12 @@ export function show(st, arrived = false, logId = null) {
     `<li class="sig-row ${r.outcome}"><span class="sig-dot" aria-hidden="true"></span>` +
     `<span class="sig-what">${esc(r.what)}</span><span class="sig-rt">${esc(r.reaction)}</span>` +
     `<span class="sig-out">${esc(r.text)}</span></li>`).join('');
-  const lt = learnText(drive.coastUsed ?? 0, !!plan?.sim);
+  const lt = learnText(driveSession.coastUsed ?? 0, !!plan?.sim);
   $('sum-learn').hidden = !lt;
   $('sum-learn').textContent = lt || '';
   // Jämförelse med förra körningen till samma mål (inte fri körning, simulering
   // eller "Tillbaka till start", vars namn är detsamma för alla startpunkter)
-  const destName = plan?.free || plan?.dest?.back ? null : drive.log?.meta?.dest?.name;
+  const destName = plan?.free || plan?.dest?.back ? null : driveSession.log?.meta?.dest?.name;
   const prev = findPrevious(logStore.list(), destName, logId);
   const ct = compareText(st, prev ? logStore.load(prev.id)?.stats ?? null : null);
   $('sum-compare').hidden = !ct;
@@ -62,7 +62,7 @@ export function show(st, arrived = false, logId = null) {
   $('sum-map').hidden = !showMap;
   $('sum-map-key').hidden = !showMap;
   // UI-49: "Kör tillbaka" när körningen hade en rutt och startpunkten är känd
-  const lo = drive.lastObs;
+  const lo = driveSession.lastObs;
   sumBack = backTarget(plan, lo ? { lat: lo.lat, lon: lo.lon } : null);
   $('sum-back').hidden = !sumBack;
   resetTo('home');

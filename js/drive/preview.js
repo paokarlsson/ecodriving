@@ -1,5 +1,5 @@
 // Förhandsvisning av körvyn: profilens delar på en testväg, utan GPS. Riktig rendering, så att
-// det man ser är det man får. Har en egen plan (drive.previewPlan); den riktiga planen i app.js
+// det man ser är det man får. Har en egen plan (driveUi.previewPlan); den riktiga planen i app.js
 // rörs inte (UI-22, UI-33). Inga sidoeffekter vid import.
 import { demoData } from '../demo.js';
 import { buildRoute } from '../route.js';
@@ -31,12 +31,12 @@ export function previewView(plan, mode, maxKmh) {
 /** Öppnar förhandsvisningen med profilen p i läget mode. Ger förhandsvisningens plan. Gör ingenting före init. */
 export function show(p, mode = 'approach') {
   if (!ctx) return;
-  const { $, drive } = ctx;
-  if (drive.engine) return;
+  const { $, driveSession, driveUi } = ctx;
+  if (driveSession.engine) return;
   const plan = previewPlan(ctx.planFromRoute);
-  drive.preview = true;
-  drive.previewProfile = p;
-  drive.previewPlan = plan;
+  driveUi.preview = true;
+  driveUi.previewProfile = p;
+  driveUi.previewPlan = plan;
   ctx.resetDriveLocks();
   $('d-preview').textContent = 'Förhandsvisning på testväg · ✕ stänger';
   $('d-preview').classList.remove('sim-badge');
@@ -44,7 +44,7 @@ export function show(p, mode = 'approach') {
   ctx.applyDriveView(p);
   $('d-preview').hidden = false;
   ctx.show('drive');
-  drive.cue = mode === 'release' || mode === 'late' ? newCue(Date.now(), mode) : null;
+  driveSession.cue = mode === 'release' || mode === 'late' ? newCue(Date.now(), mode) : null;
   const view = previewView(plan, mode, ctx.planSettings().maxKmh);
   const target = view.target;
   if (mode === 'over') {   // UI-47: 9 km/h över rullkurvan, bågen blir halv
@@ -63,7 +63,7 @@ export function show(p, mode = 'approach') {
   requestAnimationFrame(() => {
     ctx.sizeInstr();
     ctx.renderDrive(view);
-    if (drive.view.matdata === 'gplatta') {
+    if (driveUi.view.matdata === 'gplatta') {
       ctx.drawGField(null);
       $('d-gtotal').textContent = '0,08 g';
       $('d-gparts').textContent = 'sida 0,03 g · längs −0,07 g';
@@ -75,12 +75,12 @@ export function show(p, mode = 'approach') {
 
 /** Tillbaka från förhandsvisningen till Körvyn. Förhandsvisningens plan släpps. */
 export function end(goBack = true) {
-  if (!ctx || !ctx.drive.preview) return;
-  const { $, drive } = ctx;
-  drive.preview = false;
-  drive.previewProfile = null;
-  drive.previewPlan = null;
-  drive.cue = null;
+  if (!ctx || !ctx.driveUi.preview) return;
+  const { $, driveSession, driveUi } = ctx;
+  driveUi.preview = false;
+  driveUi.previewProfile = null;
+  driveUi.previewPlan = null;
+  driveSession.cue = null;
   ctx.resetDriveLocks();
   $('d-preview').hidden = true;
   ctx.applyTheme();

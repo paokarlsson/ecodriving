@@ -16,30 +16,30 @@ let ctx = null;
 
 export function setEditing(on) {
   if (!ctx) return;
-  const { $, drive, renderObdDrive, sizeInstr, renderDrive } = ctx;
-  drive.editing = !!on;
-  $('drive').classList.toggle('editing', drive.editing);
+  const { $, driveUi, renderObdDrive, sizeInstr, renderDrive } = ctx;
+  driveUi.editing = !!on;
+  $('drive').classList.toggle('editing', driveUi.editing);
   const b = $('d-edit');
-  b.setAttribute('aria-pressed', String(drive.editing));
-  b.setAttribute('aria-label', drive.editing ? 'Klar med körvyn' : 'Redigera körvyn');
-  if (!drive.editing) closeFieldSheet();
+  b.setAttribute('aria-pressed', String(driveUi.editing));
+  b.setAttribute('aria-label', driveUi.editing ? 'Klar med körvyn' : 'Redigera körvyn');
+  if (!driveUi.editing) closeFieldSheet();
   // Värden (#d-obdrow) visas först av renderObdDrive; rubrikraden ska följa ramens synlighet.
   renderObdDrive();
   renderEditUi();
   requestAnimationFrame(() => {
     sizeInstr();
-    if (drive.lastView) renderDrive(drive.lastView);
+    if (driveUi.lastView) renderDrive(driveUi.lastView);
   });
 }
 
 /** UI-30: rubrikraden i varje dels ram (namn, Byt, ×) och panelen Delar, efter körvyn som visas. */
 export function renderEditUi() {
   if (!ctx) return;
-  const { $, esc, drive } = ctx;
+  const { $, esc, driveUi } = ctx;
   document.querySelectorAll('#drive .ed-tools').forEach(el => el.remove());
-  const v = drive.view;
-  $('d-edadd').hidden = !drive.editing || !v;
-  if (!drive.editing || !v) return;
+  const v = driveUi.view;
+  $('d-edadd').hidden = !driveUi.editing || !v;
+  if (!driveUi.editing || !v) return;
   for (const [id, key] of EDIT_TARGETS) {
     const el = $(id);
     if (el.hidden) continue;
@@ -65,17 +65,17 @@ export function renderEditUi() {
 /** UI-04: dölj penna och helskärm i fart och stäng pennläget om bilen börjar rulla. */
 export function updateDriveLocks(vKmh) {
   if (!ctx) return;
-  const { $, drive, toast } = ctx;
-  drive.locks = driveLocks(vKmh, { preview: !!drive.preview, prev: drive.locks });
-  $('drive').classList.toggle('moving', drive.locks.edit);
-  if (drive.locks.edit && drive.editing) { setEditing(false); toast('Stanna för att ändra körvyn', false, 2500); }
+  const { $, driveUi, toast } = ctx;
+  driveUi.locks = driveLocks(vKmh, { preview: !!driveUi.preview, prev: driveUi.locks });
+  $('drive').classList.toggle('moving', driveUi.locks.edit);
+  if (driveUi.locks.edit && driveUi.editing) { setEditing(false); toast('Stanna för att ändra körvyn', false, 2500); }
 }
 
 /** Låsningen följer inte med till nästa körning eller förhandsvisning. */
 export function resetDriveLocks() {
   if (!ctx) return;
-  const { $, drive } = ctx;
-  drive.locks = null;
+  const { $, driveUi } = ctx;
+  driveUi.locks = null;
   $('drive').classList.remove('moving');
 }
 
@@ -85,27 +85,27 @@ export function resetDriveLocks() {
  */
 export function setFocus(on) {
   if (!ctx) return;
-  const { $, drive, sizeInstr, renderDrive } = ctx;
-  drive.focus = !!on;
-  $('drive').classList.toggle('focus', drive.focus);
-  $('drive').classList.toggle('ring-focus', drive.focus && (drive.view?.instr || 'ring') === 'ring');
-  $('d-full').setAttribute('aria-pressed', String(drive.focus));
-  $('d-full').setAttribute('aria-label', drive.focus ? 'Lämna helskärm' : 'Helskärm');
+  const { $, driveUi, sizeInstr, renderDrive } = ctx;
+  driveUi.focus = !!on;
+  $('drive').classList.toggle('focus', driveUi.focus);
+  $('drive').classList.toggle('ring-focus', driveUi.focus && (driveUi.view?.instr || 'ring') === 'ring');
+  $('d-full').setAttribute('aria-pressed', String(driveUi.focus));
+  $('d-full').setAttribute('aria-label', driveUi.focus ? 'Lämna helskärm' : 'Helskärm');
   const el = document.documentElement;
   try {
-    if (drive.focus && el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
-    if (!drive.focus && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    if (driveUi.focus && el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+    if (!driveUi.focus && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   } catch { /* helskärm stöds inte: bara layouten ändras */ }
   requestAnimationFrame(() => {
     sizeInstr();
-    if (drive.lastView) renderDrive(drive.lastView);
+    if (driveUi.lastView) renderDrive(driveUi.lastView);
   });
 }
 
 /** UI-30: väljaren för en del. Instruktionen väljs i en karusell med miniatyrer, Av står sist. */
 function openPartSheet(key) {
-  const { $, esc, drive } = ctx;
-  const v = drive.view;
+  const { $, esc, driveUi } = ctx;
+  const v = driveUi.view;
   if (!v || !VIEW_OPTIONS[key]) return;
   const sheet = $('d-edsheet');
   sheet.dataset.part = key;
@@ -128,8 +128,8 @@ function openPartSheet(key) {
 
 /** Väljaren för en ruta: vilket fält den visar (slot = index eller 'add'). */
 function openFieldSheet(slot) {
-  const { $, esc, drive } = ctx;
-  const falt = normalizeFields(drive.view?.falt);
+  const { $, esc, driveUi } = ctx;
+  const falt = normalizeFields(driveUi.view?.falt);
   const cur = slot === 'add' ? null : falt[slot];
   delete $('d-edsheet').dataset.part;
   $('d-edfields').classList.remove('carousel');
@@ -160,21 +160,21 @@ export function renderThumb(el, view) {
 /** Registrerar lyssnarna. Anropas i app.js där avsnittet låg, så att ordningen på #drive och document är densamma. */
 export function init(c) {
   ctx = c;
-  const { $, drive, toast, updateView, switchInstr } = ctx;
+  const { $, driveUi, toast, updateView, switchInstr } = ctx;
   $('d-edit').addEventListener('click', () => {
-    if (drive.locks?.edit && !drive.editing && !drive.preview) { toast('Stanna för att ändra körvyn'); return; }
-    setEditing(!drive.editing);
+    if (driveUi.locks?.edit && !driveUi.editing && !driveUi.preview) { toast('Stanna för att ändra körvyn'); return; }
+    setEditing(!driveUi.editing);
   });
   $('d-full').addEventListener('click', () => {
-    if (!drive.focus && drive.locks?.edit && !drive.preview) { toast('Stanna för att ändra körvyn'); return; }
-    if (drive.editing) setEditing(false);
-    setFocus(!drive.focus);
+    if (!driveUi.focus && driveUi.locks?.edit && !driveUi.preview) { toast('Stanna för att ändra körvyn'); return; }
+    if (driveUi.editing) setEditing(false);
+    setFocus(!driveUi.focus);
   });
   document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement && drive.focus) setFocus(false);
+    if (!document.fullscreenElement && driveUi.focus) setFocus(false);
   });
   $('drive').addEventListener('click', e => {
-    if (!drive.editing) return;
+    if (!driveUi.editing) return;
     // Farten: ett tryck byter mellan stor och liten
     if (e.target.closest('.speed-now')) { updateView(v => swapPart(v, 'fart')); return; }
     const t = e.target.closest('[data-part], [data-remove], [data-slot]');
@@ -183,10 +183,10 @@ export function init(c) {
     if (t.dataset.part) openPartSheet(t.dataset.part);
     else if (t.dataset.remove) {
       // × tar bort delen; Ångra lägger tillbaka samma val om pennläget är kvar
-      const key = t.dataset.remove, prev = drive.view?.[key];
+      const key = t.dataset.remove, prev = driveUi.view?.[key];
       updateView(v => removePart(v, key));
       toast(`${VIEW_LABELS[key]?.title || partName(key)} är borttagen.`, false, 6000, { label: 'Ångra', onClick: () => {
-        if ($('drive').hidden || !drive.editing) return;
+        if ($('drive').hidden || !driveUi.editing) return;
         updateView(v => addPart(v, key, prev));
       } });
     } else if (t.dataset.slot != null) openFieldSheet(t.dataset.slot === 'add' ? 'add' : Number(t.dataset.slot));

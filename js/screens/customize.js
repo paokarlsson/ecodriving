@@ -59,5 +59,5 @@ export function init(c) {
     });
   });
   // Redigera körvyn: förhandsvisningen öppnas direkt i pennläget; varje ändring sparas (updateView)
-  $('cu-preview').addEventListener('click', () => { c.previewDrive(normalizeProfile(edit)); if (c.drive.preview) c.setEditing(true); });
+  $('cu-preview').addEventListener('click', () => { c.previewDrive(normalizeProfile(edit)); if (c.driveUi.preview) c.setEditing(true); });
 }
